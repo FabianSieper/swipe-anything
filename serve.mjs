@@ -37,6 +37,22 @@ async function readJson(path, fallback) {
   }
 }
 
+/* Server-side cache for Scryfall responses (avoids rate limits + CORS issues). */
+const cardCache = new Map();
+
+function mapCard(card, name) {
+  return {
+    name: (card && card.name) || name,
+    manaCost: (card && card.mana_cost) || "",
+    typeLine: (card && card.type_line) || "",
+    oracleText: (card && card.oracle_text) || "",
+    edhrecRank: typeof (card && card.edhrec_rank) === "number" ? card.edhrec_rank : null,
+    image: (card && card.image_uris && (card.image_uris.normal || card.image_uris.large || card.image_uris.art_crop)) || null,
+    priceEur: (card && card.prices && card.prices.eur) || null,
+    priceUsd: (card && card.prices && card.prices.usd) || null,
+  };
+}
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -49,6 +65,35 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "GET" && path === "/suggestions.json") {
       return json(res, 200, await readJson(suggestionsPath, { version: 1, cards: [] }));
+    }
+
+    if (req.method === "GET" && path === "/card") {
+      // proxy for the Scryfall API — the server caches responses so the browser
+      // doesn't hammer the API directly (rate limit / CORS)
+      const name = url.searchParams.get("name") || "";
+      if (!name) return json(res, 400, { error: "name query param required" });
+      const cacheKey = "card:" + name.toLowerCase();
+      if (cardCache.has(cacheKey)) return json(res, 200, cardCache.get(cacheKey));
+      try {
+        const upstream = await fetch("https://api.scryfall.com/cards/search?q=" + encodeURIComponent("lang:en " + name), { headers: { "User-Agent": "mtg-tinder (local project)" } });
+        if (!upstream.ok) {
+          // fallback: exact name search
+          const upstream2 = await fetch("https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(name), { headers: { "User-Agent": "mtg-tinder (local project)" } });
+          if (!upstream2.ok) return json(res, 502, { error: "scryfall upstream error", status: upstream.status });
+          const card = await upstream2.json();
+          const payload = mapCard(card, name);
+          cardCache.set(cacheKey, payload);
+          return json(res, 200, payload);
+        }
+        const data = await upstream.json();
+        const card = (data && data.data && data.data[0]) || null;
+        if (!card) return json(res, 404, { error: "card not found" });
+        const payload = mapCard(card, name);
+        cardCache.set(cacheKey, payload);
+        return json(res, 200, payload);
+      } catch (error) {
+        return json(res, 502, { error: "scryfall unreachable: " + String(error && error.message || error) });
+      }
     }
 
     if (req.method === "GET" && path === "/deck-list.json") {

@@ -82,36 +82,17 @@
     return await res.json();
   }
 
-  /* Loads the card including text from Scryfall (English cards). */
+  /* Fetches card data via the local server (which proxies + caches Scryfall). */
   async function fetchCardData(name) {
     if (app.cache.has(name)) return app.cache.get(name);
     try {
-      var url = "https://api.scryfall.com/cards/search?q=" + encodeURIComponent("lang:en " + name);
-      var res = await fetch(url, { headers: { "User-Agent": "mtg-tinder (local project)" } });
-      if (!res.ok) throw new Error(String(res.status));
-      var data = await res.json();
-      var card = (data && data.data && data.data[0]) || null;
-      if (!card) {
-        // fallback: exact name search
-        var url2 = "https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(name);
-        var res2 = await fetch(url2, { headers: { "User-Agent": "mtg-tinder (local project)" } });
-        if (res2.ok) card = await res2.json();
-      }
-      if (!card) { app.cache.set(name, null); return null; }
-      var result = {
-        name: card.name || name,
-        manaCost: card.mana_cost || "",
-        typeLine: card.type_line || "",
-        oracleText: card.oracle_text || "",
-        edhrecRank: typeof card.edhrec_rank === "number" ? card.edhrec_rank : null,
-        image: (card.image_uris && (card.image_uris.normal || card.image_uris.large || card.image_uris.art_crop)) || null,
-        priceEur: card.prices && card.prices.eur ? card.prices.eur : null,
-        priceUsd: card.prices && card.prices.usd ? card.prices.usd : null,
-      };
+      var res = await fetch("/card?name=" + encodeURIComponent(name), { cache: "no-store" });
+      if (!res.ok) return null;
+      var result = await res.json();
+      if (!result || !result.name) return null;
       app.cache.set(name, result);
       return result;
     } catch (error) {
-      app.cache.set(name, null);
       return null;
     }
   }

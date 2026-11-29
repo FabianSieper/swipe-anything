@@ -266,7 +266,7 @@
   .zoom:not([hidden]) .zoom-card { animation: zoom-in 0.3s cubic-bezier(0.2, 0.8, 0.3, 1); }
 
   /* Hover preview of the like-list card — dark, blurred background + centered card image */
-  .preview { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .preview { position: fixed; inset: 0; z-index: 5.5; display: flex; align-items: center; justify-content: center; pointer-events: none; }
   .preview[hidden] { display: none; }
   .preview::before { content: ""; position: absolute; inset: 0; background: rgba(6, 4, 12, 0.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); pointer-events: none; animation: preview-in 0.22s ease; }
   .preview img { position: relative; z-index: 1; max-width: min(88vw, 480px); max-height: 80vh; border-radius: 20px; box-shadow: 0 40px 110px rgba(0,0,0,0.75), 0 0 0 1px rgba(255,255,255,0.12); animation: preview-in 0.26s cubic-bezier(0.2, 0.8, 0.3, 1); }
