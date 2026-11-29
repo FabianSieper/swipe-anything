@@ -26,7 +26,7 @@ curl -H "User-Agent: mtg-tinder (local project)" \
 
 ## Process
 
-1. Read the deck list (`data/deck-list.json`) and the block-list (`dist/mtg-tinder-state.json`).
+1. Read the deck (`deck[archLink]` + `meta[archLink]` in `dist/suggestions.json`) and the block-list (`suggested[archLink]` in `dist/suggested.json`) — these cards must not be suggested again.
 2. Fetch candidates from Scryfall (see above).
 3. Score each candidate by synergy relevance (graveyard/draw/ramp/protection/copy/revive/removal/haste keywords) + low EDHREC rank.
 4. Sort by score (tiebreak: EDHREC rank ascending) and take the top 100.

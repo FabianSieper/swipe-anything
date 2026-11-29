@@ -1,6 +1,6 @@
 /* Local server for the MTG Tinder app.
- * Serves dist/mtg-tinder.html and persists the state in a file
- * next to the HTML file (dist/mtg-tinder-state.json).
+ * Serves the built app (dist/mtg-tinder.html) and persists the per-deck data
+ * files in dist/ (keyed by Archidekt link).
  *
  * Usage: node serve.mjs  →  http://localhost:4173
  */
@@ -11,12 +11,17 @@ import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)));
 const dist = join(root, "dist");
-const statePath = join(dist, "mtg-tinder-state.json");
-const suggestionsPath = join(dist, "suggestions.json");
-const deckPath = join(root, "data", "deck-list.json");
-const seedPath = join(root, "data", "suggested-list.json");
 
 const PORT = Number(process.env.PORT || 4173);
+
+const FILES = {
+  suggestions: join(dist, "suggestions.json"),
+  suggested: join(dist, "suggested.json"),
+  liked: join(dist, "liked.json"),
+  "commander-suggestions": join(dist, "commander-suggestions.json"),
+  "commander-suggested": join(dist, "commander-suggested.json"),
+  "commander-liked": join(dist, "commander-liked.json"),
+};
 
 function json(res, status, body) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -35,6 +40,30 @@ async function readJson(path, fallback) {
   } catch {
     return fallback;
   }
+}
+
+async function writeJson(path, data) {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, JSON.stringify(data, null, 2));
+}
+
+function normalizeArchLink(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return null;
+  return s.replace(/\/+$/, "");
+}
+
+function normalizeList(value) {
+  const seen = new Set();
+  const out = [];
+  for (const entry of Array.isArray(value) ? value : []) {
+    const name = String(entry || "").trim();
+    if (name && !seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      out.push(name);
+    }
+  }
+  return out;
 }
 
 /* Server-side cache for Scryfall responses (avoids rate limits + CORS issues). */
@@ -61,10 +90,6 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && (path === "/" || path === "/index.html")) {
       const body = await readFile(join(dist, "mtg-tinder.html"), "utf8");
       return html(res, body);
-    }
-
-    if (req.method === "GET" && path === "/suggestions.json") {
-      return json(res, 200, await readJson(suggestionsPath, { version: 1, cards: [] }));
     }
 
     if (req.method === "GET" && path === "/card") {
@@ -96,63 +121,143 @@ const server = createServer(async (req, res) => {
       }
     }
 
-    if (req.method === "GET" && path === "/deck-list.json") {
-      const deck = await readJson(deckPath, null);
-      if (deck === null) return json(res, 404, { error: "deck-list.json missing — please provide data/deck-list.json (see README)" });
-      return json(res, 200, deck);
-    }
+    // ---- per-deck JSON files (keyed by Archidekt link) ----
 
-    if (req.method === "GET" && path === "/seed-list.json") {
-      const seed = await readJson(seedPath, null);
-      if (seed === null) return json(res, 404, { error: "suggested-list.json missing — please provide data/suggested-list.json (see README)" });
-      return json(res, 200, seed);
-    }
-
-    if (req.method === "GET" && path === "/state") {
-      const state = await readJson(statePath, null);
-      if (state === null) {
-        return json(res, 404, { error: "no state yet" });
-      }
-      return json(res, 200, state);
+    if (req.method === "GET" && path === "/suggestions.json") {
+      const data = await readJson(FILES.suggestions, { version: 1, current: {}, deck: {} });
+      return json(res, 200, { version: data.version || 1, current: data.current || {}, deck: data.deck || {}, meta: data.meta || {} });
     }
 
     if (req.method === "POST" && path === "/suggestions") {
       let body = "";
       for await (const chunk of req) body += chunk;
-      let suggestions;
-      try {
-        suggestions = JSON.parse(body);
-      } catch {
-        return json(res, 400, { error: "invalid JSON" });
-      }
-      if (!suggestions || !Array.isArray(suggestions.cards)) {
-        return json(res, 400, { error: "suggestions.cards must be an array" });
-      }
-      await mkdir(dist, { recursive: true });
-      await writeFile(suggestionsPath, JSON.stringify({
-        version: suggestions.version || 1,
-        source: suggestions.source || "",
-        generatedAt: suggestions.generatedAt || new Date().toISOString(),
-        cards: suggestions.cards,
-      }, null, 2));
-      return json(res, 200, { ok: true, cards: suggestions.cards.length });
+      let parsed;
+      try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: "invalid JSON" }); }
+      const archLink = normalizeArchLink(parsed && parsed.archLink);
+      if (!archLink) return json(res, 400, { error: "archLink required" });
+      const data = await readJson(FILES.suggestions, { version: 1, current: {}, deck: {} });
+      const current = data.current || {};
+      current[archLink] = normalizeList(parsed.cards);
+      const next = { version: data.version || 1, current, deck: data.deck || {}, meta: data.meta || {} };
+      await writeJson(FILES.suggestions, next);
+      return json(res, 200, { ok: true, cards: next.current[archLink].length });
     }
 
-    if (req.method === "POST" && path === "/state") {
+    if (req.method === "POST" && path === "/deck") {
       let body = "";
       for await (const chunk of req) body += chunk;
-      let state;
-      try {
-        state = JSON.parse(body);
-      } catch {
-        return json(res, 400, { error: "invalid JSON" });
-      }
-      if (!state || !Array.isArray(state.suggested) || !Array.isArray(state.liked)) {
-        return json(res, 400, { error: "state must have suggested[] and liked[]" });
-      }
-      await mkdir(dist, { recursive: true });
-      await writeFile(statePath, JSON.stringify({ version: state.version || 1, suggested: state.suggested, liked: state.liked }, null, 2));
-      return json(res, 200, { ok: true, suggested: state.suggested.length, liked: state.liked.length });
+      let parsed;
+      try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: "invalid JSON" }); }
+      const archLink = normalizeArchLink(parsed && parsed.archLink);
+      if (!archLink) return json(res, 400, { error: "archLink required" });
+      const data = await readJson(FILES.suggestions, { version: 1, current: {}, deck: {} });
+      const deck = data.deck || {};
+      deck[archLink] = normalizeList(parsed.deck);
+      const next = { version: data.version || 1, current: data.current || {}, deck, meta: data.meta || {} };
+      await writeJson(FILES.suggestions, next);
+      return json(res, 200, { ok: true, deck: next.deck[archLink].length });
+    }
+
+    if (req.method === "GET" && path === "/suggested.json") {
+      const data = await readJson(FILES.suggested, { version: 1, suggested: {} });
+      return json(res, 200, { version: data.version || 1, suggested: data.suggested || {} });
+    }
+
+    if (req.method === "POST" && path === "/suggested") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      let parsed;
+      try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: "invalid JSON" }); }
+      const archLink = normalizeArchLink(parsed && parsed.archLink);
+      if (!archLink) return json(res, 400, { error: "archLink required" });
+      const data = await readJson(FILES.suggested, { version: 1, suggested: {} });
+      const suggested = data.suggested || {};
+      suggested[archLink] = normalizeList(parsed.suggested);
+      const next = { version: data.version || 1, suggested };
+      await writeJson(FILES.suggested, next);
+      return json(res, 200, { ok: true, suggested: next.suggested[archLink].length });
+    }
+
+    if (req.method === "GET" && path === "/liked.json") {
+      const data = await readJson(FILES.liked, { version: 1, liked: {} });
+      return json(res, 200, { version: data.version || 1, liked: data.liked || {} });
+    }
+
+    if (req.method === "POST" && path === "/liked") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      let parsed;
+      try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: "invalid JSON" }); }
+      const archLink = normalizeArchLink(parsed && parsed.archLink);
+      if (!archLink) return json(res, 400, { error: "archLink required" });
+      const data = await readJson(FILES.liked, { version: 1, liked: {} });
+      const liked = data.liked || {};
+      liked[archLink] = normalizeList(parsed.liked);
+      const next = { version: data.version || 1, liked };
+      await writeJson(FILES.liked, next);
+      return json(res, 200, { ok: true, liked: next.liked[archLink].length });
+    }
+
+    // ---- commander tinder feature ----
+
+    if (req.method === "GET" && path === "/commander-suggestions.json") {
+      const data = await readJson(FILES["commander-suggestions"], { version: 1, current: {} });
+      return json(res, 200, { version: data.version || 1, current: data.current || {} });
+    }
+
+    if (req.method === "POST" && path === "/commander-suggestions") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      let parsed;
+      try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: "invalid JSON" }); }
+      const archLink = normalizeArchLink(parsed && parsed.archLink);
+      if (!archLink) return json(res, 400, { error: "archLink required" });
+      const data = await readJson(FILES["commander-suggestions"], { version: 1, current: {} });
+      const current = data.current || {};
+      current[archLink] = normalizeList(parsed.cards);
+      const next = { version: data.version || 1, current };
+      await writeJson(FILES["commander-suggestions"], next);
+      return json(res, 200, { ok: true, cards: next.current[archLink].length });
+    }
+
+    if (req.method === "GET" && path === "/commander-suggested.json") {
+      const data = await readJson(FILES["commander-suggested"], { version: 1, suggested: {} });
+      return json(res, 200, { version: data.version || 1, suggested: data.suggested || {} });
+    }
+
+    if (req.method === "POST" && path === "/commander-suggested") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      let parsed;
+      try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: "invalid JSON" }); }
+      const archLink = normalizeArchLink(parsed && parsed.archLink);
+      if (!archLink) return json(res, 400, { error: "archLink required" });
+      const data = await readJson(FILES["commander-suggested"], { version: 1, suggested: {} });
+      const suggested = data.suggested || {};
+      suggested[archLink] = normalizeList(parsed.suggested);
+      const next = { version: data.version || 1, suggested };
+      await writeJson(FILES["commander-suggested"], next);
+      return json(res, 200, { ok: true, suggested: next.suggested[archLink].length });
+    }
+
+    if (req.method === "GET" && path === "/commander-liked.json") {
+      const data = await readJson(FILES["commander-liked"], { version: 1, liked: {} });
+      return json(res, 200, { version: data.version || 1, liked: data.liked || {} });
+    }
+
+    if (req.method === "POST" && path === "/commander-liked") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      let parsed;
+      try { parsed = JSON.parse(body); } catch { return json(res, 400, { error: "invalid JSON" }); }
+      const archLink = normalizeArchLink(parsed && parsed.archLink);
+      if (!archLink) return json(res, 400, { error: "archLink required" });
+      const data = await readJson(FILES["commander-liked"], { version: 1, liked: {} });
+      const liked = data.liked || {};
+      liked[archLink] = normalizeList(parsed.liked);
+      const next = { version: data.version || 1, liked };
+      await writeJson(FILES["commander-liked"], next);
+      return json(res, 200, { ok: true, liked: next.liked[archLink].length });
     }
 
     res.writeHead(404);
@@ -165,5 +270,5 @@ const server = createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`MTG Tinder running: http://localhost:${PORT}`);
-  console.log(`State file: ${statePath}`);
+  console.log(`Files: ${Object.keys(FILES).map((k) => k + ".json").join(", ")}`);
 });

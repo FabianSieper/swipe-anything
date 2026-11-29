@@ -1,5 +1,14 @@
 /* MTG Tinder — UI.
- * Runs inside the inlined HTML (after logic.js). Reads data from the local server. */
+ * Runs inside the inlined HTML (after logic.js). Reads data from the local server.
+ *
+ * Data model (all files keyed by Archidekt link):
+ *   /suggestions.json        → { version, current: {archLink: [cards]}, deck: {archLink: [cards]} }
+ *   /suggested.json          → { version, suggested: {archLink: [cards]} }
+ *   /liked.json              → { version, liked: {archLink: [cards]} }
+ *   /commander-suggestions.json → { version, current: {archLink: [commanders]} }
+ *   /commander-suggested.json   → { version, suggested: {archLink: [commanders]} }
+ *   /commander-liked.json       → { version, liked: {archLink: [commanders]} }
+ */
 (function () {
   "use strict";
 
@@ -9,11 +18,15 @@
   var formatCopyText = MtgTinder.formatCopyText;
 
   var app = {
-    suggestions: [],
-    deckNames: [],
-    seedNames: [],
-    stateFile: { version: 1, suggested: [], liked: [] },
+    feature: "cards", // "cards" | "commanders"
+    archLink: null, // active Archidekt link
+    decks: [], // available Archidekt links (from the deck section)
+    currentCards: [], // current suggestions for the active deck
+    deckCards: [], // deck cards for the active deck
+    suggested: [], // already-made (block-list) for the active deck
+    liked: [], // favorites for the active deck
     session: null,
+    undoStack: [], // [{ name, index }] — position of each swiped card in currentCards
     cache: new Map(),
     animating: false,
     zoomed: false,
@@ -24,12 +37,28 @@
 
   function $(id) { return document.getElementById(id); }
 
+  function endpoints(feature) {
+    var prefix = feature === "commanders" ? "/commander-" : "/";
+    return {
+      suggestions: prefix + "suggestions.json",
+      suggested: prefix + "suggested.json",
+      liked: prefix + "liked.json",
+      postSuggestions: prefix + "suggestions",
+      postSuggested: prefix + "suggested",
+      postLiked: prefix + "liked",
+    };
+  }
+
   function uniqueNames(cards) {
     var seen = new Set();
     (cards || []).forEach(function (c) {
-      if (c && c.name) seen.add(c.name.trim());
+      if (c && c.name) seen.add(String(c.name).trim());
     });
     return Array.from(seen);
+  }
+
+  function normalizeArchLink(s) {
+    return String(s || "").trim().replace(/\/+$/, "");
   }
 
   async function fetchJSON(path) {
@@ -42,43 +71,6 @@
       } catch (e) { /* ignore */ }
       throw new Error(path + ": " + res.status + detail);
     }
-    return await res.json();
-  }
-
-  async function fetchState() {
-    try {
-      var res = await fetch("/state", { cache: "no-store" });
-      if (res.status === 404) return null;
-      if (!res.ok) throw new Error("/state: " + res.status);
-      return await res.json();
-    } catch (error) {
-      if (error && String(error.message).indexOf("404") !== -1) return null;
-      throw error;
-    }
-  }
-
-  async function saveState(state) {
-    var res = await fetch("/state", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(state),
-    });
-    if (!res.ok) throw new Error("/state: " + res.status);
-    return await res.json();
-  }
-
-  async function saveSuggestions(cards) {
-    var res = await fetch("/suggestions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        version: 1,
-        source: "LLM-packed suggestions (Start-Collection)",
-        generatedAt: new Date().toISOString(),
-        cards: cards,
-      }),
-    });
-    if (!res.ok) throw new Error("/suggestions: " + res.status);
     return await res.json();
   }
 
@@ -95,6 +87,83 @@
     } catch (error) {
       return null;
     }
+  }
+
+  /* ---------- loading + session ---------- */
+
+  async function loadData() {
+    var ep = endpoints(app.feature);
+    var [suggestionsFile, suggestedFile, likedFile, deckFile] = await Promise.all([
+      fetchJSON(ep.suggestions),
+      fetchJSON(ep.suggested),
+      fetchJSON(ep.liked),
+      fetchJSON("/suggestions.json"), // shared deck list (always)
+    ]);
+    var deckSection = (deckFile && deckFile.deck) || {};
+    app.decks = Object.keys(deckSection).sort();
+    if (!app.decks.length) {
+      throw new Error("No deck loaded yet — run scripts/load-deck.mjs with an Archidekt URL");
+    }
+    if (!app.archLink || app.decks.indexOf(app.archLink) === -1) {
+      var stored = null;
+      try { stored = window.localStorage.getItem("mtg-tinder-deck"); } catch (e) { /* ignore */ }
+      app.archLink = stored && app.decks.indexOf(stored) !== -1 ? stored : app.decks[0];
+    }
+    var current = (suggestionsFile && suggestionsFile.current) || {};
+    var suggested = (suggestedFile && suggestedFile.suggested) || {};
+    var liked = (likedFile && likedFile.liked) || {};
+    app.currentCards = Array.isArray(current[app.archLink]) ? current[app.archLink].slice() : [];
+    app.suggested = Array.isArray(suggested[app.archLink]) ? suggested[app.archLink].slice() : [];
+    app.liked = Array.isArray(liked[app.archLink]) ? liked[app.archLink].slice() : [];
+    app.deckCards = Array.isArray(deckSection[app.archLink]) ? deckSection[app.archLink].slice() : [];
+    buildSession();
+    populateDeckPicker();
+    updateTabButtons();
+  }
+
+  function buildSession() {
+    app.undoStack = [];
+    var pool = buildPool(
+      app.currentCards.map(function (n) { return { name: n }; }),
+      { deck: app.deckCards, suggested: app.suggested }
+    );
+    app.session = createSession(pool);
+  }
+
+  function saveCurrentCards() {
+    var ep = endpoints(app.feature);
+    return fetch(ep.postSuggestions, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ archLink: app.archLink, cards: app.currentCards }),
+    }).then(function (res) {
+      if (!res.ok) throw new Error("/suggestions: " + res.status);
+      return res.json();
+    });
+  }
+
+  function saveSuggested() {
+    var ep = endpoints(app.feature);
+    return fetch(ep.postSuggested, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ archLink: app.archLink, suggested: app.suggested }),
+    }).then(function (res) {
+      if (!res.ok) throw new Error("/suggested: " + res.status);
+      return res.json();
+    });
+  }
+
+  function saveLiked() {
+    var ep = endpoints(app.feature);
+    return fetch(ep.postLiked, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ archLink: app.archLink, liked: app.liked }),
+    }).then(function (res) {
+      if (!res.ok) throw new Error("/liked: " + res.status);
+      return res.json();
+    });
   }
 
   /* ---------- rendering ---------- */
@@ -116,26 +185,24 @@
   }
 
   function updateMatchCount() {
-    var liked = app.stateFile.liked.length;
     var badge = $("match-count");
-    badge.textContent = liked;
-    badge.hidden = liked === 0;
+    badge.textContent = app.liked.length;
+    badge.hidden = app.liked.length === 0;
   }
 
   function updateSuggestedCount() {
-    var suggested = app.stateFile.suggested.length;
     var badge = $("suggested-count");
-    badge.textContent = suggested;
-    badge.hidden = suggested === 0;
+    badge.textContent = app.suggested.length;
+    badge.hidden = app.suggested.length === 0;
   }
 
   function showEmpty() {
     $("empty").hidden = false;
-    var liked = app.stateFile.liked.length;
-    var nope = Math.max(0, app.stateFile.suggested.length - app.seedNames.length - liked);
-    var blocked = app.stateFile.suggested.length;
+    var liked = app.liked.length;
+    var blocked = app.suggested.length;
+    var rejected = Math.max(0, blocked - liked);
     $("empty-liked").textContent = liked;
-    $("empty-nope").textContent = nope;
+    $("empty-nope").textContent = rejected;
     $("empty-blocked").textContent = blocked;
     $("btn-copy-empty").textContent = "Copy liked (" + liked + ")";
   }
@@ -278,15 +345,19 @@
     cardTop.style.setProperty("--rot", (decision === "like" ? 24 : -24) + "deg");
     cardTop.style.opacity = "0.15";
     var result = app.session.swipe(decision);
-    app.stateFile = applySwipe(app.stateFile, result.card, decision);
-    saveState(app.stateFile).catch(function (err) {
-      showToast("Save failed: " + err.message);
-    });
-    // transfer the swiped card out of the suggestions file
-    app.suggestions = app.suggestions.filter(function (n) { return n !== result.card; });
-    saveSuggestions(app.suggestions).catch(function (err) {
-      showToast("Save failed: " + err.message);
-    });
+    // record where the card was in the current suggestions file (for undo)
+    var originalIndex = app.currentCards.indexOf(result.card);
+    app.undoStack.push({ name: result.card, index: originalIndex });
+    // update the current suggestions file (remove the swiped card)
+    app.currentCards = app.currentCards.filter(function (n) { return n !== result.card; });
+    // update the already-made list (add the card) and the liked list (if liked)
+    var next = applySwipe({ version: 1, suggested: app.suggested, liked: app.liked }, result.card, decision);
+    app.suggested = next.suggested;
+    app.liked = next.liked;
+    // persist
+    saveCurrentCards().catch(function (err) { showToast("Save failed: " + err.message); });
+    saveSuggested().catch(function (err) { showToast("Save failed: " + err.message); });
+    saveLiked().catch(function (err) { showToast("Save failed: " + err.message); });
     updateMatchCount();
     updateSuggestedCount();
     setTimeout(function () {
@@ -306,45 +377,21 @@
       showToast("Nothing to undo");
       return;
     }
-    app.stateFile = {
-      version: app.stateFile.version || 1,
-      suggested: app.stateFile.suggested.filter(function (n) { return n !== card.name; }),
-      liked: app.session.likes().map(function (c) { return c.name; }),
-    };
-    saveState(app.stateFile).catch(function (err) {
-      showToast("Save failed: " + err.message);
-    });
-    // transfer the card back into the suggestions file
-    if (app.suggestions.indexOf(card.name) === -1) {
-      app.suggestions = app.suggestions.concat([card.name]);
-      saveSuggestions(app.suggestions).catch(function (err) {
-        showToast("Save failed: " + err.message);
-      });
-    }
+    // restore the card to the current suggestions file (at its original position)
+    var entry = app.undoStack.pop();
+    var insertIndex = entry && entry.name === card.name ? Math.min(entry.index, app.currentCards.length) : app.currentCards.length;
+    app.currentCards.splice(insertIndex, 0, card.name);
+    // remove it from the already-made list and the liked list
+    app.suggested = app.suggested.filter(function (n) { return n !== card.name; });
+    app.liked = app.liked.filter(function (n) { return n !== card.name; });
+    // persist
+    saveCurrentCards().catch(function (err) { showToast("Save failed: " + err.message); });
+    saveSuggested().catch(function (err) { showToast("Save failed: " + err.message); });
+    saveLiked().catch(function (err) { showToast("Save failed: " + err.message); });
     updateMatchCount();
     updateSuggestedCount();
     render();
     showToast("Undo: " + card.name);
-  }
-
-  function reset() {
-    if (!window.confirm("Reset the saved list? All dynamically blocked cards go back to the pool.")) return;
-    var dynamic = app.stateFile.suggested.filter(function (n) { return app.seedNames.indexOf(n) === -1; });
-    app.stateFile = { version: 1, suggested: [...app.seedNames], liked: [] };
-    saveState(app.stateFile).catch(function (err) { showToast("Save failed: " + err.message); });
-    // restore the dynamic cards into the suggestions file
-    var restored = app.suggestions.concat(dynamic.filter(function (n) { return app.suggestions.indexOf(n) === -1; }));
-    app.suggestions = restored;
-    saveSuggestions(app.suggestions).catch(function (err) {
-      showToast("Save failed: " + err.message);
-    });
-    var pool = buildPool(app.suggestions.map(function (n) { return { name: n }; }), {
-      deck: app.deckNames,
-      suggested: app.stateFile.suggested,
-    });
-    app.session = createSession(pool);
-    render();
-    showToast("Restarted");
   }
 
   /* ---------- zoom (Spacebar) ---------- */
@@ -468,10 +515,8 @@
   /* buttons + keyboard */
   $("btn-like").addEventListener("click", function () { decide("like"); });
   $("btn-nope").addEventListener("click", function () { decide("nope"); });
-  $("btn-reset").addEventListener("click", reset);
   $("btn-undo").addEventListener("click", undo);
   $("btn-copy-empty").addEventListener("click", copyLikes);
-  $("btn-restart").addEventListener("click", reset);
 
   window.addEventListener("keydown", function (event) {
     if (event.key === " " || event.code === "Space") {
@@ -497,12 +542,12 @@
     }
     if (event.key === "ArrowRight") decide("like");
     else if (event.key === "ArrowLeft") decide("nope");
-    else if (event.key === "Escape") { closePanel(); hideOverlay(); }
+    else if (event.key === "Escape") { closePanel(); closePanelLeft(); hideOverlay(); }
   });
 
   $("zoom").addEventListener("click", function () { closeZoom(); });
 
-  /* matches panel */
+  /* matches panel (liked cards) */
   function openPanel() {
     renderPanel();
     $("panel").classList.add("open");
@@ -558,7 +603,7 @@
 
   async function renderPanel() {
     var body = $("panel-body");
-    var liked = app.stateFile.liked.slice();
+    var liked = app.liked.slice();
     hidePreview();
     if (liked.length === 0) {
       body.innerHTML = '<div class="panel-empty">No liked cards yet.<br>Swipe right or tap ♥.</div>';
@@ -582,7 +627,7 @@
       }
       // copy on click
       row.addEventListener("click", function () { copyCardName(name); });
-      // hover preview on the left
+      // hover preview
       row.addEventListener("mouseenter", function () { showPreview(name); });
       row.addEventListener("mouseleave", function () { hidePreview(); });
     }));
@@ -609,7 +654,7 @@
 
   async function renderPanelLeft() {
     var body = $("panel-left-body");
-    var suggested = app.stateFile.suggested.slice();
+    var suggested = app.suggested.slice();
     hidePreview();
     if (suggested.length === 0) {
       body.innerHTML = '<div class="panel-empty">No suggested cards yet.</div>';
@@ -633,14 +678,14 @@
       }
       // copy on click
       row.addEventListener("click", function () { copyCardName(name); });
-      // hover preview on the right
+      // hover preview
       row.addEventListener("mouseenter", function () { showPreview(name); });
       row.addEventListener("mouseleave", function () { hidePreview(); });
     }));
   }
 
   async function copySuggested() {
-    var suggested = app.stateFile.suggested.slice();
+    var suggested = app.suggested.slice();
     if (suggested.length === 0) {
       showToast("No suggested cards");
       return;
@@ -679,7 +724,7 @@
 
   /* copy */
   async function copyLikes() {
-    var liked = app.stateFile.liked.slice();
+    var liked = app.liked.slice();
     if (liked.length === 0) {
       showToast("No liked cards");
       return;
@@ -706,49 +751,91 @@
 
   $("btn-copy").addEventListener("click", copyLikes);
 
+  /* ---------- tabs + deck picker ---------- */
+
+  function updateTabButtons() {
+    var buttons = document.querySelectorAll(".tab");
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].classList.toggle("active", buttons[i].getAttribute("data-tab") === app.feature);
+    }
+    var label = $("panel-title-liked");
+    var leftLabel = $("panel-title-suggested");
+    var emptyTitle = $("empty-title");
+    if (app.feature === "commanders") {
+      if (label) label.textContent = "👑 Liked commanders";
+      if (leftLabel) leftLabel.textContent = "👑 Processed commanders";
+      if (emptyTitle) emptyTitle.textContent = "All commanders swiped";
+    } else {
+      if (label) label.textContent = "💘 Liked cards";
+      if (leftLabel) leftLabel.textContent = "🚫 Already suggested";
+      if (emptyTitle) emptyTitle.textContent = "All suggestions swiped";
+    }
+  }
+
+  function populateDeckPicker() {
+    var select = $("deck-picker");
+    if (!select) return;
+    select.innerHTML = "";
+    app.decks.forEach(function (link) {
+      var option = document.createElement("option");
+      option.value = link;
+      var label = link.split("/").pop() || link;
+      option.textContent = label;
+      option.title = link;
+      select.appendChild(option);
+    });
+    select.value = app.archLink;
+  }
+
+  function switchFeature(feature) {
+    if (feature === app.feature) return;
+    app.feature = feature;
+    app.lastOverCard = null;
+    app.cache.clear();
+    loadData().then(function () {
+      hidePanels();
+      render();
+    }).catch(function (err) {
+      showErrorOverlay("App unreachable", err.message);
+    });
+  }
+
+  function switchDeck(archLink) {
+    if (archLink === app.archLink) return;
+    app.archLink = archLink;
+    try { window.localStorage.setItem("mtg-tinder-deck", archLink); } catch (e) { /* ignore */ }
+    app.lastOverCard = null;
+    app.cache.clear();
+    loadData().then(function () {
+      hidePanels();
+      render();
+    }).catch(function (err) {
+      showErrorOverlay("App unreachable", err.message);
+    });
+  }
+
+  function hidePanels() {
+    closePanel();
+    closePanelLeft();
+  }
+
+  var tabButtons = document.querySelectorAll(".tab");
+  for (var i = 0; i < tabButtons.length; i++) {
+    tabButtons[i].addEventListener("click", function () { switchFeature(this.getAttribute("data-tab")); });
+  }
+
+  var deckPicker = $("deck-picker");
+  if (deckPicker) {
+    deckPicker.addEventListener("change", function () { switchDeck(this.value); });
+  }
+
   /* ---------- boot ---------- */
   async function init() {
     try {
-      var results = await Promise.all([
-        fetchJSON("/suggestions.json"),
-        fetchJSON("/deck-list.json"),
-        fetchJSON("/seed-list.json"),
-        fetchState(),
-      ]);
-      var suggestions = results[0];
-      var deck = results[1];
-      var seed = results[2];
-      var stateFile = results[3];
-
-      app.suggestions = (suggestions && suggestions.cards) || [];
-      app.deckNames = uniqueNames(deck && deck.cards);
-      app.seedNames = uniqueNames(seed && seed.cards);
-
-      if (stateFile === null || !Array.isArray(stateFile.suggested)) {
-        app.stateFile = { version: 1, suggested: app.seedNames.slice(), liked: [] };
-        await saveState(app.stateFile);
-      } else {
-        app.stateFile = {
-          version: stateFile.version || 1,
-          suggested: (Array.isArray(stateFile.suggested) ? stateFile.suggested : app.seedNames.slice()),
-          liked: Array.isArray(stateFile.liked) ? stateFile.liked : [],
-        };
-      }
-
-      var pool = buildPool(
-        app.suggestions.map(function (n) { return { name: n }; }),
-        { deck: app.deckNames, suggested: app.stateFile.suggested }
-      );
-      app.session = createSession(pool);
+      await loadData();
       render();
     } catch (error) {
-      var isDataError = error && /deck-list|suggested-list/.test(error.message);
-      showErrorOverlay(
-        isDataError ? "Deck data missing" : "App unreachable",
-        isDataError
-          ? "The app needs the deck data.\n\nPlease provide data/deck-list.json and data/suggested-list.json (see README).\n\n(" + error.message + ")"
-          : "The app could not load its data.\n\nPlease open via the local server:\nnode serve.mjs\n\n(" + error.message + ")"
-      );
+      showErrorOverlay("App unreachable", error.message);
     }
   }
 

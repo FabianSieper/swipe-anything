@@ -1,20 +1,12 @@
-# Build-Ausgabe (wird neu gebaut mit: node build.js)
+# Build output (rebuilt with: node build.js)
 dist/
 
-# Deck-spezifische Daten (werden vom Nutzer bereitgestellt, nicht eingecheckt)
-data/deck-list.json
-data/suggested-list.json
+# Deck-specific data (provided by the user, not checked in)
 data/pool-snapshot.json
 
-# Zustandsdatei (Laufzeit)
-dist/mtg-tinder-state.json
-
-# LLM-befüllte Vorschlagsdatei (Laufzeit)
-dist/suggestions.json
-
-# Node-Abhängigkeiten
+# Node dependencies
 node_modules/
 
-# Logs & Betriebssysteme
+# Logs & OS files
 *.log
 .DS_Store

@@ -31,7 +31,7 @@ curl -H "User-Agent: mtg-tinder (local project)" \
 
 ## Process
 
-1. Read the deck list (`data/deck-list.json`) and the block-list (`dist/mtg-tinder-state.json`).
+1. Read the deck (`deck[archLink]` + `meta[archLink]` in `dist/suggestions.json`) and the block-list (`suggested[archLink]` in `dist/suggested.json`) — these cards must not be suggested again.
 2. Fetch candidates from Scryfall (see above) + check each candidate's oracle text for unusual effects.
 3. Score each candidate: +3 for the unusual/wow effect, +2 for the deck theme fit, -1 for a high EDHREC rank.
 4. Sort by score and take the top 100.
