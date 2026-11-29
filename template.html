@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -282,13 +282,13 @@
   <header class="topbar">
     <div class="logo"><span class="glyph">🃏</span><span>MTG <strong>Tinder</strong></span></div>
     <div class="progress-wrap">
-      <div class="progress-label" id="progress-label">0 / 0 Karten</div>
+      <div class="progress-label" id="progress-label">0 / 0 cards</div>
       <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
     </div>
     <div class="topbar-actions">
-      <button class="icon-btn" id="btn-undo" title="Rückgängig (letztes Swipe)" aria-label="Rückgängig">↶</button>
-      <button class="icon-btn" id="btn-matches" title="Geflikte Karten" aria-label="Geflikte Karten">💘<span class="badge-count" id="match-count" hidden>0</span></button>
-      <button class="icon-btn" id="btn-reset" title="Neustart (gespeicherte Liste zurücksetzen)" aria-label="Neustart">↺</button>
+      <button class="icon-btn" id="btn-undo" title="Undo (last swipe)" aria-label="Undo">↶</button>
+      <button class="icon-btn" id="btn-matches" title="Liked cards" aria-label="Liked cards">💘<span class="badge-count" id="match-count" hidden>0</span></button>
+      <button class="icon-btn" id="btn-reset" title="Restart (reset saved list)" aria-label="Restart">↺</button>
     </div>
   </header>
 
@@ -316,22 +316,22 @@
     </div>
 
     <div class="actions">
-      <button class="act nope" id="btn-nope" title="Abbrechen (←)" aria-label="Nope">✕</button>
-      <button class="act like" id="btn-like" title="Gefallen (→)" aria-label="Like">♥</button>
+      <button class="act nope" id="btn-nope" title="Reject (←)" aria-label="Reject">✕</button>
+      <button class="act like" id="btn-like" title="Like (→)" aria-label="Like">♥</button>
     </div>
 
     <div class="empty" id="empty" hidden>
       <div class="emoji">🗂️</div>
-      <h2 id="empty-title">Vorschläge durchgeswiped</h2>
-      <p id="empty-text">Der Vorschlagspool ist leer. Hier ist dein Ergebnis.</p>
+      <h2 id="empty-title">All suggestions swiped</h2>
+      <p id="empty-text">The suggestion pool is empty. Here is your result.</p>
       <div class="overlay-stats">
-        <div class="stat"><b id="empty-liked">0</b><span>Gefällt</span></div>
-        <div class="stat"><b id="empty-nope">0</b><span>Abgelehnt</span></div>
-        <div class="stat"><b id="empty-blocked">0</b><span>Geblockt</span></div>
+        <div class="stat"><b id="empty-liked">0</b><span>Liked</span></div>
+        <div class="stat"><b id="empty-nope">0</b><span>Rejected</span></div>
+        <div class="stat"><b id="empty-blocked">0</b><span>Blocked</span></div>
       </div>
       <div class="overlay-actions">
-        <button class="btn" id="btn-copy-empty">Geflikte kopieren</button>
-        <button class="btn ghost" id="btn-restart">Neustart</button>
+        <button class="btn" id="btn-copy-empty">Copy liked</button>
+        <button class="btn ghost" id="btn-restart">Restart</button>
       </div>
     </div>
   </main>
@@ -339,21 +339,21 @@
 
 <aside class="panel" id="panel" aria-hidden="true">
   <div class="panel-head">
-    <h3>💘 Geflikte Karten</h3>
-    <button class="close" id="panel-close" aria-label="Schließen">✕</button>
+    <h3>💘 Liked cards</h3>
+    <button class="close" id="panel-close" aria-label="Close">✕</button>
   </div>
   <div class="panel-body" id="panel-body"></div>
   <div class="panel-foot">
-    <button class="btn" id="btn-copy">Liste kopieren</button>
-    <button class="btn ghost" id="btn-copy-close">Schließen</button>
+    <button class="btn" id="btn-copy">Copy list</button>
+    <button class="btn ghost" id="btn-copy-close">Close</button>
   </div>
 </aside>
 
 <div class="overlay" id="overlay" aria-hidden="true">
   <div class="overlay-card">
     <div class="emoji">🔌</div>
-    <h2 id="overlay-title">App nicht erreichbar</h2>
-    <p class="sub" id="overlay-sub">Die App konnte ihre Daten nicht laden.</p>
+    <h2 id="overlay-title">App unreachable</h2>
+    <p class="sub" id="overlay-sub">The app could not load its data.</p>
   </div>
 </div>
 
@@ -369,7 +369,7 @@
   </div>
 </div>
 <div class="toast" id="toast"></div>
-<div class="hint">← abgelehnt · → gefällt · Leertaste: Zoom</div>
+<div class="hint">← reject · → like · Space: Zoom</div>
 
 <script>
 /* ═══════════════ 3D-Hintergrund (Three.js) ═══════════════ */

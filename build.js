@@ -1,6 +1,6 @@
-// Baut die finale Single-File-App:
-// nimmt template.html und ersetzt die Marker
-// durch die getestete Kernlogik (logic.js) und die UI-Logik (app.js).
+// Builds the final single-file app:
+// takes template.html and replaces the markers
+// with the tested core logic (logic.js) and the UI logic (app.js).
 const fs = require("fs");
 const path = require("path");
 
@@ -11,7 +11,7 @@ const template = fs.readFileSync(path.join(root, "template.html"), "utf8");
 
 for (const marker of ["/*__LOGIC__*/", "/*__APP__*/"]) {
   if (!template.includes(marker)) {
-    console.error("Fehler: Marker " + marker + " fehlt in template.html");
+    console.error("Error: marker " + marker + " missing in template.html");
     process.exit(1);
   }
 }
@@ -22,4 +22,4 @@ const dist = path.join(root, "dist");
 fs.mkdirSync(dist, { recursive: true });
 const out = path.join(dist, "mtg-tinder.html");
 fs.writeFileSync(out, html);
-console.log("Gebaut:", out, "–", (html.length / 1024).toFixed(1), "KB");
+console.log("Built:", out, "–", (html.length / 1024).toFixed(1), "KB");

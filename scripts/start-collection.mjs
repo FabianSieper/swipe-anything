@@ -1,6 +1,6 @@
-/* Baut die Start-Collection: 100 deck-passende Vorschläge für das Nethroi-Deck.
- * Holt Kandidaten von Scryfall, bewertet sie nach Deck-Themen (Graveyard, Draw,
- * Mill, Ramp, Copy, Revive, Protection, Removal, Haste) und schreibt
+/* Builds the start-collection: 100 deck-fitting suggestions.
+ * Fetches candidates from Scryfall, scores them by deck themes (Graveyard, Draw,
+ * Mill, Ramp, Copy, Revive, Protection, Removal, Haste) and writes
  * dist/suggestions.json.
  *
  * Usage: node scripts/start-collection.mjs
@@ -52,34 +52,34 @@ async function requireJson(path, hint) {
   try {
     return JSON.parse(await fs.promises.readFile(path, "utf8"));
   } catch (error) {
-    console.error("FEHLER: " + path + " nicht gefunden oder ungültig.");
+    console.error("ERROR: " + path + " nicht gefunden oder ungültig.");
     console.error(hint);
     process.exit(1);
   }
 }
 
 const deck = await requireJson(join(root, "data", "deck-list.json"),
-  "Bitte data/deck-list.json bereitstellen (siehe README: Deck-Daten bereitstellen).");
+  "Please provide data/deck-list.json (see README: deck data).");
 const suggested = await requireJson(join(root, "data", "suggested-list.json"),
-  "Bitte data/suggested-list.json bereitstellen (siehe README: Deck-Daten bereitstellen).");
+  "Please provide data/suggested-list.json (see README: deck data).");
 const deckNames = new Set(deck.cards.map(c => c.name.trim().toLowerCase()));
 const suggestedNames = new Set(suggested.cards.map(c => c.name.trim().toLowerCase()));
 
 const filtered = candidates.filter(c => !deckNames.has(c.name.trim().toLowerCase()) && !suggestedNames.has(c.name.trim().toLowerCase()));
-console.log(`Kandidaten: ${candidates.length} → nach Deck/Vorschlags-Filter: ${filtered.length}`);
+console.log(`Candidates: ${candidates.length} → after deck/suggestion filter: ${filtered.length}`);
 
 const scored = filtered.map(c => ({ ...c, score: score(c) }));
 scored.sort((a, b) => (b.score - a.score) || ((a.edhrec_rank || 999) - (b.edhrec_rank || 999)) || a.name.localeCompare(b.name));
 
 const top = scored.slice(0, 100);
-console.log(`Top-100 nach Score:`);
+console.log(`Top 100 by score:`);
 for (const c of top.slice(0, 12)) console.log(`  ${c.score.toFixed(1).padStart(5)}  #${c.edhrec_rank}  ${c.name}`);
 
 const out = {
   version: 1,
-  source: "LLM-packed suggestions (Start-Collection — generiert aus dem Scryfall-Pool)",
+  source: "LLM-packed suggestions (Start-Collection — generated from the Scryfall pool)",
   generatedAt: new Date().toISOString(),
   cards: top.map(c => c.name),
 };
 writeFileSync(join(root, "dist", "suggestions.json"), JSON.stringify(out, null, 2));
-console.log(`dist/suggestions.json geschrieben: ${out.cards.length} Karten`);
+console.log(`dist/suggestions.json written: ${out.cards.length} cards`);

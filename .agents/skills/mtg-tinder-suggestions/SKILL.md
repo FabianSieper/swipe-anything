@@ -1,52 +1,52 @@
 ---
 name: mtg-tinder-suggestions
-description: How an LLM should pack new card suggestions into the MTG Tinder app. Use when the user wants to refill the suggestion file, generate new deck-fitting suggestions, or update the start-collection for the Nethroi deck (or another deck).
+description: How an LLM should pack new card suggestions into the MTG Tinder app. Use when the user wants to refill the suggestion file, generate new deck-fitting suggestions, or update the start-collection for a deck.
 ---
 
-# MTG Tinder — Neue Vorschläge befüllen
+# MTG Tinder — Fill the app with new suggestions
 
-Die MTG-Tinder-App zeigt Karten eine nach der anderen als Vorschläge an. Die Vorschläge kommen aus einer Datei: **`dist/suggestions.json`**. Ein LLM (oder ein Skript) befüllt diese Datei — die App liest sie beim Start.
+The MTG Tinder app shows cards one at a time as suggestions. The suggestions come from a file: **`dist/suggestions.json`**. An LLM (or a script) fills this file — the app reads it at startup.
 
-## Dateiformat (dist/suggestions.json)
+## File format (dist/suggestions.json)
 
 ```json
 {
   "version": 1,
-  "source": "LLM-packed suggestions (Beschreibung des LLM-Prozesses)",
+  "source": "LLM-packed suggestions (description of the LLM process)",
   "generatedAt": "2026-11-29T17:00:00.000Z",
   "cards": ["The Great Henge", "Urza's Saga", "..."]
 }
 ```
 
-- `cards`: Array von **englischen Kartennamen** (die App lädt ausschließlich Englische Karten via `lang:en`).
-- `version`: Schema-Version (1).
-- `source`: kurzer Hinweis, wer/was die Datei befüllt hat.
-- `generatedAt`: ISO-Timestamp.
+- `cards`: array of **English card names** (the app only loads English cards via `lang:en`).
+- `version`: schema version (1).
+- `source`: short note on who/what filled the file.
+- `generatedAt`: ISO timestamp.
 
-## Vorgehen
+## Process
 
-1. **Lies den aktuellen Zustand**: `dist/mtg-tinder-state.json` → `{ version, suggested: […], liked: […] }`. Die `suggested`-Liste ist die Block-Liste (Seed + dynamisch geswiped) — diese Karten dürfen nicht erneut vorgeschlagen werden.
-2. **Lies die Deck-Liste**: `data/deck-list.json` → `{ deckUrl, commander, colorIdentity, cards: [{ name, qty, section }] }`. Alle Karten aus diesem Deck (inkl. „Removed“ und „To Be Removed“) dürfen nicht vorgeschlagen werden.
-3. **Lies die aktuelle Vorschlagsdatei**: `dist/suggestions.json` — was schon vorgeschlagen ist (die verbleibenden Karten).
-4. **Wähle neue Vorschläge**:
-   - Color-Identity: ⊆ der Deck-Color-Identity (für Nethroi: Schwarz/Grün/Weiß — `id<=bgw`).
-   - Commander-legal: `f:commander`.
-   - Keine Basic Lands: `-t:basic`.
-   - Theme-Relevanz: Karten, die zu den Deck-Themen passen (Graveyard, Draw, Mill, Ramp, Protection, Copy, Revive, Removal, Haste). Schau die Karten-Oracles an (via Scryfall).
-   - EDHREC-Rank: bevorzugt `<= 300`.
-   - Ausschluss: Deck-Karten + Block-Liste (`suggested`).
-5. **Schreibe die Datei**: entweder direkt (Dateisystem) oder über den Server (`POST /suggestions` — siehe unten). Die Datei ist die einzige Quelle der Wahrheit für die Vorschläge.
-6. **Läuft die App gerade?** Die App liest die Datei erst beim Start. Wenn sie läuft, lädt sie beim Neustart oder über den „Neustart“-Knopf die neue Datei neu.
+1. **Read the current state**: `dist/mtg-tinder-state.json` → `{ version, suggested: […], liked: […] }`. The `suggested` list is the block-list (seed + dynamically swiped) — these cards must not be suggested again.
+2. **Read the deck list**: `data/deck-list.json` → `{ deckUrl, commander, colorIdentity, cards: [{ name, qty, section }] }`. All cards from this deck (including "Removed" and "To Be Removed") must not be suggested.
+3. **Read the current suggestion file**: `dist/suggestions.json` — what is already suggested (the remaining cards).
+4. **Choose new suggestions**:
+   - Color identity: ⊆ the deck's color identity (e.g. `id<=bgw` for a black/green/white deck).
+   - Commander legal: `f:commander`.
+   - No basic lands: `-t:basic`.
+   - Theme relevance: cards that fit the deck's themes (Graveyard, Draw, Mill, Ramp, Protection, Copy, Revive, Removal, Haste). Check the cards' oracles via Scryfall.
+   - EDHREC rank: prefer `<= 300`.
+   - Exclusion: deck cards + block-list (`suggested`).
+5. **Write the file**: either directly (filesystem) or via the server (`POST /suggestions` — see below). The file is the single source of truth for the suggestions.
+6. **Is the app running?** The app only reads the file at startup. If it is running, it reloads the file on restart or via the "Restart" button.
 
-## Beispiel-Kommando (Start-Collection neu generieren)
+## Example command (regenerate the start-collection)
 
 ```bash
 node scripts/start-collection.mjs
 ```
 
-Das schreibt `dist/suggestions.json` mit 100 deck-passenden Karten.
+This writes `dist/suggestions.json` with 100 deck-fitting cards.
 
-## Direkter Schreibzugriff via Server (falls die App läuft)
+## Direct write access via the server (if the app is running)
 
 ```bash
 curl -X POST -H "Content-Type: application/json" \
@@ -54,24 +54,24 @@ curl -X POST -H "Content-Type: application/json" \
   http://localhost:4173/suggestions
 ```
 
-Die Antwort ist `{ "ok": true, "cards": N }`.
+The answer is `{ "ok": true, "cards": N }`.
 
-## Wichtige Regeln
+## Rules
 
-- **Englische Kartennamen** — die App lädt nur Englische Karten (via `lang:en`).
-- **Nicht doppelt** — keine Karten aus der Block-Liste (`suggested`), dem Deck oder der Seed-Liste (`data/suggested-list.json`).
-- **Nicht leere Datei** — die Datei sollte eine sinnvolle Anzahl Karten enthalten (z. B. 100 Start-Vorschläge).
-- **Keine fehlenden Karten** — alle Namen müssen valide Scryfall-Kartennamen sein.
-- **Undo-Verhalten** — die App übernimmt geswipte Karten automatisch in die Block-Liste (`suggested`) und bei Like zusätzlich in die Merk-Liste (`liked`). Beim Undo werden sie zurück in die Vorschlagsdatei übernommen.
-- **Neustart** — der „Neustart“-Knopf setzt die dynamische Block-Liste zurück und stellt die dynamisch geblockten Karten wieder in die Vorschlagsdatei zurück.
+- **English card names** — the app only loads English cards (via `lang:en`).
+- **No duplicates** — no cards from the block-list (`suggested`), the deck, or the seed list (`data/suggested-list.json`).
+- **Not an empty file** — the file should contain a sensible number of cards (e.g. 100 start suggestions).
+- **No missing cards** — all names must be valid Scryfall card names.
+- **Undo behavior** — the app automatically transfers swiped cards into the block-list (`suggested`) and, when liked, additionally into the saved list (`liked`). On undo, they are transferred back into the suggestion file.
+- **Restart** — the "Restart" button resets the dynamic block-list and restores the dynamically blocked cards into the suggestion file.
 
-## Datei-Quellen
+## File sources
 
-| Datei | Zweck |
+| File | Purpose |
 | --- | --- |
-| `dist/suggestions.json` | Die Vorschlagsdatei (LLM-befüllt, App liest sie) |
-| `dist/mtg-tinder-state.json` | Zustand (Block-Liste + Merk-Liste) — wird von der App verwaltet |
-| `data/deck-list.json` | Deck-Liste (alle 153 Karten inkl. Removed/To Be Removed) |
-| `data/suggested-list.json` | Seed-Liste: bereits vorgeschlagene Karten (244) |
-| `data/pool-snapshot.json` | Scryfall-Snapshot (185 Kandidaten, Bauzeit) |
-| `scripts/start-collection.mjs` | Generiert die Start-Collection (100 Karten) |
+| `dist/suggestions.json` | The suggestion file (LLM-filled, the app reads it) |
+| `dist/mtg-tinder-state.json` | State (block-list + saved list) — managed by the app |
+| `data/deck-list.json` | Deck list (all cards including Removed/To Be Removed) |
+| `data/suggested-list.json` | Seed list: already-suggested cards |
+| `data/pool-snapshot.json` | Scryfall snapshot (candidates, build time) |
+| `scripts/start-collection.mjs` | Generates the start-collection (100 cards) |

@@ -1,6 +1,6 @@
-/* Lokaler Server für die MTG-Tinder-App.
- * Serviert dist/mtg-tinder.html und persistiert den Zustand in einer Datei
- * neben der HTML-Datei (dist/mtg-tinder-state.json).
+/* Local server for the MTG Tinder app.
+ * Serves dist/mtg-tinder.html and persists the state in a file
+ * next to the HTML file (dist/mtg-tinder-state.json).
  *
  * Usage: node serve.mjs  →  http://localhost:4173
  */
@@ -53,13 +53,13 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "GET" && path === "/deck-list.json") {
       const deck = await readJson(deckPath, null);
-      if (deck === null) return json(res, 404, { error: "deck-list.json fehlt — bitte data/deck-list.json bereitstellen (siehe README)" });
+      if (deck === null) return json(res, 404, { error: "deck-list.json missing — please provide data/deck-list.json (see README)" });
       return json(res, 200, deck);
     }
 
     if (req.method === "GET" && path === "/seed-list.json") {
       const seed = await readJson(seedPath, null);
-      if (seed === null) return json(res, 404, { error: "suggested-list.json fehlt — bitte data/suggested-list.json bereitstellen (siehe README)" });
+      if (seed === null) return json(res, 404, { error: "suggested-list.json missing — please provide data/suggested-list.json (see README)" });
       return json(res, 200, seed);
     }
 
@@ -119,6 +119,6 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`MTG Tinder läuft: http://localhost:${PORT}`);
-  console.log(`Zustandsdatei: ${statePath}`);
+  console.log(`MTG Tinder running: http://localhost:${PORT}`);
+  console.log(`State file: ${statePath}`);
 });

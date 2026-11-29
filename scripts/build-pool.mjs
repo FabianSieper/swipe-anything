@@ -49,16 +49,16 @@ function requireJson(path, hint) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    console.error("FEHLER: " + path + " nicht gefunden oder ungültig.");
+    console.error("ERROR: " + path + " nicht gefunden oder ungültig.");
     console.error(hint);
     process.exit(1);
   }
 }
 
 const deck = requireJson(join(root, "data", "deck-list.json"),
-  "Bitte data/deck-list.json bereitstellen (siehe README: Deck-Daten bereitstellen).");
+  "Please provide data/deck-list.json (see README: deck data).");
 const suggested = requireJson(join(root, "data", "suggested-list.json"),
-  "Bitte data/suggested-list.json bereitstellen (siehe README: Deck-Daten bereitstellen).");
+  "Please provide data/suggested-list.json (see README: deck data).");
 
 const deckNames = uniqueNames(deck.cards || []);
 const suggestedNames = uniqueNames(suggested.cards || []);

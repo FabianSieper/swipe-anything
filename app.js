@@ -80,7 +80,7 @@
     return await res.json();
   }
 
-  /* Lädt die Karte inklusive Text von Scryfall (Englische Karten). */
+  /* Loads the card including text from Scryfall (English cards). */
   async function fetchCardData(name) {
     if (app.cache.has(name)) return app.cache.get(name);
     try {
@@ -140,7 +140,7 @@
     var total = app.session ? app.session.total() : 0;
     var remaining = app.session ? app.session.remaining() : 0;
     var done = total - remaining;
-    $("progress-label").textContent = done + " / " + total + " Karten";
+    $("progress-label").textContent = done + " / " + total + " cards";
     $("progress-fill").style.width = total > 0 ? Math.round((done / total) * 100) + "%" : "0%";
   }
 
@@ -159,11 +159,26 @@
     $("empty-liked").textContent = liked;
     $("empty-nope").textContent = nope;
     $("empty-blocked").textContent = blocked;
-    $("btn-copy-empty").textContent = "Geflikte kopieren (" + liked + ")";
+    $("btn-copy-empty").textContent = "Copy liked (" + liked + ")";
   }
 
   function hideEmpty() {
     $("empty").hidden = true;
+  }
+
+  /* Preloads the images of the next 2 cards in advance. */
+  function preloadNext() {
+    if (!app.session) return;
+    for (var i = 1; i <= 2; i++) {
+      var next = app.session.peek(i);
+      if (!next) break;
+      fetchCardData(next.name).then(function (data) {
+        if (data && data.image) {
+          var preload = new Image();
+          preload.src = data.image;
+        }
+      });
+    }
   }
 
   function render() {
@@ -203,6 +218,7 @@
 
     updateProgress();
     updateMatchCount();
+    preloadNext();
 
     fetchCardData(name).then(function (data) {
       if (!app.session || !app.session.current() || app.session.current().name !== name) return;
@@ -270,12 +286,12 @@
     var result = app.session.swipe(decision);
     app.stateFile = applySwipe(app.stateFile, result.card, decision);
     saveState(app.stateFile).catch(function (err) {
-      showToast("Speichern fehlgeschlagen: " + err.message);
+      showToast("Save failed: " + err.message);
     });
     // transfer the swiped card out of the suggestions file
     app.suggestions = app.suggestions.filter(function (n) { return n !== result.card; });
     saveSuggestions(app.suggestions).catch(function (err) {
-      showToast("Speichern fehlgeschlagen: " + err.message);
+      showToast("Save failed: " + err.message);
     });
     updateMatchCount();
     setTimeout(function () {
@@ -292,7 +308,7 @@
     if (!app.session) return;
     var card = app.session.undo();
     if (!card) {
-      showToast("Nichts zum Rückgängigmachen");
+      showToast("Nothing to undo");
       return;
     }
     app.stateFile = {
@@ -301,30 +317,30 @@
       liked: app.session.likes().map(function (c) { return c.name; }),
     };
     saveState(app.stateFile).catch(function (err) {
-      showToast("Speichern fehlgeschlagen: " + err.message);
+      showToast("Save failed: " + err.message);
     });
     // transfer the card back into the suggestions file
     if (app.suggestions.indexOf(card.name) === -1) {
       app.suggestions = app.suggestions.concat([card.name]);
       saveSuggestions(app.suggestions).catch(function (err) {
-        showToast("Speichern fehlgeschlagen: " + err.message);
+        showToast("Save failed: " + err.message);
       });
     }
     updateMatchCount();
     render();
-    showToast("Rückgängig: " + card.name);
+    showToast("Undo: " + card.name);
   }
 
   function reset() {
-    if (!window.confirm("Gespeicherte Liste zurücksetzen? Alle dynamisch geblockten Karten gehen zurück in den Pool.")) return;
+    if (!window.confirm("Reset the saved list? All dynamically blocked cards go back to the pool.")) return;
     var dynamic = app.stateFile.suggested.filter(function (n) { return app.seedNames.indexOf(n) === -1; });
     app.stateFile = { version: 1, suggested: [...app.seedNames], liked: [] };
-    saveState(app.stateFile).catch(function (err) { showToast("Speichern fehlgeschlagen: " + err.message); });
+    saveState(app.stateFile).catch(function (err) { showToast("Save failed: " + err.message); });
     // restore the dynamic cards into the suggestions file
     var restored = app.suggestions.concat(dynamic.filter(function (n) { return app.suggestions.indexOf(n) === -1; }));
     app.suggestions = restored;
     saveSuggestions(app.suggestions).catch(function (err) {
-      showToast("Speichern fehlgeschlagen: " + err.message);
+      showToast("Save failed: " + err.message);
     });
     var pool = buildPool(app.suggestions.map(function (n) { return { name: n }; }), {
       deck: app.deckNames,
@@ -332,7 +348,7 @@
     });
     app.session = createSession(pool);
     render();
-    showToast("Neu gestartet");
+    showToast("Restarted");
   }
 
   /* ---------- zoom (Spacebar) ---------- */
@@ -473,13 +489,13 @@
     var body = $("panel-body");
     var liked = app.stateFile.liked.slice();
     if (liked.length === 0) {
-      body.innerHTML = '<div class="panel-empty">Noch keine geliketen Karten.<br>Swipe nach rechts oder tippe auf ♥.</div>';
+      body.innerHTML = '<div class="panel-empty">No liked cards yet.<br>Swipe right or tap ♥.</div>';
       $("btn-copy").disabled = true;
       return;
     }
     $("btn-copy").disabled = false;
     body.innerHTML = liked.map(function (name) {
-      return '<div class="match-row"><img data-name="' + escapeHtml(name) + '" alt="" hidden><div class="info"><strong>' + escapeHtml(name) + '</strong><small>lädt …</small></div></div>';
+      return '<div class="match-row"><img data-name="' + escapeHtml(name) + '" alt="" hidden><div class="info"><strong>' + escapeHtml(name) + '</strong><small>loading …</small></div></div>';
     }).join("");
     var rows = body.querySelectorAll(".match-row");
     await Promise.all(Array.from(rows).map(async function (row) {
@@ -490,7 +506,7 @@
         if (data.image) { img.src = data.image; img.hidden = false; }
         row.querySelector("small").textContent = data.typeLine || "";
       } else {
-        row.querySelector("small").textContent = "(keine Daten)";
+        row.querySelector("small").textContent = "(no data)";
       }
     }));
   }
@@ -510,14 +526,14 @@
   async function copyLikes() {
     var liked = app.stateFile.liked.slice();
     if (liked.length === 0) {
-      showToast("Keine geliketen Karten");
+      showToast("No liked cards");
       return;
     }
     var cards = liked.map(function (name) { return { name: name }; });
     var text = formatCopyText(cards);
     try {
       await navigator.clipboard.writeText(text);
-      showToast("Kopiert: " + liked.length + " Karten");
+      showToast("Copied: " + liked.length + " cards");
     } catch (error) {
       try {
         var textarea = document.createElement("textarea");
@@ -526,9 +542,9 @@
         textarea.select();
         document.execCommand("copy");
         document.body.removeChild(textarea);
-        showToast("Kopiert: " + liked.length + " Karten");
+        showToast("Copied: " + liked.length + " cards");
       } catch (error2) {
-        showToast("Kopieren fehlgeschlagen — bitte manuell kopieren");
+        showToast("Copy failed — please copy manually");
       }
     }
   }
@@ -573,10 +589,10 @@
     } catch (error) {
       var isDataError = error && /deck-list|suggested-list/.test(error.message);
       showErrorOverlay(
-        isDataError ? "Deck-Daten fehlen" : "App nicht erreichbar",
+        isDataError ? "Deck data missing" : "App unreachable",
         isDataError
-          ? "Die App benötigt die Deck-Daten.\n\nBitte data/deck-list.json und data/suggested-list.json bereitstellen (siehe README).\n\n(" + error.message + ")"
-          : "Die App konnte ihre Daten nicht laden.\n\nBitte über den lokalen Server öffnen:\nnode serve.mjs\n\n(" + error.message + ")"
+          ? "The app needs the deck data.\n\nPlease provide data/deck-list.json and data/suggested-list.json (see README).\n\n(" + error.message + ")"
+          : "The app could not load its data.\n\nPlease open via the local server:\nnode serve.mjs\n\n(" + error.message + ")"
       );
     }
   }
