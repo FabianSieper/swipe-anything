@@ -5,7 +5,7 @@ description: How an LLM should pack new card suggestions into the MTG Tinder app
 
 # MTG Tinder — Fill the app with new suggestions
 
-The MTG Tinder app shows cards one at a time as suggestions. The suggestions come from a file: **`dist/suggestions.json`** (cards) or **`dist/commander-suggestions.json`** (commanders). An LLM (or a script) fills these files — the app reads them at startup.
+The MTG Tinder app shows cards one at a time as suggestions. The suggestions come from a file: **`dist/suggestions.json`** (cards) or **`dist/commander-suggestions.json`** (commanders). **An LLM agent fills these files** — the app reads them at startup.
 
 ## Data model (all files keyed by Archidekt link)
 
@@ -39,7 +39,11 @@ The MTG Tinder app shows cards one at a time as suggestions. The suggestions com
 4. **Write the file**: either directly (filesystem — write the `current[archLink]` array) or via the server (`POST /suggestions` — see below). The file is the single source of truth for the suggestions.
 5. **Is the app running?** The app only reads the file at startup. If it is running, the user reloads it (or restarts it) to pick up the new suggestions. There is no restart button in the app.
 
-## Example command (regenerate the start-collection)
+## The planned way — an LLM agent fills the file
+
+The intended flow is that **an LLM agent** chooses the new suggestions (see the mode skills) and writes them into the file. This is not just an optional shortcut — it is the planned way to refill the app.
+
+An optional convenience script also exists, but it is not the plan:
 
 ```bash
 node scripts/start-collection.mjs                    # all decks
@@ -82,4 +86,4 @@ For commanders: `POST /commander-suggestions` with `{ "archLink": "<url>", "card
 | `dist/commander-liked.json` | Liked commanders — managed by the app |
 | `data/pool-snapshot.json` | Scryfall snapshot (candidates, build time) |
 | `scripts/load-deck.mjs` | Loads a deck's card list from an Archidekt URL |
-| `scripts/start-collection.mjs` | Generates the start-collection |
+| `scripts/start-collection.mjs` | Optional convenience: generates the start-collection |

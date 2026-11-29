@@ -38,15 +38,16 @@ node scripts/load-deck.mjs "https://archidekt.com/decks/<id>/<name>"
 # 2. Build the Scryfall snapshot (build-time pool data, for the LLM skill)
 node scripts/build-pool.mjs
 
-# 3. Generate the current suggestion list (100 deck-fitting cards)
-node scripts/start-collection.mjs
+# 3. Fill the suggestions — an LLM agent writes the new suggestions into
+#    dist/suggestions.json (see the mtg-tinder-suggestions skill). A convenience
+#    script also exists: node scripts/start-collection.mjs
 
 # 4. Build + start the app
 node build.js
 node serve.mjs
 ```
 
-To manage a second deck: run step 1 with a different Archidekt URL, then step 3 (optionally with `--arch-link <url>`). All decks coexist in the same files.
+To manage a second deck: run step 1 with a different Archidekt URL, then step 3 (the LLM agent fills the file for that deck). All decks coexist in the same files.
 
 ## Build & test
 
@@ -54,7 +55,7 @@ To manage a second deck: run step 1 with a different Archidekt URL, then step 3 
 node build.js         # Builds dist/mtg-tinder.html (single-file app)
 node --test           # Unit tests for the core logic (28 tests)
 node scripts/build-pool.mjs   # Scryfall snapshot (build time; data/pool-snapshot.json)
-node scripts/start-collection.mjs   # New start-collection in dist/suggestions.json
+node scripts/start-collection.mjs   # Optional: fill the start-collection in dist/suggestions.json
 node scripts/load-deck.mjs <archidekt-url>   # Load a deck's card list
 ```
 
@@ -70,7 +71,7 @@ mtg-tinder/
 ├── scripts/
 │   ├── load-deck.mjs         # Archidekt URL → deck + meta in dist/suggestions.json
 │   ├── build-pool.mjs        # Scryfall snapshot for the suggestion pool (build time)
-│   └── start-collection.mjs  # Builds the start-collection (N cards)
+│   └── start-collection.mjs  # Optional convenience: builds the start-collection (N cards)
 ├── test/               # node --test (unit tests)
 ├── .agents/skills/     # Skills: how an LLM fills the app
 └── dist/               # Build output + runtime data (gitignored)
@@ -86,7 +87,7 @@ mtg-tinder/
 ## Data flow
 
 1. **Deck** comes from the Archidekt URL (via `scripts/load-deck.mjs`): all cards of the deck (including "Removed" and "To Be Removed") are stored as `deck[archLink]`, plus a `meta[archLink]` (name, commander, colors, colorIdentity).
-2. **Suggestions** come from `current[archLink]` in `dist/suggestions.json` (or `commander-suggestions.json`). An LLM (or a script) fills the file — see the skill `.agents/skills/mtg-tinder-suggestions/SKILL.md`.
+2. **Suggestions** come from `current[archLink]` in `dist/suggestions.json` (or `commander-suggestions.json`). An LLM agent fills the file — see the skill `.agents/skills/mtg-tinder-suggestions/SKILL.md`.
 3. **Block-list**: `suggested[archLink]` in `dist/suggested.json` (already-made suggestions).
 4. **Pool**: `current − deck − suggested`.
 5. **Swipe** (Like/Nope): the card is removed from `current`, added to `suggested` — when liked, additionally to `liked`. All files are rewritten immediately via the server.
@@ -98,5 +99,5 @@ mtg-tinder/
 
 - Changes to the core logic → `logic.js` (with tests in `test/`).
 - Changes to the UI → `template.html` + `app.js`, then `node build.js`.
-- Changes to the start-collection → `node scripts/start-collection.mjs`.
-- The LLM-fill skill → `.agents/skills/mtg-tinder-suggestions/SKILL.md`.
+- Changes to the optional start-collection script → `node scripts/start-collection.mjs`.
+- The LLM-fill skill (the planned way to fill the suggestions) → `.agents/skills/mtg-tinder-suggestions/SKILL.md`.

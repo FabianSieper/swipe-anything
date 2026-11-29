@@ -18,7 +18,7 @@ A single-file web app (single-file HTML + local server) in the style of horse-ti
 
 - The app is **deck-independent**: data is stored per Archidekt link (`current`, `deck`, `meta`, `suggested`, `liked`). Multiple decks are managed in the same files.
 - The **deck list** is derived from the Archidekt URL (`scripts/load-deck.mjs`) — all cards of the deck (including "Removed" and "To Be Removed").
-- The **card suggestions** come from `dist/suggestions.json` (`current`), filled by an LLM or a script.
+- The **card suggestions** come from `dist/suggestions.json` (`current`), filled by an LLM agent.
 - The app loads images, prices, EDHREC rank itself from the Scryfall API (lazy, per shown card, with a server-side cache + in-memory cache). The next 2 card images are preloaded in advance.
 - Excluded from the pool: all cards in the deck (including Removed/To Be Removed) and all already-suggested cards (`suggested`).
 - The user sees cards one at a time (card stack, swipe gestures + buttons + arrow keys), likes or rejects them.
@@ -111,11 +111,11 @@ A single-file web app (single-file HTML + local server) in the style of horse-ti
 - No automatic synchronization with Archidekt (no auto-import; the user copies/pastes manually).
 - No sign-up, no account, no server outside the local network.
 - No card creation/editing (the app is a read tool).
-- No live LLM integration (the LLM step is a future script; the app only reads the file).
+- No live LLM integration inside the app — an LLM agent fills the suggestion file; the app only reads it.
 
 ## Further Notes
 
-- The suggestion file is filled by the LLM (in the future) — the format is `{ version, current: { archLink: [names…] } }` (keyed by Archidekt link). The app tolerates missing cards (it shows them anyway by name).
+- The suggestion file is filled by an LLM agent — the format is `{ version, current: { archLink: [names…] } }` (keyed by Archidekt link). The app tolerates missing cards (it shows them anyway by name).
 - The app loads the card data (images, prices, oracle text, EDHREC rank) lazily from Scryfall; on rate limit/error the card still shows the name.
 - The files are rewritten on every swipe (POST /suggestions, /suggested, /liked — or the commander variants). The server rejects invalid states.
 - No restart button: the file must be re-collected by an agent when all suggestions are swiped.
