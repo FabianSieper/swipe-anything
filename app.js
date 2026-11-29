@@ -198,17 +198,24 @@
 
   function showEmpty() {
     $("empty").hidden = false;
-    var liked = app.liked.length;
-    var blocked = app.suggested.length;
-    var rejected = Math.max(0, blocked - liked);
-    $("empty-liked").textContent = liked;
-    $("empty-nope").textContent = rejected;
-    $("empty-blocked").textContent = blocked;
-    $("btn-copy-empty").textContent = "Copy liked (" + liked + ")";
+    $("empty-title").textContent = "All done";
+    // hide the card stack + action buttons so nothing overlaps the overlay
+    var stack = $("stack");
+    if (stack) stack.style.display = "none";
+    var actions = document.querySelector(".actions");
+    if (actions) actions.style.display = "none";
+    var hint = document.querySelector(".hint");
+    if (hint) hint.style.display = "none";
   }
 
   function hideEmpty() {
     $("empty").hidden = true;
+    var stack = $("stack");
+    if (stack) stack.style.display = "";
+    var actions = document.querySelector(".actions");
+    if (actions) actions.style.display = "";
+    var hint = document.querySelector(".hint");
+    if (hint) hint.style.display = "";
   }
 
   /* Preloads the images of the next 2 cards in advance. */
@@ -516,7 +523,6 @@
   $("btn-like").addEventListener("click", function () { decide("like"); });
   $("btn-nope").addEventListener("click", function () { decide("nope"); });
   $("btn-undo").addEventListener("click", undo);
-  $("btn-copy-empty").addEventListener("click", copyLikes);
 
   window.addEventListener("keydown", function (event) {
     if (event.key === " " || event.code === "Space") {
@@ -615,6 +621,15 @@
       return '<div class="match-row" data-name="' + escapeHtml(name) + '"><img data-name="' + escapeHtml(name) + '" alt="" hidden><div class="info"><strong>' + escapeHtml(name) + '</strong><small>loading …</small></div></div>';
     }).join("");
     var rows = body.querySelectorAll(".match-row");
+    // bind the interactions immediately — the preview must work even while the row is loading
+    rows.forEach(function (row) {
+      var name = row.getAttribute("data-name");
+      // copy on click
+      row.addEventListener("click", function () { copyCardName(name); });
+      // hover preview
+      row.addEventListener("mouseenter", function () { showPreview(name); });
+      row.addEventListener("mouseleave", function () { hidePreview(); });
+    });
     await Promise.all(Array.from(rows).map(async function (row) {
       var name = row.getAttribute("data-name");
       var data = await fetchCardData(name);
@@ -625,11 +640,6 @@
       } else {
         row.querySelector("small").textContent = "(no data)";
       }
-      // copy on click
-      row.addEventListener("click", function () { copyCardName(name); });
-      // hover preview
-      row.addEventListener("mouseenter", function () { showPreview(name); });
-      row.addEventListener("mouseleave", function () { hidePreview(); });
     }));
   }
 
@@ -666,6 +676,15 @@
       return '<div class="match-row" data-name="' + escapeHtml(name) + '"><img data-name="' + escapeHtml(name) + '" alt="" hidden><div class="info"><strong>' + escapeHtml(name) + '</strong><small>loading …</small></div></div>';
     }).join("");
     var rows = body.querySelectorAll(".match-row");
+    // bind the interactions immediately — the preview must work even while the row is loading
+    rows.forEach(function (row) {
+      var name = row.getAttribute("data-name");
+      // copy on click
+      row.addEventListener("click", function () { copyCardName(name); });
+      // hover preview
+      row.addEventListener("mouseenter", function () { showPreview(name); });
+      row.addEventListener("mouseleave", function () { hidePreview(); });
+    });
     await Promise.all(Array.from(rows).map(async function (row) {
       var name = row.getAttribute("data-name");
       var data = await fetchCardData(name);
@@ -676,11 +695,6 @@
       } else {
         row.querySelector("small").textContent = "(no data)";
       }
-      // copy on click
-      row.addEventListener("click", function () { copyCardName(name); });
-      // hover preview
-      row.addEventListener("mouseenter", function () { showPreview(name); });
-      row.addEventListener("mouseleave", function () { hidePreview(); });
     }));
   }
 
@@ -760,15 +774,12 @@
     }
     var label = $("panel-title-liked");
     var leftLabel = $("panel-title-suggested");
-    var emptyTitle = $("empty-title");
     if (app.feature === "commanders") {
       if (label) label.textContent = "👑 Liked commanders";
       if (leftLabel) leftLabel.textContent = "👑 Processed commanders";
-      if (emptyTitle) emptyTitle.textContent = "All commanders swiped";
     } else {
       if (label) label.textContent = "💘 Liked cards";
       if (leftLabel) leftLabel.textContent = "🚫 Already suggested";
-      if (emptyTitle) emptyTitle.textContent = "All suggestions swiped";
     }
   }
 
