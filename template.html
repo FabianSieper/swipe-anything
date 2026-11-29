@@ -72,7 +72,7 @@
 
   /* ---------- stage ---------- */
   .stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; padding: 18px 16px 26px; min-height: 0; }
-  .stack { position: relative; width: min(380px, 90vw); height: min(530px, 62vh); }
+  .stack { position: relative; width: min(430px, 92vw); height: min(560px, 64vh); }
   .card {
     position: absolute; inset: 0; border-radius: 26px; overflow: hidden;
     background: #161226;
@@ -80,13 +80,23 @@
     box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255,255,255,0.04) inset;
     display: flex; flex-direction: column;
   }
-  .ghost { pointer-events: none; }
+  .ghost-card { pointer-events: none; }
   .g1 { transform: scale(0.955) translateY(11px); filter: brightness(0.7); z-index: 1; }
   .g2 { transform: scale(0.905) translateY(22px); filter: brightness(0.48); z-index: 0; }
-  .top { z-index: 2; cursor: grab; touch-action: none; will-change: transform; transition: box-shadow 0.25s; }
+  .top {
+    z-index: 2; cursor: grab; touch-action: none; will-change: transform;
+    transform: translateX(var(--tx, 0)) rotate(var(--rot, 0deg)) perspective(1000px) rotateY(var(--ry, 0deg)) rotateX(var(--rx, 0deg));
+    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.3, 1), box-shadow 0.25s, opacity 0.28s;
+  }
+  .top::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 3;
+    background: radial-gradient(circle at var(--mx, 50%) var(--my, 40%), rgba(255,255,255,0.38), rgba(255,255,255,0.08) 28%, transparent 52%);
+    opacity: var(--shine, 0);
+    transition: opacity 0.35s;
+  }
   .top.dragging { cursor: grabbing; transition: none; box-shadow: 0 40px 90px rgba(0,0,0,0.65); }
 
-  .card-art { position: relative; flex: 1.75; min-height: 0; background: linear-gradient(160deg, #241b3d, #14101f); overflow: hidden; }
+  .card-art { position: absolute; inset: 0; background: linear-gradient(160deg, #241b3d, #14101f); overflow: hidden; }
   .card-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
   .card-art .art-fallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 92px; filter: drop-shadow(0 14px 24px rgba(0,0,0,0.5)); }
   .card-art .art-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 30px; color: var(--muted); animation: pulse 1.4s ease-in-out infinite; }
@@ -94,13 +104,6 @@
   @keyframes pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.8; } }
   .card-art::after { content: ""; position: absolute; inset: auto 0 0 0; height: 42%; background: linear-gradient(to bottom, transparent, rgba(11,9,18,0.88)); }
 
-  .card-info { flex: 1; min-height: 0; padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 7px; background: rgba(14, 11, 24, 0.94); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-  .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-  .card-head h1 { font-size: 21px; letter-spacing: -0.4px; line-height: 1.2; }
-  .card-type { font-size: 11.5px; color: var(--gold); font-weight: 700; text-transform: uppercase; letter-spacing: 1.1px; }
-  .card-meta { display: flex; gap: 8px; flex-wrap: wrap; }
-  .meta-pill { font-size: 11.5px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,0.07); border: 1px solid var(--border); color: var(--muted); font-weight: 600; }
-  .meta-pill b { color: var(--text); font-weight: 700; }
 
   .badge {
     position: absolute; top: 26px; font-size: 24px; font-weight: 900; letter-spacing: 3px;
@@ -118,6 +121,8 @@
   }
   .act:active { transform: scale(0.88); }
   .act.nope { background: rgba(255, 77, 109, 0.14); color: var(--red); box-shadow: 0 0 0 2px rgba(255, 77, 109, 0.5), 0 12px 32px rgba(255, 77, 109, 0.2); }
+  .act.undo { width: 48px; height: 48px; font-size: 20px; background: rgba(255, 255, 255, 0.07); color: var(--muted); box-shadow: 0 0 0 1.5px var(--border); }
+  .act.undo:hover { color: var(--text); border-color: rgba(255,255,255,0.2); transform: translateY(-2px); }
   .act.like { width: 76px; height: 76px; font-size: 30px; background: linear-gradient(145deg, var(--accent), var(--accent-2)); box-shadow: 0 14px 38px rgba(139, 107, 255, 0.45); }
   .act.like:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 18px 46px rgba(139, 107, 255, 0.55); }
   .act.nope:hover { transform: translateY(-2px); }
@@ -150,13 +155,19 @@
   .panel-head .close:hover { background: rgba(255,255,255,0.08); color: var(--text); }
   .panel-body { padding: 16px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 12px; }
   .panel-empty { color: var(--muted); text-align: center; padding: 40px 14px; font-size: 14px; line-height: 1.5; }
-  .match-row { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,0.045); border: 1px solid var(--border); }
+  .match-row { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,0.045); border: 1px solid var(--border); cursor: pointer; transition: background 0.18s, border-color 0.18s, transform 0.18s; }
+  .match-row:hover { background: rgba(255,255,255,0.09); border-color: rgba(139,107,255,0.4); transform: translateX(-4px); }
   .match-row img { width: 46px; height: 60px; border-radius: 8px; object-fit: cover; background: #241b3d; flex-shrink: 0; }
   .match-row .info { min-width: 0; }
   .match-row .info strong { display: block; font-size: 14.5px; letter-spacing: -0.2px; line-height: 1.25; }
   .match-row .info small { color: var(--muted); font-size: 12px; }
   .panel-foot { padding: 16px; border-top: 1px solid var(--border); display: flex; gap: 10px; }
   .panel-foot .btn { flex: 1; padding: 13px; font-size: 14px; }
+
+  /* Left panel (already-suggested list) */
+  .panel.left { left: 0; right: auto; border-left: none; border-right: 1px solid var(--border); transform: translateX(-105%); }
+  .panel.left.open { transform: translateX(0); }
+  .panel.left .match-row:hover { transform: translateX(4px); }
 
   /* ---------- overlay ---------- */
   .overlay { position: fixed; inset: 0; z-index: 6; background: rgba(7, 5, 12, 0.7); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
@@ -178,27 +189,23 @@
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
   .card-price {
-    position: absolute; bottom: 14px; right: 14px; z-index: 2;
-    padding: 7px 14px; border-radius: 999px;
-    background: rgba(11, 9, 18, 0.82); border: 1px solid var(--border);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    font-size: 15px; font-weight: 800; letter-spacing: 0.2px;
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 2;
+    padding: 9px 22px; border-radius: 999px;
+    background: rgba(11, 9, 18, 0.85); border: 1px solid rgba(255,196,107,0.4);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    font-size: 19px; font-weight: 800; letter-spacing: 0.3px;
     color: var(--gold);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.5);
   }
   .card-price[hidden] { display: none; }
-  .meta-pill.price { color: var(--gold); border-color: rgba(255,196,107,0.35); background: rgba(255,196,107,0.12); }
 
   /* ---------- zoom ---------- */
   .zoom { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; }
   .zoom[hidden] { display: none; }
   .zoom-backdrop { position: absolute; inset: 0; background: rgba(5, 3, 10, 0.82); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
-  .zoom-card { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: min(88vw, 460px); max-height: 92vh; }
-  .zoom-card img { max-width: min(88vw, 400px); max-height: 62vh; border-radius: 18px; box-shadow: 0 40px 100px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.1); }
-  .zoom-info { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  .zoom-name { font-size: 26px; letter-spacing: -0.6px; }
-  .zoom-type { font-size: 12px; color: var(--gold); font-weight: 700; text-transform: uppercase; letter-spacing: 1.4px; }
-  .zoom-price { font-size: 22px; font-weight: 800; color: var(--gold); }
+  .zoom-card { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; max-height: 92vh; }
+  .zoom-card img { max-width: min(92vw, 560px); max-height: 82vh; border-radius: 20px; box-shadow: 0 40px 110px rgba(0,0,0,0.75), 0 0 0 1px rgba(255,255,255,0.12); }
+  .zoom-price { position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); z-index: 2; padding: 8px 20px; border-radius: 999px; background: rgba(11, 9, 18, 0.88); border: 1px solid rgba(255,196,107,0.4); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 20px; font-weight: 800; color: var(--gold); white-space: nowrap; box-shadow: 0 10px 28px rgba(0,0,0,0.5); }
   .zoom-price[hidden] { display: none; }
 
   #bg-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
@@ -209,16 +216,11 @@
     background: radial-gradient(120% 90% at 50% 42%, transparent 55%, rgba(8, 4, 16, 0.6) 100%); }
 
   @keyframes card-pop {
-    from { transform: translateY(18px) scale(0.93); opacity: 0; }
-    to { transform: none; opacity: 1; }
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
   .top.pop { animation: card-pop 0.34s cubic-bezier(0.2, 0.8, 0.3, 1); }
 
-  @keyframes card-float {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-5px); }
-  }
-  .top.floating:not(.dragging) { animation: card-float 5s ease-in-out infinite; }
 
   @keyframes btn-pulse {
     0%, 100% { box-shadow: 0 14px 38px rgba(139, 107, 255, 0.45), 0 0 0 0 rgba(139, 107, 255, 0.4); }
@@ -263,11 +265,17 @@
   }
   .zoom:not([hidden]) .zoom-card { animation: zoom-in 0.3s cubic-bezier(0.2, 0.8, 0.3, 1); }
 
+  /* Hover preview of the like-list card — dark, blurred background + centered card image */
+  .preview { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .preview[hidden] { display: none; }
+  .preview::before { content: ""; position: absolute; inset: 0; background: rgba(6, 4, 12, 0.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); pointer-events: none; animation: preview-in 0.22s ease; }
+  .preview img { position: relative; z-index: 1; max-width: min(88vw, 480px); max-height: 80vh; border-radius: 20px; box-shadow: 0 40px 110px rgba(0,0,0,0.75), 0 0 0 1px rgba(255,255,255,0.12); animation: preview-in 0.26s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  @keyframes preview-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: scale(1); } }
+
   @media (max-width: 640px) {
     .topbar { gap: 12px; padding: 12px 16px; }
     .logo { font-size: 17px; }
     .stack { height: min(430px, 54vh); }
-    .card-head h1 { font-size: 18px; }
     .actions { gap: 18px; }
   }
 </style>
@@ -286,7 +294,7 @@
       <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
     </div>
     <div class="topbar-actions">
-      <button class="icon-btn" id="btn-undo" title="Undo (last swipe)" aria-label="Undo">↶</button>
+      <button class="icon-btn" id="btn-suggested" title="Already-suggested cards" aria-label="Already-suggested cards">🚫<span class="badge-count" id="suggested-count" hidden>0</span></button>
       <button class="icon-btn" id="btn-matches" title="Liked cards" aria-label="Liked cards">💘<span class="badge-count" id="match-count" hidden>0</span></button>
       <button class="icon-btn" id="btn-reset" title="Restart (reset saved list)" aria-label="Restart">↺</button>
     </div>
@@ -294,21 +302,14 @@
 
   <main class="stage">
     <div class="stack" id="stack">
-      <div class="card ghost g2" id="card-g2"></div>
-      <div class="card ghost g1" id="card-g1"></div>
+      <div class="card ghost-card g2" id="card-g2"></div>
+      <div class="card ghost-card g1" id="card-g1"></div>
       <div class="card top" id="card-top">
         <div class="card-art" id="card-art">
           <div class="art-loading" id="art-loading">…</div>
           <div class="art-fallback" id="art-fallback">🃏</div>
           <img id="card-img" alt="" hidden>
           <div class="card-price" id="card-price" hidden></div>
-        </div>
-        <div class="card-info">
-          <div class="card-head">
-            <h1 id="card-name">…</h1>
-          </div>
-          <div class="card-type" id="card-type"></div>
-          <div class="card-meta" id="card-meta"></div>
         </div>
         <div class="badge like" id="badge-like">LIKE</div>
         <div class="badge nope" id="badge-nope">NOPE</div>
@@ -317,6 +318,7 @@
 
     <div class="actions">
       <button class="act nope" id="btn-nope" title="Reject (←)" aria-label="Reject">✕</button>
+      <button class="act undo" id="btn-undo" title="Undo (last swipe)" aria-label="Undo">↶</button>
       <button class="act like" id="btn-like" title="Like (→)" aria-label="Like">♥</button>
     </div>
 
@@ -349,6 +351,18 @@
   </div>
 </aside>
 
+<aside class="panel left" id="panel-left" aria-hidden="true">
+  <div class="panel-head">
+    <h3>🚫 Already suggested</h3>
+    <button class="close" id="panel-left-close" aria-label="Close">✕</button>
+  </div>
+  <div class="panel-body" id="panel-left-body"></div>
+  <div class="panel-foot">
+    <button class="btn ghost" id="btn-copy-suggested">Copy list</button>
+    <button class="btn ghost" id="btn-close-suggested">Close</button>
+  </div>
+</aside>
+
 <div class="overlay" id="overlay" aria-hidden="true">
   <div class="overlay-card">
     <div class="emoji">🔌</div>
@@ -357,15 +371,14 @@
   </div>
 </div>
 
+<div class="preview" id="preview" hidden>
+  <img id="preview-img" alt="">
+</div>
 <div class="zoom" id="zoom" hidden>
   <div class="zoom-backdrop"></div>
   <div class="zoom-card">
     <img id="zoom-img" alt="" hidden>
-    <div class="zoom-info">
-      <h2 class="zoom-name" id="zoom-name">…</h2>
-      <div class="zoom-type" id="zoom-type"></div>
-      <div class="zoom-price" id="zoom-price" hidden></div>
-    </div>
+    <div class="zoom-price" id="zoom-price" hidden></div>
   </div>
 </div>
 <div class="toast" id="toast"></div>

@@ -18,6 +18,8 @@
     animating: false,
     zoomed: false,
     wasZoomed: false,
+    mouse: null,
+    lastOverCard: null,
   };
 
   function $(id) { return document.getElementById(id); }
@@ -124,18 +126,6 @@
     return "";
   }
 
-  function renderMeta(data) {
-    var pills = [];
-    if (data.edhrecRank !== null && data.edhrecRank !== undefined) {
-      pills.push('<span class="meta-pill">EDHREC <b>#' + data.edhrecRank + "</b></span>");
-    }
-    var price = formatPrice(data.priceEur, data.priceUsd);
-    if (price) {
-      pills.push('<span class="meta-pill price">' + price + "</span>");
-    }
-    return pills.join("");
-  }
-
   function updateProgress() {
     var total = app.session ? app.session.total() : 0;
     var remaining = app.session ? app.session.remaining() : 0;
@@ -149,6 +139,13 @@
     var badge = $("match-count");
     badge.textContent = liked;
     badge.hidden = liked === 0;
+  }
+
+  function updateSuggestedCount() {
+    var suggested = app.stateFile.suggested.length;
+    var badge = $("suggested-count");
+    badge.textContent = suggested;
+    badge.hidden = suggested === 0;
   }
 
   function showEmpty() {
@@ -185,6 +182,12 @@
     var card = app.session ? app.session.current() : null;
     cardTop.style.transition = "none";
     cardTop.style.transform = "";
+    cardTop.style.opacity = "1";
+    cardTop.style.setProperty("--tx", "0");
+    cardTop.style.setProperty("--rot", "0deg");
+    cardTop.style.setProperty("--rx", "0deg");
+    cardTop.style.setProperty("--ry", "0deg");
+    cardTop.style.setProperty("--shine", "0");
     $("badge-like").style.opacity = 0;
     $("badge-nope").style.opacity = 0;
 
@@ -193,19 +196,29 @@
       showEmpty();
       updateProgress();
       updateMatchCount();
+      updateSuggestedCount();
       return;
     }
 
     hideEmpty();
     hideOverlay();
-    cardTop.classList.remove("pop", "floating");
+    updateSuggestedCount();
+
+    // apply the tilt + shine based on the last pointer position over the card
+    var stackRect = document.getElementById("stack").getBoundingClientRect();
+    if (app.lastOverCard) {
+      updateTilt(app.lastOverCard.x, app.lastOverCard.y);
+    } else {
+      updateTilt(stackRect.left + stackRect.width / 2, stackRect.top + stackRect.height / 2);
+    }
+    // restore the CSS transition for the tilt so it animates smoothly from here on
+    cardTop.style.transition = "";
+
+    cardTop.classList.remove("pop");
     void cardTop.offsetWidth; /* restart animation */
-    cardTop.classList.add("pop", "floating");
+    cardTop.classList.add("pop");
 
     var name = card.name;
-    $("card-name").textContent = name;
-    $("card-type").textContent = "";
-    $("card-meta").innerHTML = "";
     $("card-price").hidden = true;
     $("card-price").textContent = "";
 
@@ -218,14 +231,12 @@
 
     updateProgress();
     updateMatchCount();
+    updateSuggestedCount();
     preloadNext();
 
     fetchCardData(name).then(function (data) {
       if (!app.session || !app.session.current() || app.session.current().name !== name) return;
       if (data) {
-        $("card-name").textContent = data.name || name;
-        $("card-type").textContent = data.typeLine || "";
-        $("card-meta").innerHTML = renderMeta(data);
         var price = formatPrice(data.priceEur, data.priceUsd);
         if (price) {
           $("card-price").textContent = price;
@@ -280,9 +291,11 @@
     var wasZoomed = app.wasZoomed;
     app.wasZoomed = false;
     app.animating = true;
-    // fly the card off
-    cardTop.style.transition = "transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1)";
-    cardTop.style.transform = "translateX(" + (decision === "like" ? 180 : -180) + "%) rotate(" + (decision === "like" ? 22 : -22) + "deg)";
+    // fly the card off the screen (like → right, reject → left)
+    cardTop.style.transition = "transform 0.34s cubic-bezier(0.3, 0.7, 0.4, 1), opacity 0.34s ease";
+    cardTop.style.setProperty("--tx", (decision === "like" ? 190 : -190) + "%");
+    cardTop.style.setProperty("--rot", (decision === "like" ? 24 : -24) + "deg");
+    cardTop.style.opacity = "0.15";
     var result = app.session.swipe(decision);
     app.stateFile = applySwipe(app.stateFile, result.card, decision);
     saveState(app.stateFile).catch(function (err) {
@@ -294,13 +307,14 @@
       showToast("Save failed: " + err.message);
     });
     updateMatchCount();
+    updateSuggestedCount();
     setTimeout(function () {
       app.animating = false;
       render();
       if (wasZoomed && app.session && !app.session.isEmpty()) {
         toggleZoom();
       }
-    }, 270);
+    }, 330);
   }
 
   function undo() {
@@ -327,6 +341,7 @@
       });
     }
     updateMatchCount();
+    updateSuggestedCount();
     render();
     showToast("Undo: " + card.name);
   }
@@ -363,8 +378,6 @@
     var card = app.session ? app.session.current() : null;
     if (!card) return;
     var data = app.cache.get(card.name);
-    $("zoom-name").textContent = data ? data.name : card.name;
-    $("zoom-type").textContent = data ? data.typeLine : "";
     var price = data ? formatPrice(data.priceEur, data.priceUsd) : "";
     $("zoom-price").textContent = price;
     $("zoom-price").hidden = !price;
@@ -406,7 +419,11 @@
     if (!drag) return;
     drag.dx = event.clientX - drag.startX;
     cardTop.style.transition = "none";
-    cardTop.style.transform = "translateX(" + drag.dx + "px) rotate(" + (drag.dx / 18) + "deg)";
+    cardTop.style.setProperty("--tx", drag.dx + "px");
+    cardTop.style.setProperty("--rot", (drag.dx / 18) + "deg");
+    cardTop.style.setProperty("--rx", "0deg");
+    cardTop.style.setProperty("--ry", "0deg");
+    cardTop.style.setProperty("--shine", "0");
     var like = $("badge-like");
     var nope = $("badge-nope");
     like.style.opacity = drag.dx > 24 ? Math.min(1, (drag.dx - 24) / 60) : 0;
@@ -424,12 +441,43 @@
       setTimeout(function () { decide(decision); }, 160);
     } else {
       cardTop.style.transition = "transform 0.32s cubic-bezier(0.2, 0.8, 0.3, 1)";
-      cardTop.style.transform = "";
+      cardTop.style.setProperty("--tx", "0px");
+      cardTop.style.setProperty("--rot", "0deg");
       $("badge-like").style.opacity = 0;
       $("badge-nope").style.opacity = 0;
     }
     drag = null;
   }
+
+  /* 3D tilt + shine follow the mouse */
+  function updateTilt(clientX, clientY) {
+    var rect = document.getElementById("stack").getBoundingClientRect();
+    var dx = (clientX - (rect.left + rect.width / 2)) / rect.width;
+    var dy = (clientY - (rect.top + rect.height / 2)) / rect.height;
+    var rx = Math.max(-12, Math.min(12, dy * 14));
+    var ry = Math.max(-16, Math.min(16, dx * 20));
+    cardTop.style.setProperty("--rx", rx.toFixed(2) + "deg");
+    cardTop.style.setProperty("--ry", ry.toFixed(2) + "deg");
+    var px = ((clientX - rect.left) / rect.width) * 100;
+    var py = ((clientY - rect.top) / rect.height) * 100;
+    cardTop.style.setProperty("--mx", Math.max(0, Math.min(100, px)).toFixed(1) + "%");
+    cardTop.style.setProperty("--my", Math.max(0, Math.min(100, py)).toFixed(1) + "%");
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    cardTop.style.setProperty("--shine", dist < 1.4 ? "1" : "0");
+  }
+
+  window.addEventListener("pointermove", function (event) {
+    app.mouse = { x: event.clientX, y: event.clientY };
+    if (app.animating || drag) return;
+    // the tilt follows the pointer only when the pointer is over the card —
+    // over the buttons the card keeps its current tilt
+    var stackRect = document.getElementById("stack").getBoundingClientRect();
+    var overCard = event.clientX >= stackRect.left && event.clientX <= stackRect.right &&
+                   event.clientY >= stackRect.top && event.clientY <= stackRect.bottom;
+    if (!overCard) return;
+    app.lastOverCard = { x: event.clientX, y: event.clientY };
+    updateTilt(event.clientX, event.clientY);
+  }, { passive: true });
 
   cardTop.addEventListener("pointerdown", onPointerDown);
   window.addEventListener("pointermove", onPointerMove);
@@ -485,9 +533,52 @@
     $("panel").setAttribute("aria-hidden", "true");
   }
 
+  function showPreview(name) {
+    var data = app.cache.get(name);
+    var img = $("preview-img");
+    if (data && data.image) {
+      img.src = data.image;
+      img.alt = name;
+      $("preview").hidden = false;
+    } else {
+      // load + then show
+      fetchCardData(name).then(function (d) {
+        if (d && d.image) {
+          img.src = d.image;
+          img.alt = name;
+          $("preview").hidden = false;
+        }
+      });
+    }
+  }
+
+  function hidePreview() {
+    $("preview").hidden = true;
+  }
+
+  async function copyCardName(name) {
+    try {
+      await navigator.clipboard.writeText(name);
+      showToast("Copied: " + name);
+    } catch (error) {
+      try {
+        var textarea = document.createElement("textarea");
+        textarea.value = name;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+        showToast("Copied: " + name);
+      } catch (error2) {
+        showToast("Copy failed — please copy manually");
+      }
+    }
+  }
+
   async function renderPanel() {
     var body = $("panel-body");
     var liked = app.stateFile.liked.slice();
+    hidePreview();
     if (liked.length === 0) {
       body.innerHTML = '<div class="panel-empty">No liked cards yet.<br>Swipe right or tap ♥.</div>';
       $("btn-copy").disabled = true;
@@ -495,11 +586,11 @@
     }
     $("btn-copy").disabled = false;
     body.innerHTML = liked.map(function (name) {
-      return '<div class="match-row"><img data-name="' + escapeHtml(name) + '" alt="" hidden><div class="info"><strong>' + escapeHtml(name) + '</strong><small>loading …</small></div></div>';
+      return '<div class="match-row" data-name="' + escapeHtml(name) + '"><img data-name="' + escapeHtml(name) + '" alt="" hidden><div class="info"><strong>' + escapeHtml(name) + '</strong><small>loading …</small></div></div>';
     }).join("");
     var rows = body.querySelectorAll(".match-row");
     await Promise.all(Array.from(rows).map(async function (row) {
-      var name = row.querySelector("img").getAttribute("data-name");
+      var name = row.getAttribute("data-name");
       var data = await fetchCardData(name);
       if (data) {
         var img = row.querySelector("img");
@@ -508,6 +599,11 @@
       } else {
         row.querySelector("small").textContent = "(no data)";
       }
+      // copy on click
+      row.addEventListener("click", function () { copyCardName(name); });
+      // hover preview on the left
+      row.addEventListener("mouseenter", function () { showPreview(name); });
+      row.addEventListener("mouseleave", function () { hidePreview(); });
     }));
   }
 
@@ -517,6 +613,84 @@
   });
   $("panel-close").addEventListener("click", closePanel);
   $("btn-copy-close").addEventListener("click", closePanel);
+
+  /* Already-suggested panel (left) */
+  function openPanelLeft() {
+    renderPanelLeft();
+    $("panel-left").classList.add("open");
+    $("panel-left").setAttribute("aria-hidden", "false");
+  }
+
+  function closePanelLeft() {
+    $("panel-left").classList.remove("open");
+    $("panel-left").setAttribute("aria-hidden", "true");
+  }
+
+  async function renderPanelLeft() {
+    var body = $("panel-left-body");
+    var suggested = app.stateFile.suggested.slice();
+    hidePreview();
+    if (suggested.length === 0) {
+      body.innerHTML = '<div class="panel-empty">No suggested cards yet.</div>';
+      $("btn-copy-suggested").disabled = true;
+      return;
+    }
+    $("btn-copy-suggested").disabled = false;
+    body.innerHTML = suggested.map(function (name) {
+      return '<div class="match-row" data-name="' + escapeHtml(name) + '"><img data-name="' + escapeHtml(name) + '" alt="" hidden><div class="info"><strong>' + escapeHtml(name) + '</strong><small>loading …</small></div></div>';
+    }).join("");
+    var rows = body.querySelectorAll(".match-row");
+    await Promise.all(Array.from(rows).map(async function (row) {
+      var name = row.getAttribute("data-name");
+      var data = await fetchCardData(name);
+      if (data) {
+        var img = row.querySelector("img");
+        if (data.image) { img.src = data.image; img.hidden = false; }
+        row.querySelector("small").textContent = data.typeLine || "";
+      } else {
+        row.querySelector("small").textContent = "(no data)";
+      }
+      // copy on click
+      row.addEventListener("click", function () { copyCardName(name); });
+      // hover preview on the right
+      row.addEventListener("mouseenter", function () { showPreview(name); });
+      row.addEventListener("mouseleave", function () { hidePreview(); });
+    }));
+  }
+
+  async function copySuggested() {
+    var suggested = app.stateFile.suggested.slice();
+    if (suggested.length === 0) {
+      showToast("No suggested cards");
+      return;
+    }
+    var cards = suggested.map(function (name) { return { name: name }; });
+    var text = formatCopyText(cards);
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Copied: " + suggested.length + " cards");
+    } catch (error) {
+      try {
+        var textarea = document.createElement("textarea");
+        textarea.value = text;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+        showToast("Copied: " + suggested.length + " cards");
+      } catch (error2) {
+        showToast("Copy failed — please copy manually");
+      }
+    }
+  }
+
+  $("btn-suggested").addEventListener("click", function () {
+    if ($("panel-left").classList.contains("open")) closePanelLeft();
+    else openPanelLeft();
+  });
+  $("panel-left-close").addEventListener("click", closePanelLeft);
+  $("btn-close-suggested").addEventListener("click", closePanelLeft);
+  $("btn-copy-suggested").addEventListener("click", copySuggested);
 
   function escapeHtml(s) {
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
