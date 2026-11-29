@@ -25,6 +25,9 @@
     deckCards: [], // deck cards for the active deck
     suggested: [], // already-made (block-list) for the active deck
     liked: [], // favorites for the active deck
+    currentMap: {}, // { archLink: [names] } — current suggestions per deck (this feature)
+    suggestedMap: {}, // { archLink: [names] } — already-made list per deck (this feature)
+    swipeTimer: null, // pending end-of-swipe render (cleared on deck/feature switch)
     session: null,
     undoStack: [], // [{ name, index }] — position of each swiped card in currentCards
     cache: new Map(),
@@ -104,14 +107,24 @@
     if (!app.decks.length) {
       throw new Error("No deck loaded yet — run scripts/load-deck.mjs with an Archidekt URL");
     }
-    if (!app.archLink || app.decks.indexOf(app.archLink) === -1) {
-      var stored = null;
-      try { stored = window.localStorage.getItem("mtg-tinder-deck"); } catch (e) { /* ignore */ }
-      app.archLink = stored && app.decks.indexOf(stored) !== -1 ? stored : app.decks[0];
-    }
     var current = (suggestionsFile && suggestionsFile.current) || {};
     var suggested = (suggestedFile && suggestedFile.suggested) || {};
     var liked = (likedFile && likedFile.liked) || {};
+    app.currentMap = current;
+    app.suggestedMap = suggested;
+    if (!app.archLink || app.decks.indexOf(app.archLink) === -1) {
+      var stored = null;
+      try { stored = window.localStorage.getItem("mtg-tinder-deck"); } catch (e) { /* ignore */ }
+      // prefer the stored deck; otherwise the first deck that has suggestions
+      // or a list in the already-made suggestions (the decks the picker offers)
+      var candidates = app.decks.filter(function (link) {
+        var current = app.currentMap[link] || [];
+        var suggested = app.suggestedMap[link] || [];
+        return current.length > 0 || suggested.length > 0;
+      });
+      var fallback = candidates[0] || app.decks[0];
+      app.archLink = stored && app.decks.indexOf(stored) !== -1 ? stored : fallback;
+    }
     app.currentCards = Array.isArray(current[app.archLink]) ? current[app.archLink].slice() : [];
     app.suggested = Array.isArray(suggested[app.archLink]) ? suggested[app.archLink].slice() : [];
     app.liked = Array.isArray(liked[app.archLink]) ? liked[app.archLink].slice() : [];
@@ -367,7 +380,9 @@
     saveLiked().catch(function (err) { showToast("Save failed: " + err.message); });
     updateMatchCount();
     updateSuggestedCount();
-    setTimeout(function () {
+    clearTimeout(app.swipeTimer);
+    app.swipeTimer = setTimeout(function () {
+      app.swipeTimer = null;
       app.animating = false;
       render();
       if (wasZoomed && app.session && !app.session.isEmpty()) {
@@ -783,15 +798,36 @@
     }
   }
 
+  function deckLabel(link) {
+    var slug = String(link).replace(/\/+$/, "").split("/").pop() || String(link);
+    return slug
+      .split(/[^a-zA-Z0-9]+/)
+      .filter(Boolean)
+      .map(function (word) { return word.charAt(0).toUpperCase() + word.slice(1); })
+      .join(" ");
+  }
+
+  // Decks that are worth switching to: they have suggestions (current) or at
+  // least a list in the already-made (block-list) suggestions. The active deck
+  // always stays selectable, even if it has neither.
+  function pickerDecks() {
+    var out = app.decks.filter(function (link) {
+      var current = app.currentMap[link] || [];
+      var suggested = app.suggestedMap[link] || [];
+      return current.length > 0 || suggested.length > 0;
+    });
+    if (app.archLink && out.indexOf(app.archLink) === -1) out.push(app.archLink);
+    return out;
+  }
+
   function populateDeckPicker() {
     var select = $("deck-picker");
     if (!select) return;
     select.innerHTML = "";
-    app.decks.forEach(function (link) {
+    pickerDecks().forEach(function (link) {
       var option = document.createElement("option");
       option.value = link;
-      var label = link.split("/").pop() || link;
-      option.textContent = label;
+      option.textContent = deckLabel(link);
       option.title = link;
       select.appendChild(option);
     });
@@ -800,6 +836,9 @@
 
   function switchFeature(feature) {
     if (feature === app.feature) return;
+    clearTimeout(app.swipeTimer);
+    app.swipeTimer = null;
+    app.animating = false;
     app.feature = feature;
     app.lastOverCard = null;
     app.cache.clear();
@@ -813,6 +852,9 @@
 
   function switchDeck(archLink) {
     if (archLink === app.archLink) return;
+    clearTimeout(app.swipeTimer);
+    app.swipeTimer = null;
+    app.animating = false;
     app.archLink = archLink;
     try { window.localStorage.setItem("mtg-tinder-deck", archLink); } catch (e) { /* ignore */ }
     app.lastOverCard = null;
