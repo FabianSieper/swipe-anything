@@ -77,16 +77,48 @@
     return await res.json();
   }
 
-  /* Fetches card data via the local server (which proxies + caches Scryfall). */
+  /* Fetches card data via the local server (which proxies + caches Scryfall).
+   * Falls back to a direct Scryfall fetch when the local server is unreachable
+   * (e.g. offline sandbox), so cards still load live. */
   async function fetchCardData(name) {
     if (app.cache.has(name)) return app.cache.get(name);
+    var result = await fetchCardDataViaServer(name);
+    if (!result) result = await fetchCardDataFromScryfall(name);
+    if (result) app.cache.set(name, result);
+    return result;
+  }
+
+  /* Server-proxied card data — returns null when the server is unreachable. */
+  async function fetchCardDataViaServer(name) {
     try {
       var res = await fetch("/card?name=" + encodeURIComponent(name), { cache: "no-store" });
       if (!res.ok) return null;
       var result = await res.json();
       if (!result || !result.name) return null;
-      app.cache.set(name, result);
       return result;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /* Direct Scryfall fetch (browser → Scryfall, CORS-enabled). Same shape as the
+   * server proxy payload. Returns null when the card can't be resolved. */
+  async function fetchCardDataFromScryfall(name) {
+    try {
+      var res = await fetch("https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(name));
+      if (!res.ok) return null;
+      var card = await res.json();
+      if (!card || !card.name) return null;
+      return {
+        name: card.name,
+        manaCost: card.mana_cost || "",
+        typeLine: card.type_line || "",
+        oracleText: card.oracle_text || "",
+        edhrecRank: typeof card.edhrec_rank === "number" ? card.edhrec_rank : null,
+        image: (card.image_uris && (card.image_uris.normal || card.image_uris.large || card.image_uris.art_crop)) || null,
+        priceEur: (card.prices && card.prices.eur) || null,
+        priceUsd: (card.prices && card.prices.usd) || null,
+      };
     } catch (error) {
       return null;
     }
@@ -231,19 +263,31 @@
     if (hint) hint.style.display = "";
   }
 
-  /* Preloads the images of the next 2 cards in advance. */
-  function preloadNext() {
+  /* Loads the current card and the next 3 cards, in order, every time a card
+   * is not yet loaded. Cached cards are skipped; images of the upcoming cards
+   * are preloaded so they are ready when they reach the top of the stack. */
+  function loadAhead(onCurrent) {
     if (!app.session) return;
-    for (var i = 1; i <= 2; i++) {
+    var names = [];
+    for (var i = 0; i <= 3; i++) {
       var next = app.session.peek(i);
       if (!next) break;
-      fetchCardData(next.name).then(function (data) {
-        if (data && data.image) {
+      names.push(next.name);
+    }
+    (async function () {
+      for (var i = 0; i < names.length; i++) {
+        var name = names[i];
+        var isCurrent = i === 0;
+        if (!isCurrent && app.cache.has(name)) continue; // already loaded
+        var data = await fetchCardData(name);
+        if (isCurrent) {
+          if (onCurrent) onCurrent(data);
+        } else if (data && data.image) {
           var preload = new Image();
           preload.src = data.image;
         }
-      });
-    }
+      }
+    })();
   }
 
   function render() {
@@ -300,9 +344,8 @@
     updateProgress();
     updateMatchCount();
     updateSuggestedCount();
-    preloadNext();
 
-    fetchCardData(name).then(function (data) {
+    loadAhead(function (data) {
       if (!app.session || !app.session.current() || app.session.current().name !== name) return;
       if (data) {
         var price = formatPrice(data.priceEur, data.priceUsd);
