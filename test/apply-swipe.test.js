@@ -1,7 +1,9 @@
 const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 
-const { applySwipe } = require("../logic.js");
+const { MODES } = require("../logic.js");
+
+const applySwipe = MODES.mtg.applySwipe;
 
 describe("applySwipe", () => {
   test("adds a nope-swiped card to the block-list only", () => {
@@ -44,5 +46,19 @@ describe("applySwipe", () => {
     applySwipe(state, "Bloodghast", "like");
     assert.deepEqual(state.suggested, ["Sol Ring"]);
     assert.deepEqual(state.liked, ["Sol Ring"]);
+  });
+});
+
+describe("applySwipe — exact-case dedup (MTG)", () => {
+  test("a case-different card is added, not deduped", () => {
+    const state = { version: 1, suggested: ["Sol Ring"], liked: [] };
+    const next = applySwipe(state, "sol ring", "nope");
+    assert.deepEqual(next.suggested, ["Sol Ring", "sol ring"]);
+  });
+
+  test("the liked list also dedups case-sensitively", () => {
+    const state = { version: 1, suggested: [], liked: ["Sol Ring"] };
+    const next = applySwipe(state, "sol ring", "like");
+    assert.deepEqual(next.liked, ["Sol Ring", "sol ring"]);
   });
 });

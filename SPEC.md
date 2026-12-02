@@ -18,7 +18,7 @@ A single-file web app (single-file HTML + local server) in the style of horse-ti
 
 - The app is **deck-independent**: data is stored per Archidekt link (`current`, `deck`, `meta`, `suggested`, `liked`). Multiple decks are managed in the same files.
 - The **deck list** is derived from the Archidekt URL (`scripts/load-deck.mjs`) — all cards of the deck (including "Removed" and "To Be Removed").
-- The **card suggestions** come from `dist/suggestions.json` (`current`), filled by an LLM agent.
+- The **card suggestions** come from `dist/mtg/suggestions.json` (`current`), filled by an LLM agent.
 - The app loads images, prices, EDHREC rank itself from the Scryfall API (lazy, per shown card, with a server-side cache + in-memory cache). The next 2 card images are preloaded in advance.
 - Excluded from the pool: all cards in the deck (including Removed/To Be Removed) and all already-suggested cards (`suggested`).
 - The user sees cards one at a time (card stack, swipe gestures + buttons + arrow keys), likes or rejects them.
@@ -80,16 +80,16 @@ A single-file web app (single-file HTML + local server) in the style of horse-ti
   - the session machine (current card index, "peek" of the next card, "swipe" with like/nope, counter, "is empty" status),
   - the swipe state update (card into the block-list; when liked, additionally into the saved list),
   - the copy formatting (`1x <card name>` per line, in like order).
-- **Data model** (all files keyed by Archidekt link, in `dist/`, gitignored):
+- **Data model** (all files keyed by Archidekt link, in `dist/mtg/`, gitignored):
   - `suggestions.json`: `{ version, current: { archLink: [cards] }, deck: { archLink: [cards] }, meta: { archLink: { name, commander, colors, colorIdentity } } }`
   - `suggested.json`: `{ version, suggested: { archLink: [cards] } }` (block-list)
   - `liked.json`: `{ version, liked: { archLink: [cards] } }` (saved favorites)
   - `commander-suggestions.json`: `{ version, current: { archLink: [commanders] } }`
   - `commander-suggested.json`: `{ version, suggested: { archLink: [commanders] } }`
   - `commander-liked.json`: `{ version, liked: { archLink: [commanders] } }`
-- **Deck loading**: `scripts/load-deck.mjs <archidekt-url>` fetches the Archidekt page, extracts `__NEXT_DATA__` → `redux.deck` → unique cardMap names (all cards incl. Removed/To Be Removed) + commander metadata (commander name, colors, colorIdentity). Written directly into `dist/suggestions.json`.
+- **Deck loading**: `scripts/load-deck.mjs <archidekt-url>` fetches the Archidekt page, extracts `__NEXT_DATA__` → `redux.deck` → unique cardMap names (all cards incl. Removed/To Be Removed) + commander metadata (commander name, colors, colorIdentity). Written directly into `dist/mtg/suggestions.json`.
 - **App logic**: loads the suggestions/deck/meta/suggested/liked from the server; renders cards (name immediately, images/prices/EDHREC rank lazily from the Scryfall API via `/card` proxy with an in-memory cache, English cards); writes the files on every swipe via the server. The suggestions file is also rewritten on every swipe (the card is removed).
-- **Persistence**: JSON files in `dist/` next to the HTML file (local server writes them). No auto-upload, no external dependency.
+- **Persistence**: JSON files in `dist/mtg/` next to the HTML file (local server writes them). No auto-upload, no external dependency.
 - **UI**: modern, clean design (dark theme, glassmorphism, card stack with ghost cards, swipe gestures, buttons, arrow keys, spacebar zoom, progress bar, match panels with counter, empty state with summary, toast notifications, Three.js animated background). English.
 - **Copy format**: `1x <card name>` per line, in like order. Directly paste-able into Archidekt's import text area (Import Cards). Fallback: error message when the clipboard is not writable.
 - **Images**: card art from the Scryfall CDN, loaded at runtime; the presence of the image is not blocking for the decision.
@@ -117,6 +117,6 @@ A single-file web app (single-file HTML + local server) in the style of horse-ti
 
 - The suggestion file is filled by an LLM agent — the format is `{ version, current: { archLink: [names…] } }` (keyed by Archidekt link). The app tolerates missing cards (it shows them anyway by name).
 - The app loads the card data (images, prices, oracle text, EDHREC rank) lazily from Scryfall; on rate limit/error the card still shows the name.
-- The files are rewritten on every swipe (POST /suggestions, /suggested, /liked — or the commander variants). The server rejects invalid states.
+- The files are rewritten on every swipe (POST /mtg/suggestions, /mtg/suggested, /mtg/liked — or the commander variants). The server rejects invalid states.
 - No restart button: the file must be re-collected by an agent when all suggestions are swiped.
 - The app is offline-usable (local server, no external dependency except the Scryfall CDN for images).

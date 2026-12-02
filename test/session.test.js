@@ -23,6 +23,7 @@ describe("createSession", () => {
     assert.equal(result.card, "Sol Ring");
     assert.equal(result.decision, "like");
     assert.equal(result.remaining, 2);
+    assert.equal(result.liked, true);
     assert.equal(session.current().name, "Bloodghast");
     assert.deepEqual(session.likes().map((c) => c.name), ["Sol Ring"]);
     assert.deepEqual(session.disliked(), []);
@@ -34,6 +35,7 @@ describe("createSession", () => {
     assert.equal(result.card, "Sol Ring");
     assert.equal(result.decision, "nope");
     assert.equal(result.remaining, 2);
+    assert.equal(result.liked, false);
     assert.deepEqual(session.likes(), []);
     assert.deepEqual(session.disliked().map((c) => c.name), ["Sol Ring"]);
   });

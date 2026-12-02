@@ -20,6 +20,6 @@ const html = template.replace("/*__LOGIC__*/", () => logic).replace("/*__APP__*/
 
 const dist = path.join(root, "dist");
 fs.mkdirSync(dist, { recursive: true });
-const out = path.join(dist, "mtg-tinder.html");
+const out = path.join(dist, "index.html");
 fs.writeFileSync(out, html);
 console.log("Built:", out, "–", (html.length / 1024).toFixed(1), "KB");

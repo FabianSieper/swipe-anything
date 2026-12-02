@@ -1,68 +1,292 @@
-/* MTG Tinder — UI.
+/* Tinder — UI (shared base, mode-switchable).
  * Runs inside the inlined HTML (after logic.js). Reads data from the local server.
  *
- * Data model (all files keyed by Archidekt link):
- *   /suggestions.json        → { version, current: {archLink: [cards]}, deck: {archLink: [cards]} }
- *   /suggested.json          → { version, suggested: {archLink: [cards]} }
- *   /liked.json              → { version, liked: {archLink: [cards]} }
- *   /commander-suggestions.json → { version, current: {archLink: [commanders]} }
- *   /commander-suggested.json   → { version, suggested: {archLink: [commanders]} }
- *   /commander-liked.json       → { version, liked: {archLink: [commanders]} }
+ * One shell, two modes ("mtg" = card suggestions, "geschenke" = gift ideas),
+ * switchable in the UI. The mode is stored in localStorage ("tinder-mode") and
+ * drives body[data-mode], the 3D background palette, the static strings and the
+ * data layer. Mode-specific logic lives in the MODE_ADAPTERS table below;
+ * everything else (drag/tilt/zoom/panels/keyboard/picker) is shared.
+ *
+ * Data model (keyed by Archidekt link):
+ *   /mtg/suggestions.json        → { version, current: {link: [cards]}, deck: {link: [cards]}, meta: {link: {name, commander, colors, colorIdentity}} }
+ *   /mtg/suggested.json          → { version, suggested: {link: [cards]} }
+ *   /mtg/liked.json              → { version, liked: {link: [cards]} }
+ *   /mtg/commander-suggestions.json / commander-suggested.json / commander-liked.json → same shapes (commanders feature)
+ *
+ * Data model (keyed by person slug):
+ *   /geschenke/suggestions.json  → { version, current: {key: [gifts]}, given: {key: [gifts]}, meta: {key: {name, occasion, budget, ...}} }
+ *   /geschenke/suggested.json    → { version, suggested: {key: [gifts]} }  (disjoint from liked)
+ *   /geschenke/liked.json        → { version, liked: {key: [gifts]} }
+ *
+ * A gift is { name, description? }.
  */
 (function () {
   "use strict";
 
-  var buildPool = MtgTinder.buildPool;
-  var createSession = MtgTinder.createSession;
-  var applySwipe = MtgTinder.applySwipe;
-  var formatCopyText = MtgTinder.formatCopyText;
+  var TinderCore = window.TinderCore;
+  var MODES = TinderCore.MODES;
+  var buildPool = TinderCore.buildPool;
+  var createSession = TinderCore.createSession;
+
+  /* ─────────────────────────────────────────────────────────────
+   * Per-mode UI strings.
+   * ──────────────────────────────────────────────────────────── */
+  var STRINGS = {
+    mtg: {
+      lang: "en",
+      title: "MTG Tinder",
+      emoji: "🃏",
+      logoText: 'MTG <strong>Tinder</strong>',
+      badgeLike: "LIKE",
+      badgeNope: "NOPE",
+      hint: "← reject · → like · Space: Zoom",
+      emptyTitle: "All done",
+      emptyHint: 'To load more suggestions, let an LLM agent fill the file — see the <strong>mtg-tinder-suggestions</strong> skill — then reload the app.',
+      emptySummary: null,
+      progressUnit: "cards",
+      panelLikedTitle: "💘 Liked cards",
+      panelSuggestedTitle: "🚫 Already suggested",
+      panelEmptyLiked: "No liked cards yet.<br>Swipe right or tap ♥.",
+      panelEmptySuggested: "No suggested cards yet.",
+      copyButton: "Copy list",
+      closeButton: "Close",
+      copyToast: function (n) { return "Copied: " + n + " cards"; },
+      noLikedToast: "No liked cards",
+      noSuggestedToast: "No suggested cards",
+      copyFailed: "Copy failed — please copy manually",
+      copiedOne: function (n) { return "Copied: " + n; },
+      undoNothing: "Nothing to undo",
+      undoToast: function (n) { return "Undo: " + n; },
+      saveFailed: function (m) { return "Save failed: " + m; },
+      overlayTitle: "App unreachable",
+      pickerTitle: "Active deck",
+      pickerLabel: "Decks",
+      pickerAria: "Decks",
+      btnSuggestedTitle: "Already-suggested cards",
+      btnMatchesTitle: "Liked cards",
+      btnLikeTitle: "Like (→)",
+      btnNopeTitle: "Reject (←)",
+      btnUndoTitle: "Undo (last swipe)",
+      tabs: true,
+    },
+    geschenke: {
+      lang: "de",
+      title: "Geschenke-Tinder",
+      emoji: "🎁",
+      logoText: 'Geschenke <strong>Tinder</strong>',
+      badgeLike: "Gefällt",
+      badgeNope: "Nein",
+      hint: "← ablehnen · → gefallen · Leertaste: Zoom",
+      emptyTitle: "Alles erledigt",
+      emptyHint: 'Neue Ideen: LLM-Agent befüllen lassen (Skill: <strong>geschenke-tinder-suggestions</strong>), dann App neu laden.',
+      emptySummary: function (liked, rejected) { return "💘 " + liked + " gefällt · 🚫 " + rejected + " abgelehnt"; },
+      progressUnit: "Ideen",
+      panelLikedTitle: "💘 Gewünscht",
+      panelSuggestedTitle: "🚫 Bereits vorgeschlagen",
+      panelEmptyLiked: "Noch keine Wunsch-Ideen.<br>Swipe nach rechts oder tippe auf ♥.",
+      panelEmptySuggested: "Noch keine Vorschläge.",
+      copyButton: "Liste kopieren",
+      closeButton: "Schließen",
+      copyToast: function (n) { return "Kopiert: " + n + " Ideen"; },
+      noLikedToast: "Keine Wunsch-Ideen",
+      noSuggestedToast: "Keine Vorschläge",
+      copyFailed: "Kopieren fehlgeschlagen — bitte manuell kopieren",
+      copiedOne: function (n) { return "Kopiert: " + n; },
+      undoNothing: "Nichts zum Rückgängigmachen",
+      undoToast: function (n) { return "Rückgängig: " + n; },
+      saveFailed: function (m) { return "Fehler beim Speichern: " + m; },
+      overlayTitle: "App nicht erreichbar",
+      pickerTitle: "Aktive Person",
+      pickerLabel: "Personen",
+      pickerAria: "Personen",
+      btnSuggestedTitle: "Bereits vorgeschlagen",
+      btnMatchesTitle: "Gewünschte Ideen",
+      btnLikeTitle: "Gefallen (→)",
+      btnNopeTitle: "Ablehnen (←)",
+      btnUndoTitle: "Rückgängig (letzter Swipe)",
+      tabs: false,
+    },
+  };
+
+  /* ─────────────────────────────────────────────────────────────
+   * Per-mode data layer. Everything the UI needs from the backend
+   * lives here; the rest of the app is shared.
+   * ──────────────────────────────────────────────────────────── */
+  var ADAPTERS = {
+    mtg: {
+      id: "mtg",
+      storageKey: "mtg-tinder-deck",
+      endpoints: function (feature) {
+        var prefix = feature === "commanders" ? "commander-" : "";
+        return {
+          suggestions: "/mtg/" + prefix + "suggestions.json",
+          suggested: "/mtg/" + prefix + "suggested.json",
+          liked: "/mtg/" + prefix + "liked.json",
+          postSuggestions: "/mtg/" + prefix + "suggestions",
+          postSuggested: "/mtg/" + prefix + "suggested",
+          postLiked: "/mtg/" + prefix + "liked",
+        };
+      },
+      currentKey: function (app) { return app.archLink; },
+      pickerKeys: function (app) { return app.decks; },
+      pickerLabel: function (app, key) {
+        var slug = String(key).replace(/\/+$/, "").split("/").pop() || String(key);
+        var label = slug
+          .split(/[^a-zA-Z0-9]+/)
+          .filter(Boolean)
+          .map(function (word) { return word.charAt(0).toUpperCase() + word.slice(1); })
+          .join(" ");
+        return (app.deckMeta[key] && app.deckMeta[key].name) || label;
+      },
+      pickerMeta: function (app, key) {
+        var meta = app.deckMeta[key];
+        if (!meta) return "";
+        var parts = [];
+        if (meta.commander) parts.push(String(meta.commander));
+        if (Array.isArray(meta.colors) && meta.colors.length) parts.push(meta.colors.join(" / "));
+        return parts.join(" · ");
+      },
+      pickerInitials: function (app, key) {
+        var name = String(ADAPTERS.mtg.pickerLabel(app, key)).trim();
+        var words = name.split(/\s+/).filter(Boolean);
+        if (!words.length) return "?";
+        if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+        return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+      },
+      /* Picker candidates: decks with current or suggested (active always kept). */
+      pickerCandidates: function (app) {
+        var out = app.decks.filter(function (link) {
+          var current = app.currentMap[link] || [];
+          var suggested = app.suggestedMap[link] || [];
+          return current.length > 0 || suggested.length > 0;
+        });
+        if (app.archLink && out.indexOf(app.archLink) === -1) out.push(app.archLink);
+        return out;
+      },
+      saveCurrentCards: function (app) {
+        var ep = ADAPTERS.mtg.endpoints(app.feature);
+        return postJSON(ep.postSuggestions, { archLink: app.archLink, cards: app.currentCards }, "/mtg/suggestions");
+      },
+      saveSuggested: function (app) {
+        var ep = ADAPTERS.mtg.endpoints(app.feature);
+        return postJSON(ep.postSuggested, { archLink: app.archLink, suggested: app.suggested }, "/mtg/suggested");
+      },
+      saveLiked: function (app) {
+        var ep = ADAPTERS.mtg.endpoints(app.feature);
+        return postJSON(ep.postLiked, { archLink: app.archLink, liked: app.liked }, "/mtg/liked");
+      },
+      /* The picker value is the Archidekt link (stored per deck). */
+      isKeyActive: function (app, key) { return key === app.archLink; },
+      setKey: function (app, key) { app.archLink = key; },
+    },
+
+    geschenke: {
+      id: "geschenke",
+      storageKey: "geschenke-tinder-person",
+      endpoints: function () {
+        return {
+          suggestions: "/geschenke/suggestions.json",
+          suggested: "/geschenke/suggested.json",
+          liked: "/geschenke/liked.json",
+          postSuggestions: "/geschenke/suggestions",
+          postSuggested: "/geschenke/suggested",
+          postLiked: "/geschenke/liked",
+        };
+      },
+      currentKey: function (app) { return app.personKey; },
+      pickerKeys: function (app) { return app.people; },
+      pickerLabel: function (app, key) {
+        var meta = app.meta[key] || {};
+        return (meta.name && String(meta.name).trim()) || key;
+      },
+      pickerMeta: function (app, key) {
+        var meta = app.meta[key] || {};
+        var parts = [];
+        if (meta.occasion) parts.push(String(meta.occasion));
+        if (meta.budget) parts.push(String(meta.budget) + " €");
+        return parts.join(" · ");
+      },
+      pickerInitials: function (app, key) {
+        var name = String(ADAPTERS.geschenke.pickerLabel(app, key)).trim();
+        var words = name.split(/\s+/).filter(Boolean);
+        if (!words.length) return "?";
+        if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+        return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+      },
+      pickerCandidates: function (app) {
+        var out = app.people.filter(function (key) {
+          var current = app.currentMap[key] || [];
+          var suggested = app.suggestedMap[key] || [];
+          return current.length > 0 || suggested.length > 0;
+        });
+        if (app.personKey && out.indexOf(app.personKey) === -1) out.push(app.personKey);
+        return out;
+      },
+      saveCurrentCards: function (app) {
+        return postJSON("/geschenke/suggestions", { key: app.personKey, cards: app.currentCards }, "/geschenke/suggestions");
+      },
+      saveSuggested: function (app) {
+        /* suggested.json holds only not-liked gifts (disjoint from liked.json) */
+        var notLiked = app.suggested.filter(function (gift) { return !isLiked(app, gift); });
+        return postJSON("/geschenke/suggested", { key: app.personKey, suggested: notLiked }, "/geschenke/suggested");
+      },
+      saveLiked: function (app) {
+        return postJSON("/geschenke/liked", { key: app.personKey, liked: app.liked }, "/geschenke/liked");
+      },
+      isKeyActive: function (app, key) { return key === app.personKey; },
+      setKey: function (app, key) { app.personKey = key; },
+    },
+  };
+
+  /* ─────────────────────────────────────────────────────────────
+   * App state + mode
+   * ──────────────────────────────────────────────────────────── */
+  var currentMode = (document.body.dataset && document.body.dataset.mode) === "geschenke" ? "geschenke" : "mtg";
+  var strings = STRINGS[currentMode];
+  var adapter = ADAPTERS[currentMode];
 
   var app = {
-    feature: "cards", // "cards" | "commanders"
-    archLink: null, // active Archidekt link
-    decks: [], // available Archidekt links (from the deck section)
-    currentCards: [], // current suggestions for the active deck
-    deckCards: [], // deck cards for the active deck
-    suggested: [], // already-made (block-list) for the active deck
-    liked: [], // favorites for the active deck
-    currentMap: {}, // { archLink: [names] } — current suggestions per deck (this feature)
-    suggestedMap: {}, // { archLink: [names] } — already-made list per deck (this feature)
-    swipeTimer: null, // pending end-of-swipe render (cleared on deck/feature switch)
+    feature: "cards", // mtg: "cards" | "commanders"; geschenke: "cards" (unused)
+    archLink: null, // mtg: active Archidekt link
+    personKey: null, // geschenke: active person slug
+    decks: [], // mtg: available Archidekt links (from the deck section)
+    people: [], // geschenke: available person slugs (from the meta section)
+    meta: {}, // geschenke: { key: { name, occasion, budget, ... } }
+    deckMeta: {}, // mtg: { link: { name, commander, colors, colorIdentity } }
+    currentMap: {}, // { key: [items] } — current suggestions per key
+    suggestedMap: {}, // { key: [items] } — already-made list per key
+    currentCards: [], // current suggestions for the active key (strings for mtg, gift objects for geschenke)
+    deckCards: [], // mtg: deck cards for the active link
+    givenCards: [], // geschenke: given (excluded) gifts for the active person
+    suggested: [], // already-made (block-list) for the active key
+    liked: [], // favorites for the active key
     session: null,
     undoStack: [], // [{ name, index }] — position of each swiped card in currentCards
-    cache: new Map(),
+    swipeTimer: null, // pending end-of-swipe render (cleared on key/feature switch)
+    cache: new Map(), // card name → fetched data (mtg only)
     animating: false,
     zoomed: false,
     wasZoomed: false,
-    mouse: null,
     lastOverCard: null,
   };
 
   function $(id) { return document.getElementById(id); }
 
-  function endpoints(feature) {
-    var prefix = feature === "commanders" ? "/commander-" : "/";
-    return {
-      suggestions: prefix + "suggestions.json",
-      suggested: prefix + "suggested.json",
-      liked: prefix + "liked.json",
-      postSuggestions: prefix + "suggestions",
-      postSuggested: prefix + "suggested",
-      postLiked: prefix + "liked",
-    };
-  }
-
-  function uniqueNames(cards) {
-    var seen = new Set();
-    (cards || []).forEach(function (c) {
-      if (c && c.name) seen.add(String(c.name).trim());
+  /* ─────────────────────────────────────────────────────────────
+   * Small helpers
+   * ──────────────────────────────────────────────────────────── */
+  function isLiked(appRef, gift) {
+    var key = String((gift && gift.name) || "").trim().toLowerCase();
+    return appRef.liked.some(function (g) {
+      return String((g && g.name) || "").trim().toLowerCase() === key;
     });
-    return Array.from(seen);
   }
 
-  function normalizeArchLink(s) {
-    return String(s || "").trim().replace(/\/+$/, "");
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
+
+  function itemName(item) { return TinderCore.itemName(item); }
 
   async function fetchJSON(path) {
     var res = await fetch(path, { cache: "no-store" });
@@ -77,9 +301,43 @@
     return await res.json();
   }
 
-  /* Fetches card data via the local server (which proxies + caches Scryfall).
-   * Falls back to a direct Scryfall fetch when the local server is unreachable
-   * (e.g. offline sandbox), so cards still load live. */
+  async function postJSON(path, body, label) {
+    var res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(label + ": " + res.status);
+    return await res.json();
+  }
+
+  function showOverlay(title, sub) {
+    $("overlay-title").textContent = title;
+    $("overlay-sub").textContent = sub;
+    $("overlay").classList.add("show");
+    $("overlay").setAttribute("aria-hidden", "false");
+  }
+
+  function hideOverlay() {
+    $("overlay").classList.remove("show");
+    $("overlay").setAttribute("aria-hidden", "true");
+  }
+
+  function showErrorOverlay(title, text) {
+    showOverlay(title, text);
+  }
+
+  function showToast(text) {
+    var toast = $("toast");
+    toast.textContent = text;
+    toast.classList.add("show");
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(function () { toast.classList.remove("show"); }, 2400);
+  }
+
+  /* ─────────────────────────────────────────────────────────────
+   * MTG: card data (server proxy + direct Scryfall fallback)
+   * ──────────────────────────────────────────────────────────── */
   async function fetchCardData(name) {
     if (app.cache.has(name)) return app.cache.get(name);
     var result = await fetchCardDataViaServer(name);
@@ -88,10 +346,9 @@
     return result;
   }
 
-  /* Server-proxied card data — returns null when the server is unreachable. */
   async function fetchCardDataViaServer(name) {
     try {
-      var res = await fetch("/card?name=" + encodeURIComponent(name), { cache: "no-store" });
+      var res = await fetch("/mtg/card?name=" + encodeURIComponent(name), { cache: "no-store" });
       if (!res.ok) return null;
       var result = await res.json();
       if (!result || !result.name) return null;
@@ -101,8 +358,6 @@
     }
   }
 
-  /* Direct Scryfall fetch (browser → Scryfall, CORS-enabled). Same shape as the
-   * server proxy payload. Returns null when the card can't be resolved. */
   async function fetchCardDataFromScryfall(name) {
     try {
       var res = await fetch("https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(name));
@@ -124,17 +379,29 @@
     }
   }
 
-  /* ---------- loading + session ---------- */
-
+  /* ─────────────────────────────────────────────────────────────
+   * Loading + session
+   * ──────────────────────────────────────────────────────────── */
   async function loadData() {
-    var ep = endpoints(app.feature);
-    var [suggestionsFile, suggestedFile, likedFile, deckFile] = await Promise.all([
+    if (currentMode === "mtg") return loadDataMtg();
+    return loadDataGeschenke();
+  }
+
+  async function loadDataMtg() {
+    var ep = adapter.endpoints(app.feature);
+    var results = await Promise.all([
       fetchJSON(ep.suggestions),
       fetchJSON(ep.suggested),
       fetchJSON(ep.liked),
-      fetchJSON("/suggestions.json"), // shared deck list (always)
+      fetchJSON("/mtg/suggestions.json"), // shared deck list (always)
     ]);
+    var suggestionsFile = results[0];
+    var suggestedFile = results[1];
+    var likedFile = results[2];
+    var deckFile = results[3];
     var deckSection = (deckFile && deckFile.deck) || {};
+    var metaSection = (deckFile && deckFile.meta) || {};
+    app.deckMeta = metaSection;
     app.decks = Object.keys(deckSection).sort();
     if (!app.decks.length) {
       throw new Error("No deck loaded yet — run scripts/load-deck.mjs with an Archidekt URL");
@@ -146,14 +413,8 @@
     app.suggestedMap = suggested;
     if (!app.archLink || app.decks.indexOf(app.archLink) === -1) {
       var stored = null;
-      try { stored = window.localStorage.getItem("mtg-tinder-deck"); } catch (e) { /* ignore */ }
-      // prefer the stored deck; otherwise the first deck that has suggestions
-      // or a list in the already-made suggestions (the decks the picker offers)
-      var candidates = app.decks.filter(function (link) {
-        var current = app.currentMap[link] || [];
-        var suggested = app.suggestedMap[link] || [];
-        return current.length > 0 || suggested.length > 0;
-      });
+      try { stored = window.localStorage.getItem(adapter.storageKey); } catch (e) { /* ignore */ }
+      var candidates = adapter.pickerCandidates(app);
       var fallback = candidates[0] || app.decks[0];
       app.archLink = stored && app.decks.indexOf(stored) !== -1 ? stored : fallback;
     }
@@ -162,57 +423,84 @@
     app.liked = Array.isArray(liked[app.archLink]) ? liked[app.archLink].slice() : [];
     app.deckCards = Array.isArray(deckSection[app.archLink]) ? deckSection[app.archLink].slice() : [];
     buildSession();
-    populateDeckPicker();
+    populatePicker();
     updateTabButtons();
+    updatePickerChip();
+  }
+
+  async function loadDataGeschenke() {
+    var results = await Promise.all([
+      fetchJSON("/geschenke/suggestions.json"),
+      fetchJSON("/geschenke/suggested.json"),
+      fetchJSON("/geschenke/liked.json"),
+    ]);
+    var suggestionsFile = results[0];
+    var suggestedFile = results[1];
+    var likedFile = results[2];
+    var meta = (suggestionsFile && suggestionsFile.meta) || {};
+    var given = (suggestionsFile && suggestionsFile.given) || {};
+    app.meta = meta;
+    app.people = Object.keys(meta).sort(function (a, b) {
+      var an = (meta[a] && meta[a].name) || a;
+      var bn = (meta[b] && meta[b].name) || b;
+      return an.localeCompare(bn, "de");
+    });
+    if (!app.people.length) {
+      throw new Error('Keine Person geladen — führe "node scripts/add-person.mjs --name …" aus');
+    }
+    var current = (suggestionsFile && suggestionsFile.current) || {};
+    var suggested = (suggestedFile && suggestedFile.suggested) || {};
+    var liked = (likedFile && likedFile.liked) || {};
+    app.currentMap = current;
+    app.suggestedMap = suggested;
+    if (!app.personKey || app.people.indexOf(app.personKey) === -1) {
+      var stored = null;
+      try { stored = window.localStorage.getItem(adapter.storageKey); } catch (e) { /* ignore */ }
+      var candidates = adapter.pickerCandidates(app);
+      var fallback = candidates[0] || app.people[0];
+      app.personKey = stored && app.people.indexOf(stored) !== -1 ? stored : fallback;
+    }
+    app.currentCards = Array.isArray(current[app.personKey]) ? current[app.personKey].slice() : [];
+    app.givenCards = Array.isArray(given[app.personKey]) ? given[app.personKey].slice() : [];
+    // suggested.json holds only not-liked gifts; liked.json holds only liked
+    // gifts — they are disjoint. The frontend keeps a merged view (app.suggested)
+    // for the panel, the pool exclusion and the counts.
+    var notLiked = Array.isArray(suggested[app.personKey]) ? suggested[app.personKey] : [];
+    app.liked = Array.isArray(liked[app.personKey]) ? liked[app.personKey].slice() : [];
+    var mergedSeen = new Set();
+    app.suggested = [];
+    notLiked.concat(app.liked).forEach(function (gift) {
+      var key = String((gift && gift.name) || "").trim().toLowerCase();
+      if (!key || mergedSeen.has(key)) return;
+      mergedSeen.add(key);
+      app.suggested.push(gift);
+    });
+    buildSession();
+    populatePicker();
+    updatePickerChip();
   }
 
   function buildSession() {
     app.undoStack = [];
-    var pool = buildPool(
-      app.currentCards.map(function (n) { return { name: n }; }),
-      { deck: app.deckCards, suggested: app.suggested }
-    );
-    app.session = createSession(pool);
+    if (currentMode === "mtg") {
+      var pool = buildPool(
+        app.currentCards.map(function (n) { return { name: n }; }),
+        { deck: app.deckCards, suggested: app.suggested }
+      );
+      app.session = createSession(pool);
+    } else {
+      var giftPool = buildPool(app.currentCards, { given: app.givenCards, suggested: app.suggested });
+      app.session = createSession(giftPool);
+    }
   }
 
-  function saveCurrentCards() {
-    var ep = endpoints(app.feature);
-    return fetch(ep.postSuggestions, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ archLink: app.archLink, cards: app.currentCards }),
-    }).then(function (res) {
-      if (!res.ok) throw new Error("/suggestions: " + res.status);
-      return res.json();
-    });
-  }
+  function saveCurrentCards() { return adapter.saveCurrentCards(app); }
+  function saveSuggested() { return adapter.saveSuggested(app); }
+  function saveLiked() { return adapter.saveLiked(app); }
 
-  function saveSuggested() {
-    var ep = endpoints(app.feature);
-    return fetch(ep.postSuggested, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ archLink: app.archLink, suggested: app.suggested }),
-    }).then(function (res) {
-      if (!res.ok) throw new Error("/suggested: " + res.status);
-      return res.json();
-    });
-  }
-
-  function saveLiked() {
-    var ep = endpoints(app.feature);
-    return fetch(ep.postLiked, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ archLink: app.archLink, liked: app.liked }),
-    }).then(function (res) {
-      if (!res.ok) throw new Error("/liked: " + res.status);
-      return res.json();
-    });
-  }
-
-  /* ---------- rendering ---------- */
-
+  /* ─────────────────────────────────────────────────────────────
+   * Rendering
+   * ──────────────────────────────────────────────────────────── */
   var cardTop = $("card-top");
 
   function formatPrice(eur, usd) {
@@ -225,7 +513,7 @@
     var total = app.session ? app.session.total() : 0;
     var remaining = app.session ? app.session.remaining() : 0;
     var done = total - remaining;
-    $("progress-label").textContent = done + " / " + total + " cards";
+    $("progress-label").textContent = done + " / " + total + " " + strings.progressUnit;
     $("progress-fill").style.width = total > 0 ? Math.round((done / total) * 100) + "%" : "0%";
   }
 
@@ -241,10 +529,20 @@
     badge.hidden = app.suggested.length === 0;
   }
 
+  function updateEmptySummary() {
+    if (!strings.emptySummary) {
+      $("empty-summary").hidden = true;
+      return;
+    }
+    var rejected = Math.max(0, app.suggested.length - app.liked.length);
+    $("empty-summary").textContent = strings.emptySummary(app.liked.length, rejected);
+    $("empty-summary").hidden = false;
+  }
+
   function showEmpty() {
     $("empty").hidden = false;
-    $("empty-title").textContent = "All done";
-    // hide the card stack + action buttons so nothing overlaps the overlay
+    $("empty-title").textContent = strings.emptyTitle;
+    updateEmptySummary();
     var stack = $("stack");
     if (stack) stack.style.display = "none";
     var actions = document.querySelector(".actions");
@@ -263,13 +561,11 @@
     if (hint) hint.style.display = "";
   }
 
-  /* Loads the current card and the next 3 cards, in order, every time a card
-   * is not yet loaded. Cached cards are skipped; images of the upcoming cards
-   * are preloaded so they are ready when they reach the top of the stack. */
+  /* Loads the current card and preloads the next 2 card images (mtg only). */
   function loadAhead(onCurrent) {
     if (!app.session) return;
     var names = [];
-    for (var i = 0; i <= 3; i++) {
+    for (var i = 0; i <= 2; i++) {
       var next = app.session.peek(i);
       if (!next) break;
       names.push(next.name);
@@ -278,7 +574,7 @@
       for (var i = 0; i < names.length; i++) {
         var name = names[i];
         var isCurrent = i === 0;
-        if (!isCurrent && app.cache.has(name)) continue; // already loaded
+        if (!isCurrent && app.cache.has(name)) continue;
         var data = await fetchCardData(name);
         if (isCurrent) {
           if (onCurrent) onCurrent(data);
@@ -330,71 +626,79 @@
     void cardTop.offsetWidth; /* restart animation */
     cardTop.classList.add("pop");
 
-    var name = card.name;
-    $("card-price").hidden = true;
-    $("card-price").textContent = "";
+    var name = itemName(card);
 
-    var img = $("card-img");
-    img.hidden = true;
-    img.removeAttribute("src");
-    img.alt = name;
-    $("art-loading").hidden = false;
-    $("art-fallback").hidden = true;
+    if (currentMode === "mtg") {
+      var price = $("card-price");
+      price.hidden = true;
+      price.textContent = "";
+      var img = $("card-img");
+      img.hidden = true;
+      img.removeAttribute("src");
+      img.alt = name;
+      $("art-loading").hidden = false;
+      $("art-fallback").hidden = true;
+      // hide the geschenke-only art bits
+      $("card-emoji").textContent = "🎁";
+      $("card-name").textContent = "";
+      $("card-desc").hidden = true;
+      $("card-desc").textContent = "";
 
-    updateProgress();
-    updateMatchCount();
-    updateSuggestedCount();
+      updateProgress();
+      updateMatchCount();
+      updateSuggestedCount();
 
-    loadAhead(function (data) {
-      if (!app.session || !app.session.current() || app.session.current().name !== name) return;
-      if (data) {
-        var price = formatPrice(data.priceEur, data.priceUsd);
-        if (price) {
-          $("card-price").textContent = price;
-          $("card-price").hidden = false;
-        }
-        if (data.image) {
-          img.src = data.image;
-          img.hidden = false;
-          $("art-loading").hidden = true;
-          $("art-fallback").hidden = true;
+      loadAhead(function (data) {
+        if (!app.session || !app.session.current() || itemName(app.session.current()) !== name) return;
+        if (data) {
+          var price2 = formatPrice(data.priceEur, data.priceUsd);
+          if (price2) {
+            price.textContent = price2;
+            price.hidden = false;
+          }
+          if (data.image) {
+            img.src = data.image;
+            img.hidden = false;
+            $("art-loading").hidden = true;
+            $("art-fallback").hidden = true;
+          } else {
+            $("art-loading").hidden = true;
+            $("art-fallback").hidden = false;
+          }
         } else {
           $("art-loading").hidden = true;
           $("art-fallback").hidden = false;
         }
+      });
+    } else {
+      $("card-emoji").textContent = "🎁";
+      $("card-name").textContent = name;
+      var desc = $("card-desc");
+      if (card.description) {
+        desc.textContent = card.description;
+        desc.hidden = false;
       } else {
-        $("art-loading").hidden = true;
-        $("art-fallback").hidden = false;
+        desc.textContent = "";
+        desc.hidden = true;
       }
-    });
+      // hide the mtg-only art bits
+      $("card-price").hidden = true;
+      $("card-price").textContent = "";
+      var mtgImg = $("card-img");
+      mtgImg.hidden = true;
+      mtgImg.removeAttribute("src");
+      $("art-loading").hidden = true;
+      $("art-fallback").hidden = true;
+
+      updateProgress();
+      updateMatchCount();
+      updateSuggestedCount();
+    }
   }
 
-  function hideOverlay() {
-    $("overlay").classList.remove("show");
-    $("overlay").setAttribute("aria-hidden", "true");
-  }
-
-  function showOverlay(title, sub) {
-    $("overlay-title").textContent = title;
-    $("overlay-sub").textContent = sub;
-    $("overlay").classList.add("show");
-    $("overlay").setAttribute("aria-hidden", "false");
-  }
-
-  function showErrorOverlay(title, text) {
-    showOverlay(title, text);
-  }
-
-  function showToast(text) {
-    var toast = $("toast");
-    toast.textContent = text;
-    toast.classList.add("show");
-    clearTimeout(showToast._timer);
-    showToast._timer = setTimeout(function () { toast.classList.remove("show"); }, 2400);
-  }
-
-  /* ---------- swipe ---------- */
-
+  /* ─────────────────────────────────────────────────────────────
+   * Swipe
+   * ──────────────────────────────────────────────────────────── */
   function decide(decision) {
     if (app.animating) return;
     var card = app.session ? app.session.current() : null;
@@ -408,19 +712,23 @@
     cardTop.style.setProperty("--rot", (decision === "like" ? 24 : -24) + "deg");
     cardTop.style.opacity = "0.15";
     var result = app.session.swipe(decision);
+    if (!result) { app.animating = false; return; }
+    var resultName = result.card;
     // record where the card was in the current suggestions file (for undo)
-    var originalIndex = app.currentCards.indexOf(result.card);
-    app.undoStack.push({ name: result.card, index: originalIndex });
+    var originalIndex = currentMode === "mtg"
+      ? app.currentCards.indexOf(resultName)
+      : app.currentCards.findIndex(function (g) { return itemName(g) === resultName; });
+    app.undoStack.push({ name: resultName, index: originalIndex });
     // update the current suggestions file (remove the swiped card)
-    app.currentCards = app.currentCards.filter(function (n) { return n !== result.card; });
+    app.currentCards = app.currentCards.filter(function (item) { return itemName(item) !== resultName; });
     // update the already-made list (add the card) and the liked list (if liked)
-    var next = applySwipe({ version: 1, suggested: app.suggested, liked: app.liked }, result.card, decision);
+    var next = MODES[currentMode].applySwipe({ version: 1, suggested: app.suggested, liked: app.liked }, currentMode === "mtg" ? resultName : card, decision);
     app.suggested = next.suggested;
     app.liked = next.liked;
     // persist
-    saveCurrentCards().catch(function (err) { showToast("Save failed: " + err.message); });
-    saveSuggested().catch(function (err) { showToast("Save failed: " + err.message); });
-    saveLiked().catch(function (err) { showToast("Save failed: " + err.message); });
+    saveCurrentCards().catch(function (err) { showToast(strings.saveFailed(err.message)); });
+    saveSuggested().catch(function (err) { showToast(strings.saveFailed(err.message)); });
+    saveLiked().catch(function (err) { showToast(strings.saveFailed(err.message)); });
     updateMatchCount();
     updateSuggestedCount();
     clearTimeout(app.swipeTimer);
@@ -439,28 +747,30 @@
     if (!app.session) return;
     var card = app.session.undo();
     if (!card) {
-      showToast("Nothing to undo");
+      showToast(strings.undoNothing);
       return;
     }
     // restore the card to the current suggestions file (at its original position)
     var entry = app.undoStack.pop();
-    var insertIndex = entry && entry.name === card.name ? Math.min(entry.index, app.currentCards.length) : app.currentCards.length;
-    app.currentCards.splice(insertIndex, 0, card.name);
+    var cardName = itemName(card);
+    var insertIndex = entry && entry.name === cardName ? Math.min(entry.index, app.currentCards.length) : app.currentCards.length;
+    app.currentCards.splice(insertIndex, 0, currentMode === "mtg" ? cardName : card);
     // remove it from the already-made list and the liked list
-    app.suggested = app.suggested.filter(function (n) { return n !== card.name; });
-    app.liked = app.liked.filter(function (n) { return n !== card.name; });
+    app.suggested = app.suggested.filter(function (item) { return itemName(item) !== cardName; });
+    app.liked = app.liked.filter(function (item) { return itemName(item) !== cardName; });
     // persist
-    saveCurrentCards().catch(function (err) { showToast("Save failed: " + err.message); });
-    saveSuggested().catch(function (err) { showToast("Save failed: " + err.message); });
-    saveLiked().catch(function (err) { showToast("Save failed: " + err.message); });
+    saveCurrentCards().catch(function (err) { showToast(strings.saveFailed(err.message)); });
+    saveSuggested().catch(function (err) { showToast(strings.saveFailed(err.message)); });
+    saveLiked().catch(function (err) { showToast(strings.saveFailed(err.message)); });
     updateMatchCount();
     updateSuggestedCount();
     render();
-    showToast("Undo: " + card.name);
+    showToast(strings.undoToast(cardName));
   }
 
-  /* ---------- zoom (Spacebar) ---------- */
-
+  /* ─────────────────────────────────────────────────────────────
+   * Zoom (Spacebar)
+   * ──────────────────────────────────────────────────────────── */
   function toggleZoom() {
     var zoom = $("zoom");
     if (!zoom.hidden) {
@@ -470,17 +780,36 @@
     }
     var card = app.session ? app.session.current() : null;
     if (!card) return;
-    var data = app.cache.get(card.name);
-    var price = data ? formatPrice(data.priceEur, data.priceUsd) : "";
-    $("zoom-price").textContent = price;
-    $("zoom-price").hidden = !price;
-    var img = $("zoom-img");
-    if (data && data.image) {
-      img.src = data.image;
-      img.hidden = false;
-      img.alt = card.name;
+    if (currentMode === "mtg") {
+      var data = app.cache.get(itemName(card));
+      var price = data ? formatPrice(data.priceEur, data.priceUsd) : "";
+      $("zoom-price").textContent = price;
+      $("zoom-price").hidden = !price;
+      var img = $("zoom-img");
+      if (data && data.image) {
+        img.src = data.image;
+        img.hidden = false;
+        img.alt = itemName(card);
+      } else {
+        img.hidden = true;
+      }
+      $("zoom-emoji").textContent = "🎁";
+      $("zoom-name").textContent = "";
+      $("zoom-desc").hidden = true;
     } else {
-      img.hidden = true;
+      $("zoom-emoji").textContent = "🎁";
+      $("zoom-name").textContent = itemName(card);
+      var desc = $("zoom-desc");
+      if (card.description) {
+        desc.textContent = card.description;
+        desc.hidden = false;
+      } else {
+        desc.textContent = "";
+        desc.hidden = true;
+      }
+      $("zoom-img").hidden = true;
+      $("zoom-price").hidden = true;
+      $("zoom-price").textContent = "";
     }
     zoom.hidden = false;
     app.zoomed = true;
@@ -494,7 +823,9 @@
     }
   }
 
-  /* drag + swipe */
+  /* ─────────────────────────────────────────────────────────────
+   * Drag + swipe
+   * ──────────────────────────────────────────────────────────── */
   var drag = null;
   var SWIPE_DISTANCE = 90;
   var FLICK_VELOCITY = 450;
@@ -560,7 +891,6 @@
   }
 
   window.addEventListener("pointermove", function (event) {
-    app.mouse = { x: event.clientX, y: event.clientY };
     if (app.animating || drag) return;
     // the tilt follows the pointer only when the pointer is over the card —
     // over the buttons the card keeps its current tilt
@@ -583,6 +913,7 @@
   $("btn-undo").addEventListener("click", undo);
 
   window.addEventListener("keydown", function (event) {
+    if (isPickerMenuOpen()) return; // the picker menu handles its own keys
     if (event.key === " " || event.code === "Space") {
       event.preventDefault();
       toggleZoom();
@@ -611,7 +942,9 @@
 
   $("zoom").addEventListener("click", function () { closeZoom(); });
 
-  /* matches panel (liked cards) */
+  /* ─────────────────────────────────────────────────────────────
+   * Panels
+   * ──────────────────────────────────────────────────────────── */
   function openPanel() {
     renderPanel();
     $("panel").classList.add("open");
@@ -623,7 +956,25 @@
     $("panel").setAttribute("aria-hidden", "true");
   }
 
+  function openPanelLeft() {
+    renderPanelLeft();
+    $("panel-left").classList.add("open");
+    $("panel-left").setAttribute("aria-hidden", "false");
+  }
+
+  function closePanelLeft() {
+    $("panel-left").classList.remove("open");
+    $("panel-left").setAttribute("aria-hidden", "true");
+  }
+
+  function hidePanels() {
+    closePanel();
+    closePanelLeft();
+  }
+
+  /* Preview (mtg only — hover over a row shows the card image) */
   function showPreview(name) {
+    if (currentMode !== "mtg") return;
     var data = app.cache.get(name);
     var img = $("preview-img");
     if (data && data.image) {
@@ -631,7 +982,6 @@
       img.alt = name;
       $("preview").hidden = false;
     } else {
-      // load + then show
       fetchCardData(name).then(function (d) {
         if (d && d.image) {
           img.src = d.image;
@@ -646,10 +996,84 @@
     $("preview").hidden = true;
   }
 
+  function rowHtml(item) {
+    var name = itemName(item);
+    if (currentMode === "mtg") {
+      return '<div class="match-row" data-name="' + escapeHtml(name) + '"><img class="match-img" data-name="' + escapeHtml(name) + '" alt="" hidden><div class="info"><strong>' + escapeHtml(name) + '</strong><small>loading …</small></div></div>';
+    }
+    return '<div class="match-row" data-name="' + escapeHtml(name) + '"><span class="match-glyph">🎁</span><div class="info"><strong>' + escapeHtml(name) + '</strong><small>' + escapeHtml(item.description || "") + '</small></div></div>';
+  }
+
+  async function fillRow(row) {
+    var name = row.getAttribute("data-name");
+    if (currentMode === "mtg") {
+      var data = await fetchCardData(name);
+      if (data) {
+        var img = row.querySelector(".match-img");
+        if (data.image) { img.src = data.image; img.hidden = false; }
+        row.querySelector("small").textContent = data.typeLine || "";
+      } else {
+        row.querySelector("small").textContent = "(no data)";
+      }
+    }
+  }
+
+  function renderPanel() {
+    var body = $("panel-body");
+    var liked = app.liked.slice();
+    hidePreview();
+    if (liked.length === 0) {
+      body.innerHTML = '<div class="panel-empty">' + strings.panelEmptyLiked + '</div>';
+      $("btn-copy").disabled = true;
+      return;
+    }
+    $("btn-copy").disabled = false;
+    body.innerHTML = liked.map(rowHtml).join("");
+    var rows = body.querySelectorAll(".match-row");
+    // bind the interactions immediately — the preview must work even while the row is loading
+    rows.forEach(function (row) {
+      var name = row.getAttribute("data-name");
+      row.addEventListener("click", function () { copyCardName(name); });
+      if (currentMode === "mtg") {
+        row.addEventListener("mouseenter", function () { showPreview(name); });
+        row.addEventListener("mouseleave", function () { hidePreview(); });
+      }
+    });
+    if (currentMode === "mtg") {
+      Promise.all(Array.from(rows).map(fillRow));
+    }
+  }
+
+  function renderPanelLeft() {
+    var body = $("panel-left-body");
+    var suggested = app.suggested.slice();
+    hidePreview();
+    if (suggested.length === 0) {
+      body.innerHTML = '<div class="panel-empty">' + strings.panelEmptySuggested + '</div>';
+      $("btn-copy-suggested").disabled = true;
+      return;
+    }
+    $("btn-copy-suggested").disabled = false;
+    body.innerHTML = suggested.map(rowHtml).join("");
+    var rows = body.querySelectorAll(".match-row");
+    rows.forEach(function (row) {
+      var name = row.getAttribute("data-name");
+      row.addEventListener("click", function () { copyCardName(name); });
+      if (currentMode === "mtg") {
+        row.addEventListener("mouseenter", function () { showPreview(name); });
+        row.addEventListener("mouseleave", function () { hidePreview(); });
+      }
+    });
+    if (currentMode === "mtg") {
+      Promise.all(Array.from(rows).map(fillRow));
+    }
+  }
+
+  /* Copy */
   async function copyCardName(name) {
     try {
       await navigator.clipboard.writeText(name);
-      showToast("Copied: " + name);
+      showToast(strings.copiedOne(name));
     } catch (error) {
       try {
         var textarea = document.createElement("textarea");
@@ -658,115 +1082,23 @@
         textarea.select();
         document.execCommand("copy");
         document.body.removeChild(textarea);
-        showToast("Copied: " + name);
+        showToast(strings.copiedOne(name));
       } catch (error2) {
-        showToast("Copy failed — please copy manually");
+        showToast(strings.copyFailed);
       }
     }
   }
 
-  async function renderPanel() {
-    var body = $("panel-body");
+  async function copyLikes() {
     var liked = app.liked.slice();
-    hidePreview();
     if (liked.length === 0) {
-      body.innerHTML = '<div class="panel-empty">No liked cards yet.<br>Swipe right or tap ♥.</div>';
-      $("btn-copy").disabled = true;
+      showToast(strings.noLikedToast);
       return;
     }
-    $("btn-copy").disabled = false;
-    body.innerHTML = liked.map(function (name) {
-      return '<div class="match-row" data-name="' + escapeHtml(name) + '"><img data-name="' + escapeHtml(name) + '" alt="" hidden><div class="info"><strong>' + escapeHtml(name) + '</strong><small>loading …</small></div></div>';
-    }).join("");
-    var rows = body.querySelectorAll(".match-row");
-    // bind the interactions immediately — the preview must work even while the row is loading
-    rows.forEach(function (row) {
-      var name = row.getAttribute("data-name");
-      // copy on click
-      row.addEventListener("click", function () { copyCardName(name); });
-      // hover preview
-      row.addEventListener("mouseenter", function () { showPreview(name); });
-      row.addEventListener("mouseleave", function () { hidePreview(); });
-    });
-    await Promise.all(Array.from(rows).map(async function (row) {
-      var name = row.getAttribute("data-name");
-      var data = await fetchCardData(name);
-      if (data) {
-        var img = row.querySelector("img");
-        if (data.image) { img.src = data.image; img.hidden = false; }
-        row.querySelector("small").textContent = data.typeLine || "";
-      } else {
-        row.querySelector("small").textContent = "(no data)";
-      }
-    }));
-  }
-
-  $("btn-matches").addEventListener("click", function () {
-    if ($("panel").classList.contains("open")) closePanel();
-    else openPanel();
-  });
-  $("panel-close").addEventListener("click", closePanel);
-  $("btn-copy-close").addEventListener("click", closePanel);
-
-  /* Already-suggested panel (left) */
-  function openPanelLeft() {
-    renderPanelLeft();
-    $("panel-left").classList.add("open");
-    $("panel-left").setAttribute("aria-hidden", "false");
-  }
-
-  function closePanelLeft() {
-    $("panel-left").classList.remove("open");
-    $("panel-left").setAttribute("aria-hidden", "true");
-  }
-
-  async function renderPanelLeft() {
-    var body = $("panel-left-body");
-    var suggested = app.suggested.slice();
-    hidePreview();
-    if (suggested.length === 0) {
-      body.innerHTML = '<div class="panel-empty">No suggested cards yet.</div>';
-      $("btn-copy-suggested").disabled = true;
-      return;
-    }
-    $("btn-copy-suggested").disabled = false;
-    body.innerHTML = suggested.map(function (name) {
-      return '<div class="match-row" data-name="' + escapeHtml(name) + '"><img data-name="' + escapeHtml(name) + '" alt="" hidden><div class="info"><strong>' + escapeHtml(name) + '</strong><small>loading …</small></div></div>';
-    }).join("");
-    var rows = body.querySelectorAll(".match-row");
-    // bind the interactions immediately — the preview must work even while the row is loading
-    rows.forEach(function (row) {
-      var name = row.getAttribute("data-name");
-      // copy on click
-      row.addEventListener("click", function () { copyCardName(name); });
-      // hover preview
-      row.addEventListener("mouseenter", function () { showPreview(name); });
-      row.addEventListener("mouseleave", function () { hidePreview(); });
-    });
-    await Promise.all(Array.from(rows).map(async function (row) {
-      var name = row.getAttribute("data-name");
-      var data = await fetchCardData(name);
-      if (data) {
-        var img = row.querySelector("img");
-        if (data.image) { img.src = data.image; img.hidden = false; }
-        row.querySelector("small").textContent = data.typeLine || "";
-      } else {
-        row.querySelector("small").textContent = "(no data)";
-      }
-    }));
-  }
-
-  async function copySuggested() {
-    var suggested = app.suggested.slice();
-    if (suggested.length === 0) {
-      showToast("No suggested cards");
-      return;
-    }
-    var cards = suggested.map(function (name) { return { name: name }; });
-    var text = formatCopyText(cards);
+    var text = MODES[currentMode].formatCopyText(liked);
     try {
       await navigator.clipboard.writeText(text);
-      showToast("Copied: " + suggested.length + " cards");
+      showToast(strings.copyToast(liked.length));
     } catch (error) {
       try {
         var textarea = document.createElement("textarea");
@@ -775,12 +1107,45 @@
         textarea.select();
         document.execCommand("copy");
         document.body.removeChild(textarea);
-        showToast("Copied: " + suggested.length + " cards");
+        showToast(strings.copyToast(liked.length));
       } catch (error2) {
-        showToast("Copy failed — please copy manually");
+        showToast(strings.copyFailed);
       }
     }
   }
+
+  async function copySuggested() {
+    var suggested = app.suggested.slice();
+    if (suggested.length === 0) {
+      showToast(strings.noSuggestedToast);
+      return;
+    }
+    var text = MODES[currentMode].formatCopyText(suggested);
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(strings.copyToast(suggested.length));
+    } catch (error) {
+      try {
+        var textarea = document.createElement("textarea");
+        textarea.value = text;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+        showToast(strings.copyToast(suggested.length));
+      } catch (error2) {
+        showToast(strings.copyFailed);
+      }
+    }
+  }
+
+  $("btn-matches").addEventListener("click", function () {
+    if ($("panel").classList.contains("open")) closePanel();
+    else openPanel();
+  });
+  $("panel-close").addEventListener("click", closePanel);
+  $("btn-copy-close").addEventListener("click", closePanel);
+  $("btn-copy").addEventListener("click", copyLikes);
 
   $("btn-suggested").addEventListener("click", function () {
     if ($("panel-left").classList.contains("open")) closePanelLeft();
@@ -790,42 +1155,11 @@
   $("btn-close-suggested").addEventListener("click", closePanelLeft);
   $("btn-copy-suggested").addEventListener("click", copySuggested);
 
-  function escapeHtml(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  }
-
-  /* copy */
-  async function copyLikes() {
-    var liked = app.liked.slice();
-    if (liked.length === 0) {
-      showToast("No liked cards");
-      return;
-    }
-    var cards = liked.map(function (name) { return { name: name }; });
-    var text = formatCopyText(cards);
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast("Copied: " + liked.length + " cards");
-    } catch (error) {
-      try {
-        var textarea = document.createElement("textarea");
-        textarea.value = text;
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textarea);
-        showToast("Copied: " + liked.length + " cards");
-      } catch (error2) {
-        showToast("Copy failed — please copy manually");
-      }
-    }
-  }
-
-  $("btn-copy").addEventListener("click", copyLikes);
-
-  /* ---------- tabs + deck picker ---------- */
-
+  /* ─────────────────────────────────────────────────────────────
+   * Tabs (mtg only) + picker
+   * ──────────────────────────────────────────────────────────── */
   function updateTabButtons() {
+    if (currentMode !== "mtg") return;
     var buttons = document.querySelectorAll(".tab");
     for (var i = 0; i < buttons.length; i++) {
       buttons[i].classList.toggle("active", buttons[i].getAttribute("data-tab") === app.feature);
@@ -836,47 +1170,116 @@
       if (label) label.textContent = "👑 Liked commanders";
       if (leftLabel) leftLabel.textContent = "👑 Processed commanders";
     } else {
-      if (label) label.textContent = "💘 Liked cards";
-      if (leftLabel) leftLabel.textContent = "🚫 Already suggested";
+      if (label) label.textContent = strings.panelLikedTitle;
+      if (leftLabel) leftLabel.textContent = strings.panelSuggestedTitle;
     }
   }
 
-  function deckLabel(link) {
-    var slug = String(link).replace(/\/+$/, "").split("/").pop() || String(link);
-    return slug
-      .split(/[^a-zA-Z0-9]+/)
-      .filter(Boolean)
-      .map(function (word) { return word.charAt(0).toUpperCase() + word.slice(1); })
-      .join(" ");
+  function updatePickerChip() {
+    var key = adapter.currentKey(app);
+    var avatar = $("picker-avatar");
+    var name = $("picker-btn-name");
+    var meta = $("picker-btn-meta");
+    if (!name) return;
+    var label = adapter.pickerLabel(app, key);
+    if (avatar) avatar.textContent = adapter.pickerInitials(app, key);
+    name.textContent = label || "—";
+    var metaText = adapter.pickerMeta(app, key);
+    if (meta) {
+      meta.textContent = metaText;
+      meta.hidden = !metaText;
+    }
+    var btn = $("picker-btn");
+    if (btn) btn.title = label + (metaText ? " · " + metaText : "");
   }
 
-  // Decks that are worth switching to: they have suggestions (current) or at
-  // least a list in the already-made (block-list) suggestions. The active deck
-  // always stays selectable, even if it has neither.
-  function pickerDecks() {
-    var out = app.decks.filter(function (link) {
-      var current = app.currentMap[link] || [];
-      var suggested = app.suggestedMap[link] || [];
-      return current.length > 0 || suggested.length > 0;
+  function pickerMenu() { return $("picker-menu"); }
+  function pickerMenuList() { return $("picker-menu-list"); }
+  function pickerBtn() { return $("picker-btn"); }
+
+  function isPickerMenuOpen() {
+    var menu = pickerMenu();
+    return !!menu && !menu.hidden;
+  }
+
+  function setPickerMenuOpen(open) {
+    var menu = pickerMenu();
+    var btn = pickerBtn();
+    if (!menu || !btn) return;
+    var wasOpen = !menu.hidden;
+    menu.hidden = !open;
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      var selected = menu.querySelector('[aria-selected="true"]');
+      var target = selected || menu.querySelector(".picker-menu-item");
+      if (target) target.focus();
+    } else if (wasOpen && menu.contains(document.activeElement)) {
+      btn.focus();
+    }
+  }
+
+  function populatePicker() {
+    var list = pickerMenuList();
+    var btn = pickerBtn();
+    if (!list || !btn) return;
+    list.innerHTML = "";
+    var key = adapter.currentKey(app);
+    adapter.pickerCandidates(app).forEach(function (candidate) {
+      var item = document.createElement("button");
+      item.type = "button";
+      item.className = "picker-menu-item";
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", candidate === key ? "true" : "false");
+      item.setAttribute("title", candidate);
+      var avatar = document.createElement("span");
+      avatar.className = "picker-avatar sm";
+      avatar.textContent = adapter.pickerInitials(app, candidate);
+      var text = document.createElement("span");
+      text.className = "picker-menu-item-text";
+      var name = document.createElement("span");
+      name.className = "picker-menu-item-name";
+      name.textContent = adapter.pickerLabel(app, candidate);
+      var meta = document.createElement("span");
+      meta.className = "picker-menu-item-meta";
+      meta.textContent = adapter.pickerMeta(app, candidate);
+      text.appendChild(name);
+      if (meta.textContent) text.appendChild(meta);
+      var check = document.createElement("span");
+      check.className = "picker-menu-item-check";
+      check.textContent = "✓";
+      check.setAttribute("aria-hidden", "true");
+      item.appendChild(avatar);
+      item.appendChild(text);
+      item.appendChild(check);
+      item.addEventListener("click", function () { switchKey(candidate); });
+      list.appendChild(item);
     });
-    if (app.archLink && out.indexOf(app.archLink) === -1) out.push(app.archLink);
-    return out;
+    updatePickerChip();
   }
 
-  function populateDeckPicker() {
-    var select = $("deck-picker");
-    if (!select) return;
-    select.innerHTML = "";
-    pickerDecks().forEach(function (link) {
-      var option = document.createElement("option");
-      option.value = link;
-      option.textContent = deckLabel(link);
-      option.title = link;
-      select.appendChild(option);
+  function switchKey(key) {
+    var currentKey = adapter.currentKey(app);
+    if (key === currentKey) {
+      setPickerMenuOpen(false);
+      return;
+    }
+    setPickerMenuOpen(false);
+    clearTimeout(app.swipeTimer);
+    app.swipeTimer = null;
+    app.animating = false;
+    adapter.setKey(app, key);
+    try { window.localStorage.setItem(adapter.storageKey, key); } catch (e) { /* ignore */ }
+    app.lastOverCard = null;
+    app.cache.clear();
+    loadData().then(function () {
+      hidePanels();
+      render();
+    }).catch(function (err) {
+      showErrorOverlay(strings.overlayTitle, err.message);
     });
-    select.value = app.archLink;
   }
 
+  /* Tabs (mtg): switch the feature (cards / commanders) */
   function switchFeature(feature) {
     if (feature === app.feature) return;
     clearTimeout(app.swipeTimer);
@@ -889,50 +1292,166 @@
       hidePanels();
       render();
     }).catch(function (err) {
-      showErrorOverlay("App unreachable", err.message);
+      showErrorOverlay(strings.overlayTitle, err.message);
     });
   }
 
-  function switchDeck(archLink) {
-    if (archLink === app.archLink) return;
-    clearTimeout(app.swipeTimer);
-    app.swipeTimer = null;
-    app.animating = false;
-    app.archLink = archLink;
-    try { window.localStorage.setItem("mtg-tinder-deck", archLink); } catch (e) { /* ignore */ }
-    app.lastOverCard = null;
-    app.cache.clear();
-    loadData().then(function () {
-      hidePanels();
-      render();
-    }).catch(function (err) {
-      showErrorOverlay("App unreachable", err.message);
-    });
+  function hidePanelsAndOverlay() {
+    hidePanels();
+    hideOverlay();
   }
 
-  function hidePanels() {
-    closePanel();
-    closePanelLeft();
+  /* Picker button + outside click + Escape + menu-owned keys */
+  var pickerBtnEl = pickerBtn();
+  if (pickerBtnEl) {
+    pickerBtnEl.addEventListener("click", function () { setPickerMenuOpen(!isPickerMenuOpen()); });
   }
+  document.addEventListener("pointerdown", function (event) {
+    if (!isPickerMenuOpen()) return;
+    var wrap = document.querySelector(".picker-wrap");
+    if (wrap && !wrap.contains(event.target)) setPickerMenuOpen(false);
+  });
+  window.addEventListener("keydown", function (event) {
+    if (!isPickerMenuOpen()) return;
+    var list = pickerMenuList();
+    var items = list ? Array.prototype.slice.call(list.querySelectorAll(".picker-menu-item")) : [];
+    if (!items.length) return;
+    var currentIndex = items.indexOf(document.activeElement);
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setPickerMenuOpen(false);
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(currentIndex + 1 + items.length) % items.length].focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(currentIndex - 1 + items.length) % items.length].focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0].focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1].focus();
+    }
+  });
 
   var tabButtons = document.querySelectorAll(".tab");
   for (var i = 0; i < tabButtons.length; i++) {
-    tabButtons[i].addEventListener("click", function () { switchFeature(this.getAttribute("data-tab")); });
+    tabButtons[i].addEventListener("click", function () {
+      if (currentMode !== "mtg") return;
+      switchFeature(this.getAttribute("data-tab"));
+    });
   }
 
-  var deckPicker = $("deck-picker");
-  if (deckPicker) {
-    deckPicker.addEventListener("change", function () { switchDeck(this.value); });
-  }
-
-  /* ---------- boot ---------- */
-  async function init() {
-    try {
-      await loadData();
-      render();
-    } catch (error) {
-      showErrorOverlay("App unreachable", error.message);
+  /* ─────────────────────────────────────────────────────────────
+   * Mode switcher
+   * ──────────────────────────────────────────────────────────── */
+  function applyModeStrings(mode) {
+    var s = STRINGS[mode];
+    var de = mode === "geschenke";
+    // static strings
+    $("badge-like").textContent = s.badgeLike;
+    $("badge-nope").textContent = s.badgeNope;
+    $("hint").textContent = s.hint;
+    $("empty-hint").innerHTML = s.emptyHint;
+    $("panel-title-liked").textContent = s.panelLikedTitle;
+    $("panel-title-suggested").textContent = s.panelSuggestedTitle;
+    $("btn-copy").textContent = s.copyButton;
+    $("btn-copy-suggested").textContent = s.copyButton;
+    $("btn-copy-close").textContent = s.closeButton;
+    $("btn-close-suggested").textContent = s.closeButton;
+    $("picker-menu-label").textContent = s.pickerLabel;
+    $("picker-menu").setAttribute("aria-label", s.pickerAria);
+    $("picker-btn").title = s.pickerTitle;
+    $("btn-suggested").title = s.btnSuggestedTitle;
+    $("btn-suggested").setAttribute("aria-label", s.btnSuggestedTitle);
+    $("btn-matches").title = s.btnMatchesTitle;
+    $("btn-matches").setAttribute("aria-label", s.btnMatchesTitle);
+    $("btn-like").title = s.btnLikeTitle;
+    $("btn-nope").title = s.btnNopeTitle;
+    $("btn-undo").title = s.btnUndoTitle;
+    // empty title (kept in sync with showEmpty)
+    $("empty-title").textContent = s.emptyTitle;
+    // logo + title + favicon + lang
+    var glyph = $("logo-glyph");
+    if (glyph) glyph.textContent = s.emoji;
+    var logoText = $("logo-text");
+    if (logoText) logoText.innerHTML = s.logoText;
+    document.documentElement.lang = s.lang;
+    document.title = s.title;
+    var link = document.querySelector('link[rel="icon"]');
+    if (link) link.href = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>" + s.emoji + "</text></svg>";
+    // mode buttons
+    var mtgBtn = $("mode-btn-mtg");
+    var geschenkeBtn = $("mode-btn-geschenke");
+    if (mtgBtn) mtgBtn.setAttribute("aria-pressed", mode === "mtg" ? "true" : "false");
+    if (geschenkeBtn) geschenkeBtn.setAttribute("aria-pressed", mode === "geschenke" ? "true" : "false");
+    // background palette
+    if (typeof window.applyModeColors === "function") {
+      try { window.applyModeColors(mode); } catch (e) { /* ignore */ }
     }
+  }
+
+  function switchMode(mode) {
+    if (mode !== "mtg" && mode !== "geschenke") mode = "mtg";
+    if (mode === currentMode) return;
+    try { window.localStorage.setItem("tinder-mode", mode); } catch (e) { /* ignore */ }
+    currentMode = mode;
+    strings = STRINGS[mode];
+    adapter = ADAPTERS[mode];
+    document.body.dataset.mode = mode;
+    // reset transient state
+    clearTimeout(app.swipeTimer);
+    app.swipeTimer = null;
+    app.animating = false;
+    app.zoomed = false;
+    app.wasZoomed = false;
+    app.lastOverCard = null;
+    app.cache.clear();
+    app.undoStack = [];
+    app.archLink = null;
+    app.personKey = null;
+    app.decks = [];
+    app.people = [];
+    app.meta = {};
+    app.deckMeta = {};
+    app.currentMap = {};
+    app.suggestedMap = {};
+    app.currentCards = [];
+    app.deckCards = [];
+    app.givenCards = [];
+    app.suggested = [];
+    app.liked = [];
+    app.feature = "cards";
+    app.session = null;
+    // close zoom/panels/overlay
+    $("zoom").hidden = true;
+    hidePanels();
+    hideOverlay();
+    applyModeStrings(mode);
+    // reload everything fresh
+    loadData().then(function () {
+      render();
+    }).catch(function (err) {
+      showErrorOverlay(strings.overlayTitle, err.message);
+    });
+  }
+
+  var modeBtnMtg = $("mode-btn-mtg");
+  var modeBtnGeschenke = $("mode-btn-geschenke");
+  if (modeBtnMtg) modeBtnMtg.addEventListener("click", function () { switchMode("mtg"); });
+  if (modeBtnGeschenke) modeBtnGeschenke.addEventListener("click", function () { switchMode("geschenke"); });
+
+  /* ─────────────────────────────────────────────────────────────
+   * Boot
+   * ──────────────────────────────────────────────────────────── */
+  function init() {
+    applyModeStrings(currentMode);
+    loadData().then(function () {
+      render();
+    }).catch(function (err) {
+      showErrorOverlay(strings.overlayTitle, err.message);
+    });
   }
 
   init();

@@ -1,7 +1,9 @@
 const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 
-const { formatCopyText } = require("../logic.js");
+const { MODES } = require("../logic.js");
+
+const formatCopyText = MODES.mtg.formatCopyText;
 
 describe("formatCopyText", () => {
   test("formats each like as '1x <name>' in like order", () => {

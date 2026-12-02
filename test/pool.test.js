@@ -44,3 +44,16 @@ describe("buildPool", () => {
     assert.deepEqual(pool, []);
   });
 });
+
+describe("buildPool — generic exclusion sets", () => {
+  test("excludes gifts via a given set", () => {
+    const given = [{ name: "Sol Ring" }];
+    const pool = buildPool(candidates, { given: given });
+    assert.deepEqual(pool.map((c) => c.name), ["Bloodghast", "Nethroi, Apex of Death", "Command Tower"]);
+  });
+
+  test("exclusions accept plain strings and objects", () => {
+    const pool = buildPool(candidates, { deck: ["Sol Ring", { name: "Bloodghast" }] });
+    assert.deepEqual(pool.map((c) => c.name), ["Nethroi, Apex of Death", "Command Tower"]);
+  });
+});
