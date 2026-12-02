@@ -1,8 +1,8 @@
 {
-  "name": "mtg-tinder",
+  "name": "swipe-anything",
   "version": "1.0.0",
   "private": true,
-  "description": "Tinder for MTG card suggestions and gift ideas (Nethroi deck)",
+  "description": "Swipe-anything: one app to swipe through MTG card suggestions and gift ideas",
   "scripts": {
     "build": "node build.js",
     "serve": "node serve.mjs",

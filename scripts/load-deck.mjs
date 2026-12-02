@@ -25,7 +25,7 @@ if (!archLink) {
   process.exit(1);
 }
 
-const res = await fetch(archLink, { headers: { "User-Agent": "mtg-tinder (local project)" } });
+const res = await fetch(archLink, { headers: { "User-Agent": "swipe-anything (local project)" } });
 if (!res.ok) {
   console.error(`ERROR: Archidekt page returned ${res.status} for ${archLink}`);
   process.exit(1);

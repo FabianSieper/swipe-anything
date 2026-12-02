@@ -20,7 +20,7 @@ This mode searches for the **ultra-well-fitting cards** for the deck — cards t
 ## Example Scryfall search
 
 ```bash
-curl -H "User-Agent: mtg-tinder (local project)" \
+curl -H "User-Agent: swipe-anything (local project)" \
   "https://api.scryfall.com/cards/search?q=id%3C%3Dbgw%20f%3Acommander%20edhrecrank%3C%3D150%20-t%3Abasic"
 ```
 

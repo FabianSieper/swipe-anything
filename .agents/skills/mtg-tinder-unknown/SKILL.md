@@ -22,7 +22,7 @@ This mode searches for **unknown, obscure cards** for the deck — cards that fi
 ## Example Scryfall search
 
 ```bash
-curl -H "User-Agent: mtg-tinder (local project)" \
+curl -H "User-Agent: swipe-anything (local project)" \
   "https://api.scryfall.com/cards/search?q=id%3C%3Dbgw%20f%3Acommander%20edhrecrank%3E%3D250%20-t%3Abasic"
 ```
 

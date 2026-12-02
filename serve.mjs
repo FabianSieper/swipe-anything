@@ -115,10 +115,10 @@ async function handleCardProxy(url, res) {
   const cacheKey = "card:" + name.toLowerCase();
   if (cardCache.has(cacheKey)) return json(res, 200, cardCache.get(cacheKey));
   try {
-    const upstream = await fetch("https://api.scryfall.com/cards/search?q=" + encodeURIComponent("lang:en " + name), { headers: { "User-Agent": "mtg-tinder (local project)" } });
+    const upstream = await fetch("https://api.scryfall.com/cards/search?q=" + encodeURIComponent("lang:en " + name), { headers: { "User-Agent": "swipe-anything (local project)" } });
     if (!upstream.ok) {
       // fallback: exact name search
-      const upstream2 = await fetch("https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(name), { headers: { "User-Agent": "mtg-tinder (local project)" } });
+      const upstream2 = await fetch("https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(name), { headers: { "User-Agent": "swipe-anything (local project)" } });
       if (!upstream2.ok) return json(res, 502, { error: "scryfall upstream error", status: upstream.status });
       const card = await upstream2.json();
       const payload = mapCard(card, name);

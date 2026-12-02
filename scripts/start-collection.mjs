@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PAGE_URL = "https://api.scryfall.com/cards/search";
-const HEADERS = { "User-Agent": "mtg-tinder-build (local project)" };
+const HEADERS = { "User-Agent": "swipe-anything-build (local project)" };
 
 const COLOR_LETTER = { White: "W", Blue: "U", Black: "B", Red: "R", Green: "G" };
 function identityQuery(colorIdentity) {

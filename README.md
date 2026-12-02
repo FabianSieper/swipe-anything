@@ -1,4 +1,4 @@
-# Tinder 🃏 — MTG + Geschenke
+# swipe-anything 🃏 — MTG + Geschenke
 
 An interactive "Tinder" for **card suggestions** and **gift ideas**, in one app. Cards/gifts are shown one at a time — like or reject them. Swiped items land in the block-list (already suggested); when liked, they also land in the saved list. Both lists are persisted in files next to the app.
 
@@ -82,7 +82,7 @@ node serve.mjs
 
 ```bash
 node build.js         # Builds dist/index.html (single-file app)
-node --test           # Unit tests for the core logic (53 tests)
+node --test           # Unit tests for the core logic (56 tests)
 node scripts/build-pool.mjs   # Scryfall snapshot (build time; data/pool-snapshot.json)
 node scripts/start-collection.mjs   # Optional: fill the start-collection in dist/mtg/suggestions.json
 node scripts/load-deck.mjs <archidekt-url>   # Load a deck's card list
@@ -92,7 +92,7 @@ node scripts/add-person.mjs --name "..."     # Create/update a person
 ## Architecture
 
 ```
-mtg-tinder/
+swipe-anything/
 ├── logic.js            # Pure core logic (UMD: Node + browser) — the only unit-tested seam
 │                       #   (shared helpers + MODES registry: mtg, geschenke)
 ├── app.js              # UI logic (DOM, swipe, tabs, panels, rendering, copy, mode switch)

@@ -1,5 +1,5 @@
 /* Creates (or updates) a person in dist/geschenke/suggestions.json — the metadata the app
- * and the LLM skill use to craft gift ideas. Analogous to mtg-tinder's
+ * and the LLM skill use to craft gift ideas. Analogous to swipe-anything's
  * load-deck.mjs (which writes deck + meta directly into the file).
  *
  * Usage:

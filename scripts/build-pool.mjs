@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PAGE_URL = "https://api.scryfall.com/cards/search";
-const HEADERS = { "User-Agent": "mtg-tinder-build (local project; contact: local)" };
+const HEADERS = { "User-Agent": "swipe-anything-build (local project; contact: local)" };
 
 function uniqueNames(cards) {
   const seen = new Set();
