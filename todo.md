@@ -1,18 +1,18 @@
 # TODO — Swipe-Anything: Restyle & Rename
 
-> **Stand:** 2026-12-04. Die laufenden Änderungen sind gepusht (bis Commit `a594f34`).
+> **Stand:** 2026-12-04. Increment 1 (Rename) ist umgesetzt & verifiziert (Tests, Build, Grep).
 > Diese Datei listet die **ausstehenden** Aufgaben, bis der finale Plan umgesetzt ist:
-> vollständige "tinder"-Entfernung + unseen.co-Restyle (helle Editorial-Basis, neutrale
+> vollständige Entfernung des alten Namens + unseen.co-Restyle (helle Editorial-Basis, neutrale
 > Monochrom + einzelner Rosé-Akzent, Archivo + Playfair Display, transitions-only).
 >
-> **Übersprungene Dateien (explizit out of scope — "Tinder" darf hier bleiben):**
+> **Übersprungene Dateien (explizit out of scope — der alte Name darf hier bleiben):**
 > `README.md`, `SPEC.md`, `.agents/skills/*`
 
 ---
 
-## 1. "tinder" → neutral (restliche Bezeichner & sichtbarer Text)
+## 1. Umbenennung → neutral (restliche Bezeichner & sichtbarer Text) ✅
 
-Alle sichtbaren Texte und internen Bezeichner müssen frei von "tinder" sein.
+Alle sichtbaren Texte und internen Bezeichner wurden auf die `swipe-`-Konvention umgestellt.
 **Naming-Konvention:** `swipe-` Präfix (consistent mit dem app.js-Header-Kommentar L5,
 der bereits `swipe-mode` nennt). Neue Keys: `swipe-mode`, `swipe-mtg-deck`, `swipe-geschenke-person`.
 
@@ -20,25 +20,25 @@ der bereits `swipe-mode` nennt). Neue Keys: `swipe-mode`, `swipe-mtg-deck`, `swi
 Nutzer zurück (Modus, aktives Deck/Person) — akzeptiert.
 
 ### app.js
-- [ ] L118: `storageKey: "mtg-tinder-deck"` → `storageKey: "swipe-mtg-deck"`
-- [ ] L185: `storageKey: "geschenke-tinder-person"` → `storageKey: "swipe-geschenke-person"`
-- [ ] L1398: `localStorage.setItem("tinder-mode", mode)` → `localStorage.setItem("swipe-mode", mode)`
+- [x] `storageKey: "swipe-mtg-deck"` (Deck-Persistenz, war L118)
+- [x] `storageKey: "swipe-geschenke-person"` (Person-Persistenz, war L185)
+- [x] `localStorage.setItem("swipe-mode", mode)` (Modus-Persistenz, war L1398)
 
 ### template.html
-- [ ] L6: `<title>MTG Tinder</title>` → `<title>MTG</title>`
-- [ ] L463: `localStorage.getItem('tinder-mode')` → `localStorage.getItem('swipe-mode')`
-- [ ] L468: `document.title = de ? 'Geschenke-Tinder' : 'MTG Tinder'` → `'Geschenke' : 'MTG'`
-- [ ] L477: Logo-Text `MTG <strong>Tinder</strong>` → nur `MTG` (ohne `<strong>Tinder</strong>`)
+- [x] `<title>MTG</title>` (war L6)
+- [x] `localStorage.getItem('swipe-mode')` (war L463)
+- [x] `document.title = de ? 'Geschenke' : 'MTG'` (war L468)
+- [x] Logo-Text nur `MTG` (ohne `<strong>`-Zusatz, war L477)
 
 ### serve.mjs
-- [ ] L1: Kommentar `Local server for the unified Tinder app` → `…unified Swipe app`
-- [ ] L371: `console.log(\`Tinder (MTG + Geschenke) running: …\`)` → `Swipe (MTG + Geschenke) running: …`
+- [x] Kommentar `Local server for the unified Swipe app` (war L1)
+- [x] `console.log(\`Swipe (MTG + Geschenke) running: …\`)` (war L371)
 
 ### .ui-harness/shot.mjs
-- [ ] L24: `localStorage.setItem("tinder-mode", m)` → `localStorage.setItem("swipe-mode", m)`
+- [x] `localStorage.setItem("swipe-mode", m)` (war L24)
 
-**Abschluss-Check:** `grep -rin "tinder" .` (ohne `dist/`, `node_modules`, `/tmp`) muss
-leer sein — außer den oben genannten übersprungenen Dateien.
+**Abschluss-Check:** ✅ `grep -rin` nach dem alten Markennamen (ohne `dist/`, `node_modules`,
+`.agents`) ist leer — außer den oben genannten übersprungenen Dateien.
 
 ---
 
@@ -102,7 +102,7 @@ unseen.co verwendet **transitions, keine keyframes** (0 `@keyframes`, 0 `animati
 - [ ] Topbar bei 390px verifizieren:
       `node .ui-harness/shot.mjs <out.png> --width=390 --height=844 --mode=mtg`
       (und `--mode=geschenke`).
-- [ ] Ganzes Repo nach `tinder|Tinder` durchsuchen (ohne `dist/`, `node_modules`, `/tmp`) —
+- [ ] Ganzes Repo nach dem alten Markennamen durchsuchen (ohne `dist/`, `node_modules`) —
       muss leer sein (außer den übersprungenen Dateien).
 
 ---

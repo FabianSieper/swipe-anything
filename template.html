@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG Tinder</title>
+<title>MTG</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🃏</text></svg>">
 <style>
 /* ────────────────────────────────────────────────────────────
@@ -460,12 +460,12 @@ body[data-mode="mtg"] .zoom-desc { display: none; }
 /* Set mode + language + title + favicon BEFORE first paint. */
 (function () {
   var mode = 'mtg';
-  try { mode = localStorage.getItem('tinder-mode') || 'mtg'; } catch (e) {}
+  try { mode = localStorage.getItem('swipe-mode') || 'mtg'; } catch (e) {}
   if (mode !== 'geschenke') mode = 'mtg';
   document.body.dataset.mode = mode;
   var de = mode === 'geschenke';
   document.documentElement.lang = de ? 'de' : 'en';
-  document.title = de ? 'Geschenke-Tinder' : 'MTG Tinder';
+  document.title = de ? 'Geschenke' : 'MTG';
   var link = document.querySelector('link[rel="icon"]');
   if (link) link.href = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>" + (de ? '🎁' : '🃏') + "</text></svg>";
 })();
@@ -474,7 +474,7 @@ body[data-mode="mtg"] .zoom-desc { display: none; }
 <div class="vignette"></div>
 <div class="app">
   <header class="topbar">
-    <div class="logo"><span class="glyph" id="logo-glyph">🃏</span><span id="logo-text">MTG <strong>Tinder</strong></span></div>
+    <div class="logo"><span class="glyph" id="logo-glyph">🃏</span><span id="logo-text">MTG</span></div>
     <div class="mode-switch" role="group" aria-label="Mode">
       <span class="mode-thumb"></span>
       <button class="mode-btn" id="mode-btn-mtg" type="button" aria-pressed="true">🃏 MTG</button>

@@ -1,4 +1,4 @@
-/* Local server for the unified Tinder app (MTG + Geschenke modes).
+/* Local server for the unified Swipe app (MTG + Geschenke modes).
  * Serves the built app (dist/index.html) and persists the per-mode data
  * files in dist/<mode>/ (keyed by Archidekt link for MTG, by person slug
  * for Geschenke).
@@ -368,6 +368,6 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Tinder (MTG + Geschenke) running: http://localhost:${PORT}`);
+  console.log(`Swipe (MTG + Geschenke) running: http://localhost:${PORT}`);
   console.log(`Files: mtg/${Object.keys(FILES).filter((k) => k.startsWith("mtg-")).map((k) => k.replace("mtg-", "") + ".json").join(", ")} · geschenke/${Object.keys(FILES).filter((k) => k.startsWith("geschenke-")).map((k) => k.replace("geschenke-", "") + ".json").join(", ")}`);
 });

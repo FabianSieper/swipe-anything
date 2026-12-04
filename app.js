@@ -115,7 +115,7 @@
   var ADAPTERS = {
     mtg: {
       id: "mtg",
-      storageKey: "mtg-tinder-deck",
+      storageKey: "swipe-mtg-deck",
       endpoints: function (feature) {
         var prefix = feature === "commanders" ? "commander-" : "";
         return {
@@ -182,7 +182,7 @@
 
     geschenke: {
       id: "geschenke",
-      storageKey: "geschenke-tinder-person",
+      storageKey: "swipe-geschenke-person",
       endpoints: function () {
         return {
           suggestions: "/geschenke/suggestions.json",
@@ -1395,7 +1395,7 @@
   function switchMode(mode) {
     if (mode !== "mtg" && mode !== "geschenke") mode = "mtg";
     if (mode === currentMode) return;
-    try { window.localStorage.setItem("tinder-mode", mode); } catch (e) { /* ignore */ }
+    try { window.localStorage.setItem("swipe-mode", mode); } catch (e) { /* ignore */ }
     currentMode = mode;
     strings = STRINGS[mode];
     adapter = ADAPTERS[mode];

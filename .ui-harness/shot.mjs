@@ -21,7 +21,7 @@ const panel = get("panel", null);
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const page = await browser.newPage({ viewport: { width, height } });
 await page.goto("http://localhost:4173/", { waitUntil: "networkidle" });
-await page.evaluate((m) => { try { localStorage.setItem("tinder-mode", m); } catch (e) {} }, mode);
+await page.evaluate((m) => { try { localStorage.setItem("swipe-mode", m); } catch (e) {} }, mode);
 await page.reload({ waitUntil: "networkidle" });
 if (tab) await page.click(`.tab[data-tab="${tab}"]`);
 if (panel === "liked") await page.click("#btn-matches");
