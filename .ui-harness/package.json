@@ -1,0 +1,12 @@
+{
+  "name": "swipe-anything-ui-harness",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Headless-Chrome screenshot harness for visual UI verification of swipe-anything",
+  "scripts": {
+    "shot": "node shot.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}
