@@ -1,180 +1,137 @@
 /**
- * Post-processing — grain, chromatic aberration, vignette.
+ * Post-processing — a real EffectComposer pipeline (not world-space planes).
+ *
+ * The scene is rendered by a RenderPass, then a single composite ShaderPass
+ * applies film grain, chromatic aberration and vignette in one full-screen
+ * pass, and an OutputPass handles tone mapping + colour-space conversion.
+ *
+ * Chromatic aberration samples the rendered frame with the RGB channels
+ * radially offset (stronger towards the edges), so it is genuinely visible —
+ * not a transparent no-op.
  */
 
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 /**
- * Post-processing state — holds references to post-processing meshes.
+ * Post-processing state — the composer and its tunable uniforms.
  */
 export interface PostState {
-  grainMesh: THREE.Mesh;
-  grainMaterial: THREE.ShaderMaterial;
-  chromaticMesh: THREE.Mesh;
-  chromaticMaterial: THREE.ShaderMaterial;
-  vignetteMesh: THREE.Mesh;
-  vignetteMaterial: THREE.ShaderMaterial;
+  composer: EffectComposer;
+  compositePass: ShaderPass;
+  /** Resize the composer + update the resolution uniform. */
+  setSize(width: number, height: number): void;
+  /** Advance the animated grain. */
+  update(deltaTime: number): void;
+  /** Render the composed frame (call instead of renderer.render). */
+  render(): void;
+  /** Release the composer render targets. */
+  dispose(): void;
 }
 
 /**
- * Creates the post-processing effect meshes.
+ * Full-screen composite shader: grain + chromatic aberration + vignette.
  */
-export function createPostProcessing(scene: THREE.Scene, width: number, height: number): PostState {
-  // Grain overlay
-  const grainGeometry = new THREE.PlaneGeometry(width, height);
-  const grainMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0 },
-      uIntensity: { value: 0.15 },
-    },
-    vertexShader: GRAIN_VERTEX_SHADER,
-    fragmentShader: GRAIN_FRAGMENT_SHADER,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-  });
+const CompositeShader = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    uTime: { value: 0 },
+    uResolution: { value: new THREE.Vector2(1, 1) },
+    uGrainIntensity: { value: 0.08 },
+    uAberration: { value: 0.004 },
+    uVignetteDarkness: { value: 0.42 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform vec2 uResolution;
+    uniform float uGrainIntensity;
+    uniform float uAberration;
+    uniform float uVignetteDarkness;
 
-  const grainMesh = new THREE.Mesh(grainGeometry, grainMaterial);
-  grainMesh.position.set(0, 0, -1);
-  grainMesh.renderOrder = 999;
-  scene.add(grainMesh);
+    varying vec2 vUv;
 
-  // Chromatic aberration (simple side-effect, applied in composite pass)
-  const chromaticGeometry = new THREE.PlaneGeometry(width, height);
-  const chromaticMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      uOffset: { value: 0.002 },
-    },
-    vertexShader: CHROMATIC_VERTEX_SHADER,
-    fragmentShader: CHROMATIC_FRAGMENT_SHADER,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-  });
+    float random(vec2 st) {
+      return fract(sin(dot(st.xy, vec2(12.9898, 78.233))) * 43758.5453123);
+    }
 
-  const chromaticMesh = new THREE.Mesh(chromaticGeometry, chromaticMaterial);
-  chromaticMesh.position.set(0, 0, -1.1);
-  chromaticMesh.renderOrder = 998;
-  scene.add(chromaticMesh);
+    void main() {
+      vec2 uv = vUv;
+      vec2 center = uv - 0.5;
+      float dist = length(center);
 
-  // Vignette
-  const vignetteGeometry = new THREE.PlaneGeometry(width, height);
-  const vignetteMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      uDarkness: { value: 0.5 },
-    },
-    vertexShader: VIGNETTE_VERTEX_SHADER,
-    fragmentShader: VIGNETTE_FRAGMENT_SHADER,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-  });
+      // Chromatic aberration — offset R/B radially, stronger towards the edges.
+      vec2 dir = dist > 0.0001 ? center / dist : vec2(0.0);
+      float amount = uAberration * dist;
+      float r = texture2D(tDiffuse, uv - dir * amount).r;
+      float g = texture2D(tDiffuse, uv).g;
+      float b = texture2D(tDiffuse, uv + dir * amount).b;
+      vec3 color = vec3(r, g, b);
 
-  const vignetteMesh = new THREE.Mesh(vignetteGeometry, vignetteMaterial);
-  vignetteMesh.position.set(0, 0, -1.2);
-  vignetteMesh.renderOrder = 1000;
-  scene.add(vignetteMesh);
+      // Film grain — animated per-pixel noise.
+      float grain = random(uv * uResolution + mod(uTime, 100.0)) - 0.5;
+      color += grain * uGrainIntensity;
+
+      // Vignette — darken the corners.
+      float vignette = 1.0 - smoothstep(0.35, 0.85, dist);
+      color *= mix(1.0, vignette, uVignetteDarkness);
+
+      gl_FragColor = vec4(color, 1.0);
+    }
+  `,
+};
+
+/**
+ * Builds the EffectComposer pipeline for the given renderer/scene/camera.
+ */
+export function createPostProcessing(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  width: number,
+  height: number
+): PostState {
+  const composer = new EffectComposer(renderer);
+  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  composer.setSize(width, height);
+
+  composer.addPass(new RenderPass(scene, camera));
+
+  const compositePass = new ShaderPass(CompositeShader);
+  compositePass.uniforms.uResolution.value.set(width, height);
+  composer.addPass(compositePass);
+
+  composer.addPass(new OutputPass());
 
   return {
-    grainMesh,
-    grainMaterial,
-    chromaticMesh,
-    chromaticMaterial,
-    vignetteMesh,
-    vignetteMaterial,
+    composer,
+    compositePass,
+
+    setSize(w: number, h: number): void {
+      composer.setSize(w, h);
+      compositePass.uniforms.uResolution.value.set(w, h);
+    },
+
+    update(deltaTime: number): void {
+      compositePass.uniforms.uTime.value += deltaTime;
+    },
+
+    render(): void {
+      composer.render();
+    },
+
+    dispose(): void {
+      composer.dispose();
+    },
   };
 }
-
-/**
- * Updates the post-processing (grain animation).
- */
-export function updatePostProcessing(post: PostState, deltaTime: number): void {
-  post.grainMaterial.uniforms.uTime.value += deltaTime;
-}
-
-/**
- * Grain vertex shader — full-screen quad.
- */
-const GRAIN_VERTEX_SHADER = `
-  varying vec2 vUv;
-  
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-/**
- * Grain fragment shader — random noise.
- */
-const GRAIN_FRAGMENT_SHADER = `
-  uniform float uTime;
-  uniform float uIntensity;
-  
-  varying vec2 vUv;
-  
-  float random(vec2 st) {
-    return fract(sin(dot(st.xy, vec2(12.9898, 78.233))) * 43758.5453123);
-  }
-  
-  void main() {
-    float noise = random(vUv + uTime);
-    gl_FragColor = vec4(vec3(noise), uIntensity);
-  }
-`;
-
-/**
- * Chromatic aberration vertex shader — full-screen quad.
- */
-const CHROMATIC_VERTEX_SHADER = `
-  varying vec2 vUv;
-  
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-/**
- * Chromatic aberration fragment shader — RGB offset.
- */
-const CHROMATIC_FRAGMENT_SHADER = `
-  uniform float uOffset;
-  
-  varying vec2 vUv;
-  
-  void main() {
-    // Simple chromatic aberration approximation (this would be applied in a composite pass)
-    gl_FragColor = vec4(0.0, 0.0, 0.0, 0.0);
-  }
-`;
-
-/**
- * Vignette vertex shader — full-screen quad.
- */
-const VIGNETTE_VERTEX_SHADER = `
-  varying vec2 vUv;
-  
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-/**
- * Vignette fragment shader — radial darkening.
- */
-const VIGNETTE_FRAGMENT_SHADER = `
-  uniform float uDarkness;
-  
-  varying vec2 vUv;
-  
-  void main() {
-    vec2 center = vec2(0.5, 0.5);
-    float dist = distance(vUv, center);
-    
-    float vignette = smoothstep(0.0, 1.0 - uDarkness, dist);
-    
-    gl_FragColor = vec4(vec3(0.0), 1.0 - vignette);
-  }
-`;

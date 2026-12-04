@@ -1,15 +1,22 @@
 /**
- * Scene — the architectural pastel world (arches, steps, water, sphere, grass, sky).
+ * Scene — the architectural pastel world (arches, steps, water, sphere, grass,
+ * sky, petals) rendered through a real EffectComposer post pipeline.
+ *
+ * `createScene` assembles everything and returns a `SceneState`; the
+ * `SceneService` drives the animation loop, pointer interaction and disposal.
+ *
+ * Both modes share one calm pastel palette — they are told apart by emoji +
+ * name, never by a separate colour scheme (todo §1.3 / §4.5.2).
  */
 
 import * as THREE from 'three';
 import { createArches, createSteps, createSkyWindows } from './arches';
-import { createWater, updateWater, triggerRipple } from './water';
-import { createSphere, updateSphere } from './sphere';
-import { createGrass, updateGrass } from './grass';
-import { createSky } from './sky';
-import { createPetals, updatePetals } from './petals';
-import { createPostProcessing, updatePostProcessing } from './post';
+import { createCursorWater, updateCursorWater, type CursorWaterState } from './cursor-water';
+import { createSphere, updateSphere, type SphereState } from './sphere';
+import { createGrass, updateGrass, type GrassState } from './grass';
+import { createSky, type SkyState } from './sky';
+import { createPetals, updatePetals, type PetalsState } from './petals';
+import { createPostProcessing, type PostState } from './post';
 
 /**
  * Scene configuration.
@@ -21,7 +28,8 @@ export interface SceneConfig {
 }
 
 /**
- * Scene state — holds references to all scene elements.
+ * Scene state — references to the renderer, graph, elements and the pointer
+ * parallax target (normalised −1..1, updated by the service).
  */
 export interface SceneState {
   renderer: THREE.WebGLRenderer;
@@ -30,17 +38,24 @@ export interface SceneState {
   ambient: THREE.AmbientLight;
   hemi: THREE.HemisphereLight;
   moonLight: THREE.DirectionalLight;
-  water: any;
-  sphere: any;
-  grass: any;
-  sky: any;
-  petals: any;
-  post: any;
+  water: CursorWaterState;
+  sphere: SphereState;
+  grass: GrassState;
+  sky: SkyState;
+  petals: PetalsState;
+  post: PostState;
   time: number;
+  pointer: { x: number; y: number };
 }
 
 /**
- * Creates the scene with renderer, camera, lights, and all elements.
+ * The camera's resting position + look-at target (parallax eases around these).
+ */
+const CAMERA_HOME = new THREE.Vector3(0, 4.6, 17);
+const CAMERA_TARGET = new THREE.Vector3(0, 3.1, -10);
+
+/**
+ * Creates the scene with renderer, camera, lights, architecture and elements.
  */
 export function createScene(config: SceneConfig): SceneState {
   const { canvas, width, height } = config;
@@ -51,8 +66,11 @@ export function createScene(config: SceneConfig): SceneState {
   renderer.setSize(width, height);
 
   const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xf1edeb, 26, 110);
+
   const camera = new THREE.PerspectiveCamera(56, width / height, 0.1, 300);
-  camera.position.set(0, 4.6, 17);
+  camera.position.copy(CAMERA_HOME);
+  camera.lookAt(CAMERA_TARGET);
 
   const ambient = new THREE.AmbientLight(0xffffff, 0.9);
   scene.add(ambient);
@@ -64,17 +82,18 @@ export function createScene(config: SceneConfig): SceneState {
   moonLight.position.set(-12, 18, 10);
   scene.add(moonLight);
 
-  // Create scene elements
+  // Architecture — arches, steps, sky windows
   createArches(scene);
   createSteps(scene);
   createSkyWindows(scene);
 
-  const water = createWater(scene, width, height);
+  // Elements
+  const water = createCursorWater(scene, width, height);
   const sphere = createSphere(scene);
   const grass = createGrass(scene);
   const sky = createSky(scene);
   const petals = createPetals(scene);
-  const post = createPostProcessing(scene, width, height);
+  const post = createPostProcessing(renderer, scene, camera, width, height);
 
   return {
     renderer,
@@ -90,52 +109,61 @@ export function createScene(config: SceneConfig): SceneState {
     petals,
     post,
     time: 0,
+    pointer: { x: 0, y: 0 },
   };
 }
 
 /**
- * Updates the scene size.
+ * Updates the scene size (renderer + camera + post pipeline).
  */
 export function updateSceneSize(state: SceneState, width: number, height: number): void {
-  const { renderer, camera } = state;
+  const { renderer, camera, post } = state;
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
   renderer.setSize(width, height);
+  post.setSize(width, height);
 }
 
 /**
- * Updates the scene (animation loop).
+ * Advances one frame: element animation, pointer parallax, composed render.
  */
 export function updateScene(state: SceneState, deltaTime: number): void {
   state.time += deltaTime;
 
-  // Update water
-  updateWater(state.water, deltaTime);
-
-  // Update sphere
+  updateCursorWater(state.water, deltaTime);
   updateSphere(state.sphere, deltaTime, state.time);
-
-  // Update grass
   updateGrass(state.grass, deltaTime);
-
-  // Update petals
   updatePetals(state.petals, deltaTime);
+  state.post.update(deltaTime);
 
-  // Update post
-  updatePostProcessing(state.post, deltaTime);
+  // Pointer parallax — the camera eases toward the pointer offset and keeps
+  // looking at the focal point (drag instead of scroll).
+  const camera = state.camera;
+  const targetX = CAMERA_HOME.x + state.pointer.x * 2.4;
+  const targetY = CAMERA_HOME.y - state.pointer.y * 1.2;
+  camera.position.x += (targetX - camera.position.x) * 0.045;
+  camera.position.y += (targetY - camera.position.y) * 0.045;
+  camera.lookAt(CAMERA_TARGET);
+
+  state.post.render();
 }
 
 /**
- * Renders the scene.
+ * Releases all GPU resources held by the scene.
  */
-export function renderScene(state: SceneState): void {
-  state.renderer.render(state.scene, state.camera);
-}
+export function disposeScene(state: SceneState): void {
+  state.post.dispose();
 
-/**
- * Triggers a water ripple at the given position.
- */
-export function triggerRipple(state: SceneState, x: number, y: number): void {
-  triggerRipple(state.water, x, y);
-}
+  state.scene.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) mesh.geometry.dispose();
+    const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
+    if (Array.isArray(material)) {
+      material.forEach((m) => m.dispose());
+    } else if (material) {
+      material.dispose();
+    }
+  });
 
+  state.renderer.dispose();
+}
