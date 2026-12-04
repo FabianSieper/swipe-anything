@@ -3,7 +3,9 @@
  */
 
 import { Injectable, signal, computed } from '@angular/core';
-import { ModeAdapter, mtgAdapter, geschenkeAdapter } from '../data/adapter';
+import { ModeAdapter } from '../data/adapter';
+import { mtgAdapter } from '../data/mtg-adapter';
+import { geschenkeAdapter } from '../data/geschenke-adapter';
 import { getStoredMode, setStoredMode } from '../data/storage';
 
 export type Mode = 'mtg' | 'geschenke';
