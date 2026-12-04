@@ -1400,6 +1400,11 @@
     strings = STRINGS[mode];
     adapter = ADAPTERS[mode];
     document.body.dataset.mode = mode;
+    // restart the mode-switch entrance animation
+    document.body.classList.remove("mode-switching");
+    void document.body.offsetWidth;
+    document.body.classList.add("mode-switching");
+    setTimeout(function () { document.body.classList.remove("mode-switching"); }, 520);
     // reset transient state
     clearTimeout(app.swipeTimer);
     app.swipeTimer = null;
