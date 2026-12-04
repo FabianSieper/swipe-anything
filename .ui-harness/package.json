@@ -4,7 +4,8 @@
   "private": true,
   "description": "Headless-Chrome screenshot harness for visual UI verification of swipe-anything",
   "scripts": {
-    "shot": "node shot.mjs"
+    "shot": "node shot.mjs",
+    "measure": "node measure.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.65.2"
