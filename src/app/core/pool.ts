@@ -2,7 +2,7 @@
  * Pool builder — removes excluded items from a candidate list.
  */
 
-import type { SwipeItem, ExclusionSets } from './item';
+import type { SwipeItem, ExclusionSets } from './model/item';
 
 /**
  * Extracts the name from an item (works with both string and object forms).
