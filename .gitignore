@@ -1,12 +1,19 @@
-# Build output (rebuilt with: node build.js)
+# Build output
 dist/
-
-# Deck-specific data (provided by the user, not checked in)
-data/pool-snapshot.json
+out-tsc/
 
 # Node dependencies
 node_modules/
 
+# Test coverage
+coverage/
+
 # Logs & OS files
 *.log
 .DS_Store
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo

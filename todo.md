@@ -1,121 +1,91 @@
-# TODO — Swipe-Anything: Restyle & Rename
+# TODO — Swipe-Anything: Deep redesign (unseen.co design language)
 
-> **Stand:** 2026-12-04. Increment 1 (Rename) + Increment 2 (unseen.co-Restyle &
-> Media-Query-Migration) umgesetzt & verifiziert (Tests, Build, Grep, 320–760px).
-> Diese Datei listet die **ausstehenden** Aufgaben, bis der finale Plan umgesetzt ist:
-> vollständige Entfernung des alten Namens + unseen.co-Restyle (helle Editorial-Basis, neutrale
-> Monochrom + einzelner Rosé-Akzent, Archivo + Playfair Display, transitions-only).
+> **Stand:** 2026-12-04. Increment 1 (Rename) + 2 (Restyle) sind fertig, aber der
+> visuelle результат wurde abgelehnt: „nur die Farben geändert". Diese Datei ist der
+> **Deep-Redesign-Plan**: nicht nur Farben tauschen, sondern das gesamte
+> Design-Format — 3D-Raum, cursor-adaptive Oberfläche, cursor-reactive Typografie,
+> Menüführung, visuelle Effekte.
 >
-> **Übersprungene Dateien (explizit out of scope — der alte Name darf hier bleiben):**
-> `README.md`, `SPEC.md`, `.agents/skills/*`
+> **Was bleibt (Use-Cases, nicht verhandelbar):** Daten laden, swipe/like/dislike/undo,
+> deck/person picker, copy list, panels, preview, zoom, keyboard, mode-switch.
+> **Was ersetzt wird:** die 3D-Szene („Fantasie-Nachthimmel"), die Typografie-Inszenierung,
+> die Menüführung, die Effekte.
 
 ---
 
-## 1. Umbenennung → neutral (restliche Bezeichner & sichtbarer Text) ✅
+## 0. Design-Prinzipien (von unseen.co)
 
-Alle sichtbaren Texte und internen Bezeichner wurden auf die `swipe-`-Konvention umgestellt.
-**Naming-Konvention:** `swipe-` Präfix (consistent mit dem app.js-Header-Kommentar L5,
-der bereits `swipe-mode` nennt). Neue Keys: `swipe-mode`, `swipe-mtg-deck`, `swipe-geschenke-person`.
-
-**Achtung:** Renaming der localStorage-Keys setzt den gespeicherten Zustand bestehender
-Nutzer zurück (Modus, aktives Deck/Person) — akzeptiert.
-
-### app.js
-- [x] `storageKey: "swipe-mtg-deck"` (Deck-Persistenz, war L118)
-- [x] `storageKey: "swipe-geschenke-person"` (Person-Persistenz, war L185)
-- [x] `localStorage.setItem("swipe-mode", mode)` (Modus-Persistenz, war L1398)
-
-### template.html
-- [x] `<title>MTG</title>` (war L6)
-- [x] `localStorage.getItem('swipe-mode')` (war L463)
-- [x] `document.title = de ? 'Geschenke' : 'MTG'` (war L468)
-- [x] Logo-Text nur `MTG` (ohne `<strong>`-Zusatz, war L477)
-
-### serve.mjs
-- [x] Kommentar `Local server for the unified Swipe app` (war L1)
-- [x] `console.log(\`Swipe (MTG + Geschenke) running: …\`)` (war L371)
-
-### .ui-harness/shot.mjs
-- [x] `localStorage.setItem("swipe-mode", m)` (war L24)
-
-**Abschluss-Check:** ✅ `grep -rin` nach dem alten Markennamen (ohne `dist/`, `node_modules`,
-`.agents`) ist leer — außer den oben genannten übersprungenen Dateien.
+- **Eine stille 3D-Welt als ganze Bühne** — kein gescrollter Side, ein Raum, in dem man sich bewegt.
+- **Ziehen statt Scrollen** — Parallaxe-Kamera folgt der Maus; Karten bleiben swipe-bar.
+- **Ruhe & „zurückkommen-Wollen"** — pastellfarbene Töne, einfache architektonische Strukturen, keine Ablenkung.
+- **Typografie als Material** — der Titel verwandelt Lesen in Berühren (cursor-reactive).
+- **Zwei Schriften in einer Zeile** — Kursiv-Serif (`Playfair`) + Grotesk (`Archivo`).
+- **Filmkorn über dem Render** — die 3D-Szene wirkt wie ein Foto eines gebauten Sets.
 
 ---
 
-## 2. unseen.co-Restyle (template.html)
+## 1. 3D-Raum: architektonische Pastell-Welt (ersetzt „Fantasie-Nachthimmel")
 
-Ziel-Look: **helle Editorial-Basis, neutrale Monochrom + einzelner Rosé-Akzent**,
-Schriften **Archivo** (sans, ersetzt Neue Montreal) + **Playfair Display** (serif,
-ersetzt Saol Display), **transitions-only** (keine keyframes).
+Aktuell: Sterne, Kristalle, Orbs, Feuerfliegen, Spires, Nebel, Auroras, Kometen.
+Neu: eine **architektonische Welt** — Bögen, Treppen, Wasser, Kugel, Fenster, Gras.
 
-### 2a. Palette & Typografie
-- [x] `:root` (template.html L12–44): dunkles/Neon-Palette (`#0c0a14`, `#8b6bff`,
-      `#ff5fa2`, `#3ddc84`, `#ff4d6d`, …) ersetzt durch neutrale Monochrom + Rosé-Akzent:
-      - **Weiß/warm-neutrale Töne:** `#fff`, `#faf6f4`, `#f1edeb`
-      - **Grautöne:** `#d6d6d6`, `#cacaca`, `#c5c5c5`, `#424242`, `#e7e7e7`
-      - **Dunkler Text:** `#212121`
-      - **Einzelner Rosé-Akzent:** `#f6c8c3`
-- [x] `body[data-mode="geschenke"]` Override: gleiche neutrale + Rosé-Sprache (ein
-      gemeinsames `EDITORIAL_PALETTE`; `MODE_PALETTES` mappt beide Modi darauf).
-      Modi bleiben über **Emoji + Name** unterscheidbar, **nicht** über eine separate Palette.
-- [x] Schriftarten laden: **Archivo** (sans) + **Playfair Display** (serif) via Google Fonts.
-
-### 2b. Transitions-only Animationsmodell
-unseen.co verwendet **transitions, keine keyframes** (0 `@keyframes`, 0 `animation:`).
-- [x] Die **14 `@keyframes`** in template.html konvertiert oder entfernt (0 `@keyframes`,
-      0 `animation:` verbleiben): `stage-in`, `topbar-in`, `mode-fade`, `picker-menu-in`,
-      `emoji-float`, `card-pop`, `pulse`, `btn-pulse`, `logo-glow`, `toast-in`,
-      `panel-row-in`, `overlay-in`, `zoom-in`, `preview-in` — auf transitions-only
-      (class-based `.open`/`.show`) umgestellt; ambient Endlos-Animationen entfernt.
-- [x] Bestehende `transition`-Dauern/Easings an unseen.co angepasst:
-      - **Easings:** `cubic-bezier(.87,0,.13,1)`, `cubic-bezier(.16,1,.3,1)`, `cubic-bezier(.19,1,.22,1)`
-        als `--ease-swing` / `--ease-out-expo` / `--ease-out-quart`.
-      - **Dauer:** `.5s` / `.7s` / `1s`-Skala (`--dur-s` / `--dur-m` / `--dur-l`).
-
-### 2c. Struktur-Regeln (von unseen.co)
-Die Regeln werden mit der eigenen Klassenstruktur des Projekts umgesetzt
-(`.stage`/`.stack` statt `.container`, `.act`/`.icon-btn` statt `.btn--*`):
-- [x] Container-Breite begrenzt: `.stack { width: min(420px, 92vw); }`, Topbar/Stage mit
-      festem Padding statt offener `max-width` (kein freier Überlauf).
-- [x] Buttons mit eigenem Radius/Polster: `.act`/`.icon-btn`/`.picker-btn` mit
-      `border-radius` + `padding` (analog `.btn--regular .btn__inner`).
-- [x] Runde Aktionen mit fester Höhe: `.act.like { width/height: 74px; }`,
-      `.icon-btn { 42px; }` (analog `.btn--circle { height: 3.7rem; }`).
-- [x] `html { font-size: clamp(14px, 1vw, 38px); }`
-- [x] `html { scrollbar-width: none; }`; body `overflow-x: hidden` + ausgeblendte Scrollbars
-- [x] `::selection { background: #fff; color: #212121; }`
-
-### 2d. 3D-Hintergrund (Three.js) umpaletten
-- [x] Ein gemeinsames `EDITORIAL_PALETTE` (template.html) speist `MODE_PALETTES`
-      (`{ mtg: EDITORIAL_PALETTE, geschenke: EDITORIAL_PALETTE }`) und `applyModeColors` —
-      neutrale Monochrom + einzelner Rosé-Akzent, Glow/Aurora-Texturen grayscale.
+- [ ] **Entfernen:** `makeGlowTexture`-Sterne-Field, wireframe-Kristalle, orb-sprites,
+      fireflies-points, spires (cones), nebula, auroras, comet.
+- [ ] **Bogenarkaden** — zwei bis drei große Bögen, die den Raum rahmen und den Blick
+      auf die Karte lenken. (Torus-Halbe / Box-Segmente.)
+- [ ] **Treppen, die in Wasser hinabführen** — die Karte „steigt aus dem Wasser auf".
+      Gestapelte Boxen als Stufen.
+- [ ] **Stille Wasserfläche** als Ebene **unter** der Karte — die Oberfläche, auf der sich
+      der Cursor auswirkt.
+- [ ] **Helle Fenster „Himmel"** — harte Lichtquellen, die den Raum durchfluten.
+- [ ] **Eine einzelne, schwebende Kugel** (iridescent) als ruhiger Anker — kein Wirbel
+      aus Partikeln.
+- [ ] **Instanzierte, „vom Wind bewegte" Grashalme** am Boden — statt Feuerfliegen.
 
 ---
 
-## 3. Media-Query-Migration (Topbar darf nie überlaufen)
+## 2. Cursor-adaptive Oberfläche (Wasser)
 
-- [x] `@media (max-width: 760px)`-Block auf das **Fixed-Slot-Modell** migrieren, damit die
-      Topbar bei ≤760px nie überläuft (gestaffelte Breakpoints 760/740/560/480/380/340):
-      - `.picker-btn-text { max-width: 108px; }` → durch Fixed-Slot-Modell ersetzt
-        (feste Breiten-Slots pro Breakpoint, Textspalte `flex: 1; min-width: 0` + Ellipsis).
-      - Zähler/Pickers/Panelen haben **feste Breiten-Slots**
-        (`width`-Slots + `font-variant-numeric: tabular-nums` für `.progress-label`/`.badge-count`).
-      - Textspalte `flex: 1; min-width: 0`, damit sie schrumpft/ellipsiert statt Überlauf zu erzwingen.
+- [ ] **Planare Reflexion** auf der Wasserfläche (Spiegelung der Bögen/Karte).
+- [ ] **Fluid-Simulation** — Wellen, die sich vom Cursor ausbreiten und überschlagen.
+- [ ] **„Click & Hold"** — gedrückter Cursor drückt in die Oberfläche (Raycast auf die
+      Welle), Loslassen löst eine kurze Ripple-Welle aus.
+- [ ] **Drag-Physik** — Karten kippen mit der Maus (`rotateX/rotateY`) mitVelocity-Kurven.
 
 ---
 
-## 4. Verifikation
+## 3. Cursor-reactive Typografie
 
-- [x] `node build.js` ausgeführt (baut `dist/index.html` aus `template.html`) — erfolgreich.
-- [x] `node --test` ausgeführt — **56 Tests** bestehen (0 fail).
-- [x] Topbar bei 390px verifiziert (und 320–760px gestaffelt): kein Überlauf
-      (`scrollWidth === clientWidth`), beide Modi per `shot.mjs` gesichtet.
-- [x] Ganzes Repo nach dem alten Markennamen durchsuchen (ohne `dist/`, `node_modules`) —
-      leer (außer den übersprungenen Dateien).
+- [ ] Der Mode-Name (MTG/Geschenke) **verformt sich, „verschmiert" und neigt sich** wie
+      Tinte in Wasser, wenn der Cursor darüber fährt (SVG-Filter / canvas-overlay).
+- [ ] **Zwei Schriften in einer Zeile** — Mode-Name in Serif, Label in Grotesk.
 
 ---
 
-## 5. Commit & Push
+## 4. Visuelle Effekte & Post-Processing
 
-- [ ] Fertiges Increment direkt auf `main` committen/pushen.
+- [ ] **Filmkorn/Grain** über dem gesamten Render.
+- [ ] **Chromatische Aberration** an den Rändern.
+- [ ] **Vignette** — sanfte Abdunkelung an den Ecken.
+- [ ] **Partikel** — fallende **Kirschblütenblätter** statt Feuerfliegen.
+- [ ] **Noise + Überlagerung** in der letzten Post-Pass.
+
+---
+
+## 5. Menüführung
+
+- [ ] **Nummerierte Menüpunkte** — z. B. `01 Karten · 02 Commanders`.
+- [ ] **Mode-Wahl-Screen** beim Start (MTG vs. Geschenke) statt klassischem Dropdown.
+- [ ] **Horizontal ziehbares, unendliches Raster** für den deck/person picker.
+- [ ] **Eigener, gestalteter Cursor** (dünner Faden mit Glow) als Signatur.
+- [ ] **Dünne, schwebende Schicht** über der 3D-Welt — transparente Leisten mit Blur.
+
+---
+
+## 6. Verifikation & Commit (pro Increment)
+
+- [ ] `node build.js` → `dist/index.html` baut.
+- [ ] `node --test` → 56 Tests bestehen.
+- [ ] Screenshots (1440×900, beide Modi) gesichtet: neues Design-Format sichtbar.
+- [ ] Kein altes Brand, keine `@keyframes`/`animation:`, Transitions-only.
+- [ ] Increment direkt auf `main` committen/pushen.
