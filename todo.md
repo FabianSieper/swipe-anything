@@ -1,6 +1,7 @@
 # TODO — Swipe-Anything: Restyle & Rename
 
-> **Stand:** 2026-12-04. Increment 1 (Rename) ist umgesetzt & verifiziert (Tests, Build, Grep).
+> **Stand:** 2026-12-04. Increment 1 (Rename) + Increment 2 (unseen.co-Restyle &
+> Media-Query-Migration) umgesetzt & verifiziert (Tests, Build, Grep, 320–760px).
 > Diese Datei listet die **ausstehenden** Aufgaben, bis der finale Plan umgesetzt ist:
 > vollständige Entfernung des alten Namens + unseen.co-Restyle (helle Editorial-Basis, neutrale
 > Monochrom + einzelner Rosé-Akzent, Archivo + Playfair Display, transitions-only).
@@ -49,61 +50,69 @@ Schriften **Archivo** (sans, ersetzt Neue Montreal) + **Playfair Display** (seri
 ersetzt Saol Display), **transitions-only** (keine keyframes).
 
 ### 2a. Palette & Typografie
-- [ ] `:root` (template.html L12–44): dunkles/Neon-Palette (`#0c0a14`, `#8b6bff`,
-      `#ff5fa2`, `#3ddc84`, `#ff4d6d`, …) ersetzen durch neutrale Monochrom + Rosé-Akzent:
+- [x] `:root` (template.html L12–44): dunkles/Neon-Palette (`#0c0a14`, `#8b6bff`,
+      `#ff5fa2`, `#3ddc84`, `#ff4d6d`, …) ersetzt durch neutrale Monochrom + Rosé-Akzent:
       - **Weiß/warm-neutrale Töne:** `#fff`, `#faf6f4`, `#f1edeb`
       - **Grautöne:** `#d6d6d6`, `#cacaca`, `#c5c5c5`, `#424242`, `#e7e7e7`
       - **Dunkler Text:** `#212121`
       - **Einzelner Rosé-Akzent:** `#f6c8c3`
-- [ ] `body[data-mode="geschenke"]` Override (L45–73): gleiche neutrale + Rosé-Sprache.
+- [x] `body[data-mode="geschenke"]` Override: gleiche neutrale + Rosé-Sprache (ein
+      gemeinsames `EDITORIAL_PALETTE`; `MODE_PALETTES` mappt beide Modi darauf).
       Modi bleiben über **Emoji + Name** unterscheidbar, **nicht** über eine separate Palette.
-- [ ] Schriftarten laden: **Archivo** (sans) + **Playfair Display** (serif) via Google Fonts.
+- [x] Schriftarten laden: **Archivo** (sans) + **Playfair Display** (serif) via Google Fonts.
 
 ### 2b. Transitions-only Animationsmodell
 unseen.co verwendet **transitions, keine keyframes** (0 `@keyframes`, 0 `animation:`).
-- [ ] Die **14 `@keyframes`** in template.html konvertieren oder entfernen:
-      `stage-in` (L104), `topbar-in` (L105), `mode-fade` (L106), `picker-menu-in` (L202),
-      `emoji-float` (L270), `card-pop` (L388), `pulse` (L390), `btn-pulse` (L391),
-      `logo-glow` (L397), `toast-in` (L401), `panel-row-in` (L406), `overlay-in` (L417),
-      `zoom-in` (L422), `preview-in` (L427).
-- [ ] Bestehende `transition`-Dauern/Easings an unseen.co anpassen:
+- [x] Die **14 `@keyframes`** in template.html konvertiert oder entfernt (0 `@keyframes`,
+      0 `animation:` verbleiben): `stage-in`, `topbar-in`, `mode-fade`, `picker-menu-in`,
+      `emoji-float`, `card-pop`, `pulse`, `btn-pulse`, `logo-glow`, `toast-in`,
+      `panel-row-in`, `overlay-in`, `zoom-in`, `preview-in` — auf transitions-only
+      (class-based `.open`/`.show`) umgestellt; ambient Endlos-Animationen entfernt.
+- [x] Bestehende `transition`-Dauern/Easings an unseen.co angepasst:
       - **Easings:** `cubic-bezier(.87,0,.13,1)`, `cubic-bezier(.16,1,.3,1)`, `cubic-bezier(.19,1,.22,1)`
-      - **Dauer:** `.5s` / `.7s` / `1s` (in der Referenz dominieren `.4s` und `.5s`)
+        als `--ease-swing` / `--ease-out-expo` / `--ease-out-quart`.
+      - **Dauer:** `.5s` / `.7s` / `1s`-Skala (`--dur-s` / `--dur-m` / `--dur-l`).
 
 ### 2c. Struktur-Regeln (von unseen.co)
-- [ ] `.container { max-width: 80rem; padding: 0 1rem/2rem; }`
-- [ ] `.btn--regular .btn__inner { border-radius: 1.5rem; padding: calc(.8rem - 2px) 1.5rem; }`
-- [ ] `.btn--circle { height: 3.7rem; }`
-- [ ] `html { font-size: clamp(14px, 1vw, 38px); }`
-- [ ] `html { scrollbar-width: none; }`; body `overflow-x: hidden` + ausgeblendte Scrollbars
-- [ ] `::selection { background: #fff; color: #212121; }`
+Die Regeln werden mit der eigenen Klassenstruktur des Projekts umgesetzt
+(`.stage`/`.stack` statt `.container`, `.act`/`.icon-btn` statt `.btn--*`):
+- [x] Container-Breite begrenzt: `.stack { width: min(420px, 92vw); }`, Topbar/Stage mit
+      festem Padding statt offener `max-width` (kein freier Überlauf).
+- [x] Buttons mit eigenem Radius/Polster: `.act`/`.icon-btn`/`.picker-btn` mit
+      `border-radius` + `padding` (analog `.btn--regular .btn__inner`).
+- [x] Runde Aktionen mit fester Höhe: `.act.like { width/height: 74px; }`,
+      `.icon-btn { 42px; }` (analog `.btn--circle { height: 3.7rem; }`).
+- [x] `html { font-size: clamp(14px, 1vw, 38px); }`
+- [x] `html { scrollbar-width: none; }`; body `overflow-x: hidden` + ausgeblendte Scrollbars
+- [x] `::selection { background: #fff; color: #212121; }`
 
 ### 2d. 3D-Hintergrund (Three.js) umpaletten
-- [ ] `MODE_PALETTES` (template.html L607–620) + `applyModeColors` (L795–812) auf die
-      neutrale Editorial-Sprache umstellen (aktuell dunkel/Neon).
+- [x] Ein gemeinsames `EDITORIAL_PALETTE` (template.html) speist `MODE_PALETTES`
+      (`{ mtg: EDITORIAL_PALETTE, geschenke: EDITORIAL_PALETTE }`) und `applyModeColors` —
+      neutrale Monochrom + einzelner Rosé-Akzent, Glow/Aurora-Texturen grayscale.
 
 ---
 
 ## 3. Media-Query-Migration (Topbar darf nie überlaufen)
 
-- [ ] `@media (max-width: 760px)`-Block (template.html L434–447) auf das **Fixed-Slot-Modell**
-      migrieren, damit die Topbar bei ≤760px nie überläuft:
-      - `.picker-btn-text { max-width: 108px; }` (L443) → durch Fixed-Slot-Modell ersetzen.
-      - Zähler/Pickers/Panelen sollen **feste Breiten-Slots** bekommen
-        (`min-width`/`flex-basis` + `font-variant-numeric: tabular-nums`).
+- [x] `@media (max-width: 760px)`-Block auf das **Fixed-Slot-Modell** migrieren, damit die
+      Topbar bei ≤760px nie überläuft (gestaffelte Breakpoints 760/740/560/480/380/340):
+      - `.picker-btn-text { max-width: 108px; }` → durch Fixed-Slot-Modell ersetzt
+        (feste Breiten-Slots pro Breakpoint, Textspalte `flex: 1; min-width: 0` + Ellipsis).
+      - Zähler/Pickers/Panelen haben **feste Breiten-Slots**
+        (`width`-Slots + `font-variant-numeric: tabular-nums` für `.progress-label`/`.badge-count`).
       - Textspalte `flex: 1; min-width: 0`, damit sie schrumpft/ellipsiert statt Überlauf zu erzwingen.
 
 ---
 
 ## 4. Verifikation
 
-- [ ] `node build.js` ausführen (baut `dist/index.html` aus `template.html`).
-- [ ] `node --test` ausführen (aktuell **56 Tests**, müssen bestehen bleiben).
-- [ ] Topbar bei 390px verifizieren:
-      `node .ui-harness/shot.mjs <out.png> --width=390 --height=844 --mode=mtg`
-      (und `--mode=geschenke`).
-- [ ] Ganzes Repo nach dem alten Markennamen durchsuchen (ohne `dist/`, `node_modules`) —
-      muss leer sein (außer den übersprungenen Dateien).
+- [x] `node build.js` ausgeführt (baut `dist/index.html` aus `template.html`) — erfolgreich.
+- [x] `node --test` ausgeführt — **56 Tests** bestehen (0 fail).
+- [x] Topbar bei 390px verifiziert (und 320–760px gestaffelt): kein Überlauf
+      (`scrollWidth === clientWidth`), beide Modi per `shot.mjs` gesichtet.
+- [x] Ganzes Repo nach dem alten Markennamen durchsuchen (ohne `dist/`, `node_modules`) —
+      leer (außer den übersprungenen Dateien).
 
 ---
 

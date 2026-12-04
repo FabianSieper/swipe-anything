@@ -773,8 +773,8 @@
    * ──────────────────────────────────────────────────────────── */
   function toggleZoom() {
     var zoom = $("zoom");
-    if (!zoom.hidden) {
-      zoom.hidden = true;
+    if (zoom.classList.contains("open")) {
+      zoom.classList.remove("open");
       app.zoomed = false;
       return;
     }
@@ -811,14 +811,14 @@
       $("zoom-price").hidden = true;
       $("zoom-price").textContent = "";
     }
-    zoom.hidden = false;
+    zoom.classList.add("open");
     app.zoomed = true;
   }
 
   function closeZoom() {
     var zoom = $("zoom");
-    if (!zoom.hidden) {
-      zoom.hidden = true;
+    if (zoom.classList.contains("open")) {
+      zoom.classList.remove("open");
       app.zoomed = false;
     }
   }
@@ -980,20 +980,20 @@
     if (data && data.image) {
       img.src = data.image;
       img.alt = name;
-      $("preview").hidden = false;
+      $("preview").classList.add("show");
     } else {
       fetchCardData(name).then(function (d) {
         if (d && d.image) {
           img.src = d.image;
           img.alt = name;
-          $("preview").hidden = false;
+          $("preview").classList.add("show");
         }
       });
     }
   }
 
   function hidePreview() {
-    $("preview").hidden = true;
+    $("preview").classList.remove("show");
   }
 
   function rowHtml(item) {
@@ -1199,15 +1199,15 @@
 
   function isPickerMenuOpen() {
     var menu = pickerMenu();
-    return !!menu && !menu.hidden;
+    return !!menu && menu.classList.contains("open");
   }
 
   function setPickerMenuOpen(open) {
     var menu = pickerMenu();
     var btn = pickerBtn();
     if (!menu || !btn) return;
-    var wasOpen = !menu.hidden;
-    menu.hidden = !open;
+    var wasOpen = menu.classList.contains("open");
+    menu.classList.toggle("open", open);
     btn.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) {
       var selected = menu.querySelector('[aria-selected="true"]');
@@ -1430,7 +1430,7 @@
     app.feature = "cards";
     app.session = null;
     // close zoom/panels/overlay
-    $("zoom").hidden = true;
+    $("zoom").classList.remove("open");
     hidePanels();
     hideOverlay();
     applyModeStrings(mode);
