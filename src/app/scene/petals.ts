@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 
 /**
- * Petal state — holds reference to petal system.
+ * Petals state — holds reference to petal system.
  */
-export interface PetalState {
+export interface PetalsState {
   mesh: THREE.Points;
   material: THREE.ShaderMaterial;
 }
@@ -15,7 +15,7 @@ export interface PetalState {
 /**
  * Creates the falling petals system.
  */
-export function createPetals(scene: THREE.Scene, count: number = 200): PetalState {
+export function createPetals(scene: THREE.Scene, count: number = 200): PetalsState {
   const petalGeometry = new THREE.BufferGeometry();
   const positions = new Float32Array(count * 3);
   const velocities = new Float32Array(count * 3);
@@ -65,7 +65,7 @@ export function createPetals(scene: THREE.Scene, count: number = 200): PetalStat
 /**
  * Updates the petals (falling animation).
  */
-export function updatePetals(petals: PetalState, deltaTime: number): void {
+export function updatePetals(petals: PetalsState, deltaTime: number): void {
   petals.material.uniforms.uTime.value += deltaTime;
 
   const positions = petals.mesh.geometry.attributes.position.array as Float32Array;
