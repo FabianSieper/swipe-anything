@@ -87,11 +87,11 @@ export function createCursorWater(scene: THREE.Scene, width: number, height: num
     reflectionMesh: reflection,
     span,
     rippleUniforms: {
-      uTime: waterMaterial.uniforms.uTime,
-      uRippleCenter: waterMaterial.uniforms.uRippleCenter,
-      uRippleTime: waterMaterial.uniforms.uRippleTime,
-      uCursor: waterMaterial.uniforms.uCursor,
-      uPress: waterMaterial.uniforms.uPress,
+      uTime: waterMaterial.uniforms['uTime'],
+      uRippleCenter: waterMaterial.uniforms['uRippleCenter'],
+      uRippleTime: waterMaterial.uniforms['uRippleTime'],
+      uCursor: waterMaterial.uniforms['uCursor'],
+      uPress: waterMaterial.uniforms['uPress'],
     },
   };
 }

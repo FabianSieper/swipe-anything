@@ -6,17 +6,19 @@
  * Usage: node serve.mjs  →  http://localhost:4173
  */
 import { createServer } from "node:http";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, cp } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { dirname, join, normalize, extname } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)));
 const dist = join(root, "dist");
+/* Runtime data lives in data/ (not dist/, which `ng build` wipes). */
+const dataDir = join(root, "data");
 
 const PORT = Number(process.env.PORT || 4173);
 
-const MTG_DIR = join(dist, "mtg");
-const GESCHENKE_DIR = join(dist, "geschenke");
+const MTG_DIR = join(dataDir, "mtg");
+const GESCHENKE_DIR = join(dataDir, "geschenke");
 
 const FILES = {
   "mtg-suggestions": join(MTG_DIR, "suggestions.json"),
@@ -38,6 +40,35 @@ function json(res, status, body) {
 function html(res, body) {
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
   res.end(body);
+}
+
+function contentType(filePath) {
+  switch (extname(filePath)) {
+    case ".js":
+    case ".mjs":
+      return "text/javascript; charset=utf-8";
+    case ".css":
+      return "text/css; charset=utf-8";
+    case ".html":
+      return "text/html; charset=utf-8";
+    case ".json":
+      return "application/json; charset=utf-8";
+    case ".svg":
+      return "image/svg+xml";
+    case ".ico":
+      return "image/x-icon";
+    case ".png":
+      return "image/png";
+    case ".jpg":
+    case ".jpeg":
+      return "image/jpeg";
+    case ".woff":
+      return "font/woff";
+    case ".woff2":
+      return "font/woff2";
+    default:
+      return "application/octet-stream";
+  }
 }
 
 async function readJson(path, fallback) {
@@ -310,6 +341,19 @@ async function handleGeschenkeLiked(req, res) {
   return json(res, 200, { ok: true, liked: next.liked[key].length });
 }
 
+/* ---------- Test helper: restore the seed snapshots ---------- */
+
+/**
+ * E2E tests mutate the data files (swipes persist liked/suggested lists).
+ * This restores data/mtg + data/geschenke from the immutable data/seed/
+ * snapshots so every test starts from a known state.
+ */
+async function handleTestReset(res) {
+  await cp(join(dataDir, "seed", "mtg"), MTG_DIR, { recursive: true });
+  await cp(join(dataDir, "seed", "geschenke"), GESCHENKE_DIR, { recursive: true });
+  return json(res, 200, { ok: true });
+}
+
 /* ---------- Router ---------- */
 
 const server = createServer(async (req, res) => {
@@ -324,6 +368,10 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "GET" && path === "/mtg/card") {
       return await handleCardProxy(url, res);
+    }
+
+    if (req.method === "POST" && path === "/__test/reset") {
+      return await handleTestReset(res);
     }
 
     if (req.method === "POST" && path === "/mtg/deck") {
@@ -357,6 +405,21 @@ const server = createServer(async (req, res) => {
     }
     if (path === "/geschenke/liked" || path === "/geschenke/liked.json") {
       return await handleGeschenkeLiked(req, res);
+    }
+
+    // Static assets from dist/ (the built Angular app: main.js, styles.css, …).
+    if (req.method === "GET") {
+      const safePath = normalize(path).replace(/^([/\\])+/, "");
+      const filePath = join(dist, safePath);
+      if (filePath.startsWith(dist)) {
+        try {
+          const content = await readFile(filePath);
+          res.writeHead(200, { "Content-Type": contentType(filePath), "Cache-Control": "no-cache" });
+          return res.end(content);
+        } catch {
+          /* not a file — fall through to 404 */
+        }
+      }
     }
 
     res.writeHead(404);

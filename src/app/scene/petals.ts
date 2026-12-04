@@ -66,11 +66,11 @@ export function createPetals(scene: THREE.Scene, count: number = 200): PetalsSta
  * Updates the petals (falling animation).
  */
 export function updatePetals(petals: PetalsState, deltaTime: number): void {
-  petals.material.uniforms.uTime.value += deltaTime;
+  petals.material.uniforms['uTime'].value += deltaTime;
 
-  const positions = petals.mesh.geometry.attributes.position.array as Float32Array;
-  const velocities = petals.mesh.geometry.attributes.velocity.array as Float32Array;
-  const rotations = petals.mesh.geometry.attributes.rotation.array as Float32Array;
+  const positions = petals.mesh.geometry.attributes['position'].array as Float32Array;
+  const velocities = petals.mesh.geometry.attributes['velocity'].array as Float32Array;
+  const rotations = petals.mesh.geometry.attributes['rotation'].array as Float32Array;
 
   for (let i = 0; i < positions.length; i += 3) {
     positions[i] += velocities[i] * deltaTime;
@@ -88,8 +88,8 @@ export function updatePetals(petals: PetalsState, deltaTime: number): void {
     rotations[i / 3] += deltaTime * 0.5;
   }
 
-  petals.mesh.geometry.attributes.position.needsUpdate = true;
-  petals.mesh.geometry.attributes.rotation.needsUpdate = true;
+  petals.mesh.geometry.attributes['position'].needsUpdate = true;
+  petals.mesh.geometry.attributes['rotation'].needsUpdate = true;
 }
 
 /**

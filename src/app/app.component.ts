@@ -1,181 +1,195 @@
-import { Component, OnInit, OnDestroy, signal } from '@angular/core';
+/**
+ * Root shell — the 3D stage plus the floating UI.
+ *
+ * Wires the two services together: the DataService drives all data/state and
+ * the SceneService renders the architectural 3D world on the background
+ * canvas. Owns the shell-level concerns: the custom cursor, global keyboard
+ * shortcuts, the start-up mode-select screen, and the toast / hint / error
+ * overlay. Everything else is delegated to child components.
+ */
+
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  computed,
+  effect,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService } from './data/data.service';
+import { UiService } from './ui/ui.service';
+import { SceneService } from './scene/scene.service';
+import { StageComponent } from './ui/stage/stage.component';
+import { TopbarComponent } from './ui/topbar/topbar.component';
+import { PanelsComponent } from './ui/panels/panels.component';
+import { ZoomComponent } from './ui/zoom/zoom.component';
+import { PreviewComponent } from './ui/preview/preview.component';
+import { ModeSelectComponent } from './ui/mode-select/mode-select.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule],
+  imports: [
+    CommonModule,
+    TopbarComponent,
+    StageComponent,
+    PanelsComponent,
+    ZoomComponent,
+    PreviewComponent,
+    ModeSelectComponent,
+  ],
   template: `
-    <div class="app-container">
-      <canvas #bgCanvas class="bg-canvas"></canvas>
-      
+    <div class="app-shell" [attr.data-mode]="data.getMode()">
+      <canvas #bgCanvas class="bg-canvas" aria-hidden="true"></canvas>
+      <div class="vignette" aria-hidden="true"></div>
+
+      <!-- Custom cursor: a thin thread with a glow (replaces the system one) -->
+      <div class="cursor" #cursor aria-hidden="true"><span class="cursor-glow"></span><span class="cursor-dot"></span></div>
+
       <div class="app-content">
-        <!-- Topbar -->
-        <header class="topbar">
-          <div class="logo">
-            <span class="glyph">{{ currentModeEmoji() }}</span>
-            <span class="logo-text">{{ currentModeName() }}</span>
-          </div>
-          
-          <div class="mode-buttons">
-            <button 
-              class="mode-btn" 
-              [class.active]="dataService.getMode() === 'mtg'"
-              (click)="dataService.setMode('mtg')">
-              🃏 MTG
-            </button>
-            <button 
-              class="mode-btn" 
-              [class.active]="dataService.getMode() === 'geschenke'"
-              (click)="dataService.setMode('geschenke')">
-              🎁 Geschenke
-            </button>
-          </div>
-        </header>
-
-        <!-- Stage -->
-        <main class="stage">
-          <!-- Card stack -->
-          <div class="card-stack">
-            <div class="card ghost-card g2"></div>
-            <div class="card ghost-card g1"></div>
-            
-            <div class="card top" #cardTop>
-              <div class="card-art">
-                <div class="art-loading">…</div>
-                <div class="art-fallback">🃏</div>
-              </div>
-              
-              <div class="badge like" [class.visible]="swipeDirection() === 'like'">LIKE</div>
-              <div class="badge nope" [class.visible]="swipeDirection() === 'nope'">NOPE</div>
-            </div>
-          </div>
-
-          <!-- Actions -->
-          <div class="actions">
-            <button class="act nope" (click)="decide('nope')" [disabled]="dataService.getState().animating">
-              <span class="icon">✕</span>
-            </button>
-            
-            <button class="act undo" (click)="undo()" [disabled]="dataService.getState().animating">
-              <span class="icon">↶</span>
-            </button>
-            
-            <button class="act like" (click)="decide('like')" [disabled]="dataService.getState().animating">
-              <span class="icon">♥</span>
-            </button>
-          </div>
-        </main>
-
-        <!-- Panels -->
-        <aside class="panel" [class.open]="panelOpen()" [attr.aria-hidden]="!panelOpen()">
-          <div class="panel-header">
-            <h3>💘 Liked cards</h3>
-            <button class="close" (click)="closePanel()">✕</button>
-          </div>
-          
-          <div class="panel-body">
-            <!-- Panel content -->
-          </div>
-          
-          <div class="panel-actions">
-            <button class="btn" (click)="copyLink()">Copy list</button>
-            <button class="btn ghost" (click)="closePanel()">Close</button>
-          </div>
-        </aside>
-
-        <aside class="panel left" [class.open]="leftPanelOpen()" [attr.aria-hidden]="!leftPanelOpen()">
-          <div class="panel-header">
-            <h3>🚫 Already suggested</h3>
-            <button class="close" (click)="closeLeftPanel()">✕</button>
-          </div>
-          
-          <div class="panel-body">
-            <!-- Panel content -->
-          </div>
-          
-          <div class="panel-actions">
-            <button class="btn ghost" (click)="closeLeftPanel()">Close</button>
-          </div>
-        </aside>
-
-        <!-- Toast -->
-        <div class="toast" [class.show]="toastVisible()">{{ toastMessage() }}</div>
-
-        <!-- Hint -->
-        <div class="hint">← reject · → like · Space: Zoom</div>
+        <swipe-topbar />
+        <swipe-stage #stage />
       </div>
+
+      <swipe-panels />
+      <swipe-zoom />
+      <swipe-preview />
+      <swipe-mode-select />
+
+      @if (toast(); as t) {
+        <div class="toast show" role="status">{{ t.message }}</div>
+      }
+
+      <div class="hint">{{ data.strings().hint }}</div>
+
+      @if (error(); as e) {
+        <div class="overlay show" role="alertdialog" aria-modal="true">
+          <div class="overlay-card">
+            <div class="emoji">🔌</div>
+            <h2>{{ e.title }}</h2>
+            <p class="sub">{{ e.message }}</p>
+          </div>
+        </div>
+      }
     </div>
   `,
-  styles: []
+  styles: [],
 })
-export class AppComponent implements OnInit, OnDestroy {
-  private readonly _panelOpen = signal(false);
-  private readonly _leftPanelOpen = signal(false);
-  private readonly _toastVisible = signal(false);
-  private readonly _toastMessage = signal('');
-  private readonly _swipeDirection = signal<'like' | 'nope' | null>(null);
+export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
+  @ViewChild('bgCanvas') canvasRef?: ElementRef<HTMLCanvasElement>;
+  @ViewChild('cursor') cursorRef?: ElementRef<HTMLDivElement>;
+  @ViewChild(StageComponent) stageRef?: StageComponent;
 
-  panelOpen = this._panelOpen.asReadonly();
-  leftPanelOpen = this._leftPanelOpen.asReadonly();
-  toastVisible = this._toastVisible.asReadonly();
-  toastMessage = this._toastMessage.asReadonly();
-  swipeDirection = this._swipeDirection.asReadonly();
+  readonly toast = computed(() => this.data.toast());
+  readonly error = computed(() => this.data.error());
 
-  constructor(public dataService: DataService) {}
+  /* rAF-throttled pointer (keeps the typography effect from firing per move) */
+  private pointerRaf = 0;
+  private pendingPointer: { x: number; y: number } | null = null;
+  private readonly modeEffect: ReturnType<typeof effect>;
 
-  ngOnInit() {
-    // Initialize scene
+  constructor(
+    public readonly data: DataService,
+    public readonly ui: UiService,
+    private readonly scene: SceneService
+  ) {
+    // Keep the document chrome (title / lang / favicon) in sync with the mode.
+    this.modeEffect = effect(() => {
+      const strings = this.data.strings();
+      document.title = 'swipe-anything · ' + strings.title;
+      document.documentElement.lang = strings.lang;
+      const glyph = encodeURIComponent(strings.emoji);
+      const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+      if (link) {
+        link.href =
+          "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>" +
+          glyph +
+          '</text></svg>';
+      }
+    });
   }
 
-  ngOnDestroy() {
-    // Cleanup
+  ngOnInit(): void {
+    // Load the persisted mode's data immediately (todo §4.5.5).
+    void this.data.load();
   }
 
-  currentModeEmoji(): string {
-    return this.dataService.getMode() === 'mtg' ? '🃏' : '🎁';
+  ngAfterViewInit(): void {
+    const canvas = this.canvasRef?.nativeElement;
+    if (canvas) this.scene.attach(canvas);
   }
 
-  currentModeName(): string {
-    return this.dataService.getMode() === 'mtg' ? 'MTG' : 'Geschenke';
+  ngOnDestroy(): void {
+    this.scene.detach();
+    this.modeEffect.destroy();
+    if (this.pointerRaf) cancelAnimationFrame(this.pointerRaf);
   }
 
-  decide(decision: 'like' | 'nope') {
-    if (this.dataService.getState().animating) return;
-    
-    this.dataService.updateState((s) => ({ ...s, animating: true }));
-    this._swipeDirection.set(decision);
-    
-    setTimeout(() => {
-      this.dataService.updateState((s) => ({ ...s, animating: false }));
-      this._swipeDirection.set(null);
-    }, 340);
+  /* ── pointer → custom cursor + reactive typography ──────────── */
+  @HostListener('window:pointermove', ['$event'])
+  onPointerMove(event: PointerEvent): void {
+    const cursor = this.cursorRef?.nativeElement;
+    if (cursor) {
+      cursor.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
+    }
+    this.pendingPointer = {
+      x: event.clientX / window.innerWidth,
+      y: event.clientY / window.innerHeight,
+    };
+    if (!this.pointerRaf) {
+      this.pointerRaf = requestAnimationFrame(() => {
+        this.pointerRaf = 0;
+        if (this.pendingPointer) this.ui.setPointer(this.pendingPointer.x, this.pendingPointer.y);
+      });
+    }
   }
 
-  undo() {
-    if (this.dataService.getState().animating) return;
-    // Undo logic
+  /* ── global keyboard shortcuts ──────────────────────────────── */
+  @HostListener('window:keydown', ['$event'])
+  onKeydown(event: KeyboardEvent): void {
+    // The picker menu owns its keys while open.
+    if (this.ui.pickerMenuOpen()) return;
+
+    if (event.key === ' ' || event.code === 'Space') {
+      event.preventDefault();
+      this.data.toggleZoom();
+      return;
+    }
+
+    if (this.data.zoomed()) {
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        this.zoomSwipe('like');
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        this.zoomSwipe('nope');
+      } else if (event.key === 'Escape') {
+        this.data.closeZoom();
+      }
+      return;
+    }
+
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      this.stageRef?.decide('like');
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.stageRef?.decide('nope');
+    } else if (event.key === 'Escape') {
+      this.ui.closePanels();
+      this.ui.hidePreview();
+      this.data.dismissError();
+    }
   }
 
-  closePanel() {
-    this._panelOpen.set(false);
-  }
-
-  closeLeftPanel() {
-    this._leftPanelOpen.set(false);
-  }
-
-  copyLink() {
-    // Copy logic
-  }
-
-  showToast(message: string) {
-    this._toastMessage.set(message);
-    this._toastVisible.set(true);
-    
-    setTimeout(() => {
-      this._toastVisible.set(false);
-    }, 2400);
+  /** Swipe while zoomed: remember it, close, decide, re-zoom on the next card. */
+  private zoomSwipe(decision: 'like' | 'nope'): void {
+    this.data.updateState((s) => ({ ...s, wasZoomed: true }));
+    this.data.closeZoom();
+    this.stageRef?.decide(decision);
   }
 }

@@ -1,30 +1,37 @@
 /**
  * Page Object Model — Panel page (liked/suggested lists).
+ *
+ * The panels live in the DOM at all times and slide in/out; the locators key
+ * off the side (.left = suggested) and, for interaction, the open panel.
  */
 
-import { Page, Locator } from '@playwright/test';
+import { Page, Locator, expect } from '@playwright/test';
 
 export class PanelPage {
   readonly page: Page;
   readonly likedPanel: Locator;
   readonly suggestedPanel: Locator;
+  readonly openPanel: Locator;
   readonly copyButton: Locator;
   readonly closeButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
-    this.likedPanel = page.locator('.panel', { hasText: 'Liked cards' });
-    this.suggestedPanel = page.locator('.panel.left', { hasText: 'Already suggested' });
-    this.copyButton = page.locator('.btn', { hasText: 'Copy list' });
-    this.closeButton = page.locator('.close');
+    this.likedPanel = page.locator('.panel:not(.left)');
+    this.suggestedPanel = page.locator('.panel.left');
+    this.openPanel = page.locator('.panel.open');
+    this.copyButton = page.locator('.panel.open .panel-foot .btn:not(.ghost)');
+    this.closeButton = page.locator('.panel.open .close');
   }
 
   async openLiked() {
     await this.page.locator('.icon-btn', { hasText: '💘' }).click();
+    await expect(this.likedPanel).toBeVisible();
   }
 
   async openSuggested() {
     await this.page.locator('.icon-btn', { hasText: '🚫' }).click();
+    await expect(this.suggestedPanel).toBeVisible();
   }
 
   async copyList() {

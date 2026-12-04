@@ -11,14 +11,20 @@ export class StagePage {
   readonly likeButton: Locator;
   readonly nopeButton: Locator;
   readonly undoButton: Locator;
+  readonly progressLabel: Locator;
+  readonly likedBadge: Locator;
+  readonly suggestedBadge: Locator;
 
   constructor(page: Page) {
     this.page = page;
-    this.cardStack = page.locator('.card-stack');
+    this.cardStack = page.locator('.stack');
     this.topCard = page.locator('.card.top');
     this.likeButton = page.locator('.act.like');
     this.nopeButton = page.locator('.act.nope');
     this.undoButton = page.locator('.act.undo');
+    this.progressLabel = page.locator('.progress-label');
+    this.likedBadge = page.locator('.icon-btn:has-text("💘") .badge-count');
+    this.suggestedBadge = page.locator('.icon-btn:has-text("🚫") .badge-count');
   }
 
   async like() {
@@ -35,5 +41,10 @@ export class StagePage {
 
   async getCardName(): Promise<string> {
     return (await this.topCard.textContent()) || '';
+  }
+
+  /** e.g. "0 / 8 cards" (mtg) / "0 / 4 Ideen" (geschenke). */
+  async progressText(): Promise<string> {
+    return (await this.progressLabel.textContent()) || '';
   }
 }

@@ -1,0 +1,82 @@
+/**
+ * UI service — cross-cutting presentation state that several components share
+ * but that is not data: panel open/close, the hover preview, the picker menu,
+ * the start-up mode-select screen and the pointer position (custom cursor +
+ * cursor-reactive typography).
+ *
+ * Data state lives in the DataService; this holds only the shell's own state.
+ */
+
+import { Injectable, signal, computed } from '@angular/core';
+
+/**
+ * The hover-preview target (a card name + where to show it).
+ */
+export interface PreviewTarget {
+  name: string;
+  x: number;
+  y: number;
+}
+
+@Injectable({ providedIn: 'root' })
+export class UiService {
+  /* ── panels ─────────────────────────────────────────────────── */
+  private readonly _likedPanelOpen = signal(false);
+  private readonly _suggestedPanelOpen = signal(false);
+
+  readonly likedPanelOpen = this._likedPanelOpen.asReadonly();
+  readonly suggestedPanelOpen = this._suggestedPanelOpen.asReadonly();
+  readonly anyPanelOpen = computed(() => this._likedPanelOpen() || this._suggestedPanelOpen());
+
+  toggleLikedPanel(): void {
+    this._suggestedPanelOpen.set(false);
+    this._likedPanelOpen.update((v) => !v);
+  }
+
+  toggleSuggestedPanel(): void {
+    this._likedPanelOpen.set(false);
+    this._suggestedPanelOpen.update((v) => !v);
+  }
+
+  closePanels(): void {
+    this._likedPanelOpen.set(false);
+    this._suggestedPanelOpen.set(false);
+  }
+
+  /* ── hover preview (mtg only) ───────────────────────────────── */
+  private readonly _preview = signal<PreviewTarget | null>(null);
+  readonly preview = this._preview.asReadonly();
+
+  showPreview(name: string, x: number, y: number): void {
+    this._preview.set({ name, x, y });
+  }
+
+  hidePreview(): void {
+    this._preview.set(null);
+  }
+
+  /* ── picker menu ────────────────────────────────────────────── */
+  private readonly _pickerMenuOpen = signal(false);
+  readonly pickerMenuOpen = this._pickerMenuOpen.asReadonly();
+
+  setPickerMenuOpen(open: boolean): void {
+    this._pickerMenuOpen.set(open);
+  }
+
+  /* ── start-up mode-select screen ────────────────────────────── */
+  private readonly _modeSelectDismissed = signal(false);
+  readonly modeSelectDismissed = this._modeSelectDismissed.asReadonly();
+
+  dismissModeSelect(): void {
+    this._modeSelectDismissed.set(true);
+  }
+
+  /* ── pointer (custom cursor + reactive typography) ──────────── */
+  /** Normalised pointer position (0..1 across the viewport). */
+  private readonly _pointer = signal({ x: 0.5, y: 0.5 });
+  readonly pointer = this._pointer.asReadonly();
+
+  setPointer(x: number, y: number): void {
+    this._pointer.set({ x, y });
+  }
+}

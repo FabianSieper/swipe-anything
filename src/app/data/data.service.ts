@@ -149,6 +149,20 @@ export class DataService implements OnDestroy {
     return out;
   });
 
+  /** True once a session exists (i.e. data has loaded at least once). */
+  readonly hasSession = computed<boolean>(() => {
+    this._revision();
+    return !!this._session;
+  });
+
+  /**
+   * The card `offset` positions ahead of the current one (offset 0 = current).
+   * Used for ghost cards and art preloading.
+   */
+  currentCardAt(offset: number): SwipeItem | null {
+    return this._session ? this._session.peek(offset) : null;
+  }
+
   readonly remaining = computed<number>(() => {
     this._revision();
     return this._session ? this._session.remaining() : 0;

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "current": {
+    "https://archidekt.com/decks/test-deck": [
+      "Sol Ring",
+      "Counterspell",
+      "Lightning Bolt",
+      "Birds of Paradise",
+      "Thought Erasure",
+      "Path to Exile",
+      "Rhystic Study",
+      "Swords to Plowshares"
+    ]
+  },
+  "deck": {
+    "https://archidekt.com/decks/test-deck": [
+      "Mountain",
+      "Forest",
+      "Island",
+      "Plains",
+      "Swamp"
+    ]
+  },
+  "meta": {
+    "https://archidekt.com/decks/test-deck": {
+      "name": "Test Deck",
+      "commander": "Atraxa, Praetors' Voice",
+      "colors": ["G", "W", "U", "B"]
+    }
+  }
+}

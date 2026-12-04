@@ -1,0 +1,70 @@
+/**
+ * Zoom — the full-screen card overlay (Space toggles it).
+ *
+ * Shows the current card large: in mtg mode the card art + price (read from
+ * the data cache the stage already populated), in geschenke mode the emoji +
+ * name + description. Clicking the backdrop closes it; arrow keys are handled
+ * globally (like / nope while zoomed) by the root component.
+ */
+
+import { Component, computed } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { DataService } from '../../data/data.service';
+import { itemName } from '../../core';
+
+@Component({
+  selector: 'swipe-zoom',
+  standalone: true,
+  imports: [CommonModule],
+  template: `
+    <div class="zoom" [class.open]="data.zoomed()" (click)="close()">
+      <div class="zoom-backdrop"></div>
+      <div class="zoom-card" (click)="$event.stopPropagation()">
+        @if (isMtg()) {
+          <img class="zoom-img" [src]="image() ?? ''" [hidden]="!image()" [alt]="name()" />
+          <div class="zoom-price" [hidden]="!price()">{{ price() }}</div>
+          @if (!image()) {
+            <div class="art-fallback">🃏</div>
+          }
+        } @else {
+          <div class="zoom-emoji">🎁</div>
+          <h2 class="zoom-name">{{ name() }}</h2>
+          <p class="zoom-desc" [hidden]="!desc()">{{ desc() }}</p>
+        }
+      </div>
+    </div>
+  `,
+  styles: [],
+})
+export class ZoomComponent {
+  readonly isMtg = computed(() => this.data.getMode() === 'mtg');
+  readonly name = computed(() => this.data.currentCardName());
+
+  /** Card art from the cache the stage populated (not re-fetched here). */
+  private readonly cached = computed(() => {
+    // Depend on zoomed + name so the cache is read when the overlay opens.
+    this.data.zoomed();
+    return this.data.getCachedCard(this.name());
+  });
+
+  readonly image = computed(() => this.cached()?.image ?? null);
+  readonly price = computed(() => {
+    const card = this.cached();
+    if (!card) return '';
+    if (card.priceEur) return '€' + card.priceEur;
+    if (card.priceUsd) return '$' + card.priceUsd;
+    return '';
+  });
+
+  readonly desc = computed(() => {
+    const card = this.data.currentCard();
+    if (card && typeof card === 'object') return card.description ?? '';
+    return '';
+  });
+
+  constructor(public readonly data: DataService) {}
+
+  close(): void {
+    this.data.closeZoom();
+  }
+}

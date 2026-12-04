@@ -1,0 +1,348 @@
+/**
+ * Stage — the card stack at the centre of the app.
+ *
+ * Owns the swipe interaction: drag/tilt physics, the fly-off animation, the
+ * like/nope badges, the ghost stack (next two cards) and the action buttons.
+ * All data + persistence is delegated to the DataService; the component keeps
+ * a `displayed` snapshot so the outgoing card stays visible while it flies off
+ * (the data itself advances immediately, mirroring the reference).
+ */
+
+import {
+  Component,
+  ElementRef,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  effect,
+  signal,
+  computed,
+} from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { DataService } from '../../data/data.service';
+import type { SwipeItem } from '../../core/model/item';
+import { itemName } from '../../core';
+
+/** Fly-off duration (ms) — matches the DataService swipe timer. */
+const FLY_MS = 340;
+/** Drag distance (px) that commits a swipe. */
+const SWIPE_DISTANCE = 90;
+/** Flick velocity (px/s) that commits a swipe. */
+const FLICK_VELOCITY = 450;
+
+@Component({
+  selector: 'swipe-stage',
+  standalone: true,
+  imports: [CommonModule],
+  template: `
+    <main class="stage">
+      @if (showEmpty()) {
+        <div class="empty">
+          <h2>{{ strings().emptyTitle }}</h2>
+          @if (emptySummary()) {
+            <div class="empty-summary">{{ emptySummary() }}</div>
+          }
+          <p>{{ strings().emptyHint }}</p>
+        </div>
+      }
+
+      <div class="stack" #stack [class.hidden]="showEmpty()">
+        <div class="card ghost g2" aria-hidden="true"></div>
+        <div class="card ghost g1" aria-hidden="true"></div>
+
+        <div
+          class="card top"
+          #cardTop
+          [class.flying]="flying()"
+          [attr.data-dir]="swipeDir() ?? ''"
+          (pointerdown)="onPointerDown($event)"
+        >
+          <div class="card-art">
+            @if (isMtg()) {
+              <img class="card-img" #cardImg [src]="cardImage() ?? ''" [hidden]="!cardImage()" [alt]="cardName()" />
+              <div class="art-loading" [hidden]="!!cardImage() || cardLoaded()">…</div>
+              <div class="art-fallback" [hidden]="!!cardImage() || !cardLoaded()">🃏</div>
+              <div class="card-price" [hidden]="!cardPrice()">{{ cardPrice() }}</div>
+            } @else {
+              <div class="card-emoji">🎁</div>
+              <div class="card-text">
+                <h2 class="card-name">{{ cardName() }}</h2>
+                <p class="card-desc" [hidden]="!cardDesc()">{{ cardDesc() }}</p>
+              </div>
+            }
+          </div>
+
+          <div class="badge like" [style.opacity]="badgeLike()">{{ strings().badgeLike }}</div>
+          <div class="badge nope" [style.opacity]="badgeNope()">{{ strings().badgeNope }}</div>
+        </div>
+      </div>
+
+      <div class="actions" [class.hidden]="showEmpty()">
+        <button
+          class="act nope"
+          type="button"
+          [title]="strings().btnNopeTitle"
+          [attr.aria-label]="strings().btnNopeTitle"
+          [disabled]="busy()"
+          (click)="decide('nope')"
+        >✕</button>
+        <button
+          class="act undo"
+          type="button"
+          [title]="strings().btnUndoTitle"
+          [attr.aria-label]="strings().btnUndoTitle"
+          [disabled]="busy()"
+          (click)="undo()"
+        >↶</button>
+        <button
+          class="act like"
+          type="button"
+          [title]="strings().btnLikeTitle"
+          [attr.aria-label]="strings().btnLikeTitle"
+          [disabled]="busy()"
+          (click)="decide('like')"
+        >♥</button>
+      </div>
+    </main>
+  `,
+  styles: [],
+})
+export class StageComponent implements OnInit, OnDestroy {
+  @ViewChild('stack') stackRef?: ElementRef<HTMLElement>;
+  @ViewChild('cardTop') cardTopRef?: ElementRef<HTMLElement>;
+  @ViewChild('cardImg') cardImgRef?: ElementRef<HTMLImageElement>;
+
+  /** The card currently shown (lags the data during the fly-off). */
+  readonly displayed = signal<SwipeItem | null>(null);
+  readonly flying = signal(false);
+  readonly swipeDir = signal<'like' | 'nope' | null>(null);
+
+  readonly badgeLike = signal(0);
+  readonly badgeNope = signal(0);
+
+  /* Card art state (mtg) */
+  readonly cardImage = signal<string | null>(null);
+  readonly cardPrice = signal('');
+  readonly cardLoaded = signal(false);
+
+  readonly isMtg = computed(() => this.data.getMode() === 'mtg');
+  readonly strings = computed(() => this.data.strings());
+  readonly busy = computed(() => this.data.animating() || this.flying());
+  readonly showEmpty = computed(() => !this.data.loading() && this.data.isEmpty());
+
+  readonly cardName = computed(() => {
+    const card = this.displayed();
+    return card ? itemName(card) : '';
+  });
+  readonly cardDesc = computed(() => {
+    const card = this.displayed();
+    return card && typeof card === 'object' ? (card.description ?? '') : '';
+  });
+  readonly emptySummary = computed(() => this.data.emptySummary());
+
+  private drag: { startX: number; startY: number; startT: number; dx: number } | null = null;
+  private flyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(public readonly data: DataService) {
+    // Keep `displayed` in sync with the data — except while a card is flying
+    // off (the outgoing card must stay visible during the animation).
+    effect(() => {
+      const card = this.data.currentCard();
+      if (this.flying()) return;
+      this.displayed.set(card);
+    });
+
+    // Load the current card's art + preload the next two (mtg only).
+    effect(() => {
+      const card = this.displayed();
+      const name = card ? itemName(card) : '';
+      if (!name || !this.isMtg()) {
+        this.cardImage.set(null);
+        this.cardPrice.set('');
+        this.cardLoaded.set(false);
+        return;
+      }
+      void this.loadCardArt(name);
+    });
+  }
+
+  ngOnInit(): void {
+    window.addEventListener('pointermove', this.onWindowPointerMove, { passive: true });
+    window.addEventListener('pointerup', this.onWindowPointerUp);
+    window.addEventListener('pointercancel', this.onWindowPointerUp);
+  }
+
+  ngOnDestroy(): void {
+    window.removeEventListener('pointermove', this.onWindowPointerMove);
+    window.removeEventListener('pointerup', this.onWindowPointerUp);
+    window.removeEventListener('pointercancel', this.onWindowPointerUp);
+    if (this.flyTimer) clearTimeout(this.flyTimer);
+  }
+
+  /* ── card art ───────────────────────────────────────────────── */
+  private async loadCardArt(name: string): Promise<void> {
+    this.cardImage.set(null);
+    this.cardPrice.set('');
+    this.cardLoaded.set(false);
+
+    const cached = this.data.getCachedCard(name);
+    if (cached) {
+      this.applyCardData(cached);
+      this.preloadAhead();
+      return;
+    }
+    const data = await this.data.fetchCardData(name);
+    // Guard against a stale response (the card may have changed meanwhile).
+    if (itemName(this.displayed() ?? '') !== name) return;
+    if (data) this.applyCardData(data);
+    this.cardLoaded.set(true);
+    this.preloadAhead();
+  }
+
+  private applyCardData(data: { image: string | null; priceEur: string | null; priceUsd: string | null }): void {
+    this.cardImage.set(data.image);
+    const price = data.priceEur ? '€' + data.priceEur : data.priceUsd ? '$' + data.priceUsd : '';
+    this.cardPrice.set(price);
+  }
+
+  private preloadAhead(): void {
+    for (let offset = 1; offset <= 2; offset++) {
+      const next = this.data.currentCardAt(offset);
+      const name = next ? itemName(next) : '';
+      if (name && !this.data.getCachedCard(name)) void this.data.fetchCardData(name);
+    }
+  }
+
+  /* ── swipe ──────────────────────────────────────────────────── */
+  decide(decision: 'like' | 'nope'): void {
+    if (this.busy() || this.showEmpty()) return;
+    if (!this.data.currentCard()) return;
+
+    this.flying.set(true);
+    this.swipeDir.set(decision);
+    this.flyOff(decision);
+    this.data.decide(decision);
+
+    if (this.flyTimer) clearTimeout(this.flyTimer);
+    this.flyTimer = setTimeout(() => {
+      this.flyTimer = null;
+      this.flying.set(false);
+      this.swipeDir.set(null);
+      this.badgeLike.set(0);
+      this.badgeNope.set(0);
+      this.resetCardTransform();
+    }, FLY_MS);
+  }
+
+  undo(): void {
+    if (this.data.animating()) return;
+    this.data.undo();
+  }
+
+  /** Sends the current (outgoing) card off-screen in the decided direction. */
+  private flyOff(decision: 'like' | 'nope'): void {
+    const el = this.cardTopRef?.nativeElement;
+    if (!el) return;
+    el.style.transition = 'transform 0.34s cubic-bezier(0.3, 0.7, 0.4, 1), opacity 0.34s ease';
+    el.style.setProperty('--tx', (decision === 'like' ? 190 : -190) + '%');
+    el.style.setProperty('--rot', (decision === 'like' ? 24 : -24) + 'deg');
+    el.style.opacity = '0.15';
+  }
+
+  /* ── drag + tilt ────────────────────────────────────────────── */
+  onPointerDown(event: PointerEvent): void {
+    if (this.data.animating() || this.flying() || this.showEmpty()) return;
+    this.drag = { startX: event.clientX, startY: event.clientY, startT: performance.now(), dx: 0 };
+    const el = this.cardTopRef?.nativeElement;
+    if (el) {
+      el.classList.add('dragging');
+      el.style.transition = 'none';
+      try {
+        el.setPointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  private readonly onWindowPointerMove = (event: PointerEvent): void => {
+    if (this.drag) {
+      this.drag.dx = event.clientX - this.drag.startX;
+      this.applyDragTransform(this.drag.dx);
+      this.badgeLike.set(this.drag.dx > 24 ? Math.min(1, (this.drag.dx - 24) / 60) : 0);
+      this.badgeNope.set(this.drag.dx < -24 ? Math.min(1, (-this.drag.dx - 24) / 60) : 0);
+      return;
+    }
+    // Idle tilt: the card leans towards the pointer while it is over the card.
+    if (this.data.animating() || this.flying()) return;
+    const stack = this.stackRef?.nativeElement;
+    if (!stack) return;
+    const rect = stack.getBoundingClientRect();
+    const over =
+      event.clientX >= rect.left && event.clientX <= rect.right &&
+      event.clientY >= rect.top && event.clientY <= rect.bottom;
+    if (!over) return;
+    this.data.updateState((s) => ({ ...s, lastOverCard: { x: event.clientX, y: event.clientY } }));
+    this.applyTilt(event.clientX, event.clientY, rect);
+  };
+
+  private readonly onWindowPointerUp = (): void => {
+    if (!this.drag) return;
+    const dx = this.drag.dx;
+    const dt = (performance.now() - this.drag.startT) / 1000;
+    const velocity = dt > 0 ? dx / dt : 0;
+    const el = this.cardTopRef?.nativeElement;
+    if (el) el.classList.remove('dragging');
+    this.drag = null;
+
+    if (Math.abs(dx) >= SWIPE_DISTANCE || Math.abs(velocity) >= FLICK_VELOCITY) {
+      const decision = dx >= 0 || velocity > 0 ? 'like' : 'nope';
+      setTimeout(() => this.decide(decision), 160);
+    } else {
+      // Snap back.
+      if (el) {
+        el.style.transition = 'transform 0.32s cubic-bezier(0.2, 0.8, 0.3, 1)';
+        el.style.setProperty('--tx', '0px');
+        el.style.setProperty('--rot', '0deg');
+      }
+      this.badgeLike.set(0);
+      this.badgeNope.set(0);
+    }
+  };
+
+  private applyDragTransform(dx: number): void {
+    const el = this.cardTopRef?.nativeElement;
+    if (!el) return;
+    el.style.transition = 'none';
+    el.style.setProperty('--tx', dx + 'px');
+    el.style.setProperty('--rot', dx / 18 + 'deg');
+    el.style.setProperty('--rx', '0deg');
+    el.style.setProperty('--ry', '0deg');
+  }
+
+  private applyTilt(clientX: number, clientY: number, rect: DOMRect): void {
+    const el = this.cardTopRef?.nativeElement;
+    if (!el) return;
+    const dx = (clientX - (rect.left + rect.width / 2)) / rect.width;
+    const dy = (clientY - (rect.top + rect.height / 2)) / rect.height;
+    const rx = Math.max(-12, Math.min(12, dy * 14));
+    const ry = Math.max(-16, Math.min(16, dx * 20));
+    el.style.setProperty('--rx', rx.toFixed(2) + 'deg');
+    el.style.setProperty('--ry', ry.toFixed(2) + 'deg');
+    const px = ((clientX - rect.left) / rect.width) * 100;
+    const py = ((clientY - rect.top) / rect.height) * 100;
+    el.style.setProperty('--mx', Math.max(0, Math.min(100, px)).toFixed(1) + '%');
+    el.style.setProperty('--my', Math.max(0, Math.min(100, py)).toFixed(1) + '%');
+  }
+
+  private resetCardTransform(): void {
+    const el = this.cardTopRef?.nativeElement;
+    if (!el) return;
+    el.style.transition = '';
+    el.style.setProperty('--tx', '0px');
+    el.style.setProperty('--rot', '0deg');
+    el.style.setProperty('--rx', '0deg');
+    el.style.setProperty('--ry', '0deg');
+    el.style.opacity = '1';
+  }
+}

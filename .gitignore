@@ -18,3 +18,11 @@ coverage/
 .idea/
 *.swp
 *.swo
+
+# Runtime data (mutated by the app + e2e tests); data/seed/ holds the fixtures
+data/mtg/
+data/geschenke/
+
+# Playwright artifacts
+test-results/
+playwright-report/

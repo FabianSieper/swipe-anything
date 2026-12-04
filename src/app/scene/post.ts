@@ -108,7 +108,7 @@ export function createPostProcessing(
   composer.addPass(new RenderPass(scene, camera));
 
   const compositePass = new ShaderPass(CompositeShader);
-  compositePass.uniforms.uResolution.value.set(width, height);
+  compositePass.uniforms['uResolution'].value.set(width, height);
   composer.addPass(compositePass);
 
   composer.addPass(new OutputPass());
@@ -119,11 +119,11 @@ export function createPostProcessing(
 
     setSize(w: number, h: number): void {
       composer.setSize(w, h);
-      compositePass.uniforms.uResolution.value.set(w, h);
+      compositePass.uniforms['uResolution'].value.set(w, h);
     },
 
     update(deltaTime: number): void {
-      compositePass.uniforms.uTime.value += deltaTime;
+      compositePass.uniforms['uTime'].value += deltaTime;
     },
 
     render(): void {

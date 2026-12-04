@@ -93,7 +93,7 @@ export function createGrass(scene: THREE.Scene, count: number = 500): GrassState
  * Updates the grass (wind animation).
  */
 export function updateGrass(grass: GrassState, deltaTime: number): void {
-  grass.material.uniforms.uTime.value += deltaTime;
+  grass.material.uniforms['uTime'].value += deltaTime;
 }
 
 /**
