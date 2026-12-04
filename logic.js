@@ -1,4 +1,4 @@
-/* Tinder — pure core logic (shared base).
+/* Swipe — pure core logic (shared base).
  * No DOM, no fetch. Runs in Node (tests) and in the browser (inlined into the HTML).
  *
  * The core is shared across swipeable themes ("modes"). Each mode in MODES
@@ -12,7 +12,7 @@
   if (typeof module === "object" && typeof module.exports === "object") {
     module.exports = factory();
   } else {
-    root.TinderCore = factory();
+    root.SwipeCore = factory();
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";

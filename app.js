@@ -1,8 +1,8 @@
-/* Tinder — UI (shared base, mode-switchable).
+/* Swipe — UI (shared base, mode-switchable).
  * Runs inside the inlined HTML (after logic.js). Reads data from the local server.
  *
  * One shell, two modes ("mtg" = card suggestions, "geschenke" = gift ideas),
- * switchable in the UI. The mode is stored in localStorage ("tinder-mode") and
+ * switchable in the UI. The mode is stored in localStorage ("swipe-mode") and
  * drives body[data-mode], the 3D background palette, the static strings and the
  * data layer. Mode-specific logic lives in the MODE_ADAPTERS table below;
  * everything else (drag/tilt/zoom/panels/keyboard/picker) is shared.
@@ -23,10 +23,10 @@
 (function () {
   "use strict";
 
-  var TinderCore = window.TinderCore;
-  var MODES = TinderCore.MODES;
-  var buildPool = TinderCore.buildPool;
-  var createSession = TinderCore.createSession;
+  var SwipeCore = window.SwipeCore;
+  var MODES = SwipeCore.MODES;
+  var buildPool = SwipeCore.buildPool;
+  var createSession = SwipeCore.createSession;
 
   /* ─────────────────────────────────────────────────────────────
    * Per-mode UI strings.
@@ -34,14 +34,14 @@
   var STRINGS = {
     mtg: {
       lang: "en",
-      title: "MTG Tinder",
+      title: "MTG",
       emoji: "🃏",
-      logoText: 'MTG <strong>Tinder</strong>',
+      logoText: "MTG",
       badgeLike: "LIKE",
       badgeNope: "NOPE",
       hint: "← reject · → like · Space: Zoom",
       emptyTitle: "All done",
-      emptyHint: 'To load more suggestions, let an LLM agent fill the file — see the <strong>mtg-tinder-suggestions</strong> skill — then reload the app.',
+      emptyHint: "To load more suggestions, let an LLM agent fill the file, then reload the app.",
       emptySummary: null,
       progressUnit: "cards",
       panelLikedTitle: "💘 Liked cards",
@@ -71,14 +71,14 @@
     },
     geschenke: {
       lang: "de",
-      title: "Geschenke-Tinder",
+      title: "Geschenke",
       emoji: "🎁",
-      logoText: 'Geschenke <strong>Tinder</strong>',
+      logoText: "Geschenke",
       badgeLike: "Gefällt",
       badgeNope: "Nein",
       hint: "← ablehnen · → gefallen · Leertaste: Zoom",
       emptyTitle: "Alles erledigt",
-      emptyHint: 'Neue Ideen: LLM-Agent befüllen lassen (Skill: <strong>geschenke-tinder-suggestions</strong>), dann App neu laden.',
+      emptyHint: "Neue Ideen: Lass den LLM-Agenten die Datei füllen, dann die App neu laden.",
       emptySummary: function (liked, rejected) { return "💘 " + liked + " gefällt · 🚫 " + rejected + " abgelehnt"; },
       progressUnit: "Ideen",
       panelLikedTitle: "💘 Gewünscht",
@@ -286,7 +286,7 @@
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
-  function itemName(item) { return TinderCore.itemName(item); }
+  function itemName(item) { return SwipeCore.itemName(item); }
 
   async function fetchJSON(path) {
     var res = await fetch(path, { cache: "no-store" });
