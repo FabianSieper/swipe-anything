@@ -18,16 +18,23 @@ export async function resetData(request: APIRequestContext): Promise<void> {
 }
 
 /**
- * Grants clipboard permissions for the copy tests. WebKit has no clipboard
- * permission model — grantPermissions throws "Unknown permission" there —
- * so that error means "nothing to grant" (WebKit serves the page's own
- * clipboard session). Chromium/Firefox keep the real grants.
+ * Grants clipboard permissions for the copy tests. Chromium grants both.
+ * WebKit (1.65.x) does NOT accept `clipboard-write` once the context has a
+ * page — its per-page permission path (Emulation.grantPermissions) only
+ * knows `clipboard-read` — so the combined grant throws there and we fall
+ * back to the read grant. WebKit's read-BACK stays impossible regardless
+ * (readText refuses even with activation): the copy tests capture the
+ * app's writeText there (installClipboardHook).
  */
 export async function grantClipboard(context: BrowserContext): Promise<void> {
   try {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  } catch (error) {
-    if (!/Unknown permission/.test(String(error))) throw error;
+  } catch {
+    try {
+      await context.grantPermissions(['clipboard-read']);
+    } catch {
+      /* nothing grantable — the hook covers the WebKit read side */
+    }
   }
 }
 

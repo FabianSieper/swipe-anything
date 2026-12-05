@@ -162,8 +162,9 @@ and the WebGL stage must behave identically (§8).
    wrappers keep the water ring. New UI inherits the rule automatically via
    `isRingSurface` (`src/app/ui/ring-surfaces.ts`); only pure-layout
    containers are listed there as wrappers. The card is never outlined.
-4. Camera parallax follows the pointer; the scene degrades gracefully (canvas
-   hidden, app continues) when WebGL is unavailable.
+4. Camera parallax follows the pointer; when WebGL is unavailable the scene
+   degrades gracefully: the canvas hides, `html[data-scene="unavailable"]`
+   flags it, and the app continues — the degradation is never silent (§8).
 5. Mobile layout: the stage and UI adapt to small viewports.
 
 ## 6. Agent interface (local agents, background)
@@ -236,11 +237,14 @@ and the WebGL stage must behave identically (§8).
 - **Unit (Vitest)**: `test/core`, `test/data` — pool, session machine,
   bookkeeping, copy formats, adapters/storage.
 - **E2E (Playwright)**: swipe flows, mode-select gating, zoom, panels, copy,
-  picker, category switching, empty state — against `serve.mjs` + built app.
+  picker, category switching, empty state, the stage lifecycle (canvas
+  renders in both engines, or a WebGL failure is flagged explicitly via
+  `html[data-scene="unavailable"]`) — against `serve.mjs` + built app.
   The whole suite runs in **both supported engines** (Chromium and WebKit):
   localStorage persistence across reloads, pointer-driven swipes and the
-  stage must behave identically. WebKit has no clipboard permission model —
-  the copy tests capture the app's `writeText` there instead of reading the
-  real clipboard.
+  stage must behave identically. WebKit cannot grant `clipboard-write` (its
+  per-page permission path knows `clipboard-read` only) and refuses clipboard
+  read-back — the copy tests capture the app's `writeText` there instead of
+  reading the real clipboard.
 - **Gates**: `npm run build`, `npm run typecheck`, `npm test`,
   `npm run test:e2e` — all must pass before pushing.

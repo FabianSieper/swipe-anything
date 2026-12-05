@@ -32,6 +32,10 @@ test.describe('Copy list', () => {
     await panel.openLiked();
     await panel.copyList();
 
+    // The success toast proves the write actually resolved (on WebKit the
+    // capture hook records before the promise settles — the toast confirms).
+    await expect(page.locator('.toast.show')).toContainText('Copied');
+
     const clipboardText = await readClipboard(page);
     expect(clipboardText).toContain('1x');
     expect(clipboardText).toContain('Sol Ring');
@@ -52,6 +56,9 @@ test.describe('Copy list', () => {
     await panel.openSuggested();
     await panel.copyList();
 
+    // The success toast proves the write actually resolved (see above).
+    await expect(page.locator('.toast.show')).toContainText('Kopiert');
+
     const clipboardText = await readClipboard(page);
     expect(clipboardText).toContain('-');
     expect(clipboardText).toContain('Puzzle');
@@ -71,6 +78,7 @@ test.describe('Copy list', () => {
     await panel.openLiked();
     await panel.clickRow(0);
 
+    await expect(page.locator('.toast.show')).toContainText('Copied');
     const clipboardText = await readClipboard(page);
     expect(clipboardText).toBe('1x Sol Ring');
   });
@@ -89,6 +97,7 @@ test.describe('Copy list', () => {
     await panel.openSuggested();
     await panel.clickRow(0);
 
+    await expect(page.locator('.toast.show')).toContainText('Kopiert');
     const clipboardText = await readClipboard(page);
     expect(clipboardText).toBe('- Puzzle');
   });

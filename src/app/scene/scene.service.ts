@@ -131,6 +131,10 @@ export class SceneService implements OnDestroy {
     } catch (error) {
       console.warn('swipe-anything: WebGL scene unavailable, continuing without it.', error);
       canvas.style.display = 'none';
+      // Announce the degradation explicitly (REQUIREMENTS §5.4): the e2e
+      // suite tells "stage renders" from "stage announced unavailable" —
+      // a hidden canvas without the marker would be a silent failure.
+      document.documentElement.dataset['scene'] = 'unavailable';
       this.state = null;
       return;
     }
