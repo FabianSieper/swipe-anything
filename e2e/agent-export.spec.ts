@@ -147,6 +147,55 @@ test.describe('Agent export', () => {
     await resetData(request);
   });
 
+  test('null entries in a hand-edited list export cleanly and the server survives', async ({ request }) => {
+    // The malformed-data promise ("never throws") must hold for null and
+    // primitive ENTRIES too: toCsv did `obj.name` on null AFTER writeHead,
+    // and the 500 fallback then died on ERR_HTTP_HEADERS_SENT — the whole
+    // server process went down (ERR_HTTP_HEADERS_SENT → exit 1).
+    writeFileSync(
+      join(process.cwd(), 'data', 'geschenke', 'liked.json'),
+      JSON.stringify({ version: 1, liked: { 'export-probe': [null, 'Buch', 42, { name: 'Uhr', price: 0 }] } })
+    );
+
+    const csv = await request.get(exportQuery({ category: 'geschenke', key: 'export-probe', list: 'liked', format: 'csv' }));
+    expect(csv.status()).toBe(200);
+    const text = await csv.text();
+    expect(text).toContain('Buch');
+    expect(text).toContain('Uhr');
+
+    const js = await request.get(exportQuery({ category: 'geschenke', key: 'export-probe', list: 'liked' }));
+    expect(js.status()).toBe(200);
+
+    // The server itself survived — a request that would hit the dead socket
+    // after the crash above.
+    const alive = await request.get('/__agent');
+    expect(alive.ok()).toBe(true);
+
+    await resetData(request);
+  });
+
+  test('keys with non-Latin characters export with a header-safe filename', async ({ request }) => {
+    // Node rejects non-latin1/control characters in header values, so the
+    // plain filename="<slug>" made every CJK-keyed export a 500
+    // (ERR_INVALID_CHAR in Content-Disposition). RFC 6266 fixes it:
+    // ASCII fallback + percent-encoded filename* for the real UTF-8 name.
+    await request.post('/geschenke/suggestions', {
+      data: { key: 'geschenk-テスト', cards: ['Kerze'] },
+    });
+
+    const res = await request.get(
+      exportQuery({ category: 'geschenke', key: 'geschenk-テスト', list: 'unswiped', format: 'csv' })
+    );
+    expect(res.status()).toBe(200);
+    const cd = res.headers()['content-disposition'] ?? '';
+    const m = cd.match(/^attachment; filename="([^"]+)"; filename\*=UTF-8''(.+)$/);
+    expect(m, `Content-Disposition malformed: ${cd}`).toBeTruthy();
+    expect(m![1], 'fallback must be header-safe ASCII').toMatch(/^[\x20-\x7E]+$/);
+    expect(decodeURIComponent(m![2]), 'filename* decodes to the real name').toContain('テスト');
+
+    await resetData(request);
+  });
+
   test('the manifest documents the export endpoint', async ({ request }) => {
     const manifest = await (await request.get('/__agent')).json();
     expect(manifest.export).toBeTruthy();

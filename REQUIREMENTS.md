@@ -216,13 +216,29 @@ and the WebGL stage must behave identically (§8).
    two MTG categories share one data layer — wiping either wipes both
    views), `DELETE /__agent/progress?category&key?` clears suggested+liked
    for one key or — without `key` — the whole category, so every item can be
-   swiped again (current/deck/given/meta untouched), and `DELETE /__agent/all`
+   swiped again: because the app prunes swiped items from `current`, the
+   reset first moves them back into `current` (dedup by name; they append —
+   the original pre-swipe order is not recoverable), then clears the
+   progress files (current/deck/given/meta otherwise untouched), and
+   `DELETE /__agent/all`
    wipes every pool — the app returns to the first-visit how-to (§2.5) on
    next load. All operations are idempotent (unknown key → 200, zero
    removed; bad scope → 400), agent-only (no destructive UI exists), and
    take effect on the next page load. Keys must be URL-encoded in the query
    (MTG archLinks contain `:` and `/`); `keysRemoved` in the deleteKey
    response tells "deleted" from "never existed".
+ 8. **Robustness** (critical-review hardening): JSON POST bodies must be a
+   JSON object (400 otherwise — a bare `null`/`0`/`false`/`""` can no
+   longer hang the request) and are capped at 5 MB (413). Data routes
+   accept GET/POST only (405 otherwise). `__proto__` is a reserved key
+   (400 — assigning it would hit the prototype setter and vanish). MTG
+   pools are plain strings; rich objects there are 400 (rich items are
+   geschenke-only, item 3). A corrupt data file is moved to
+   `<file>.corrupt` instead of being silently replaced, and a leading BOM
+   is stripped. Empty image uploads are rejected. A handler failure after
+   headers went out closes that response — it never kills the server.
+   Export filenames are RFC 6266 (ASCII fallback + `filename*=UTF-8''`),
+   so non-latin1 keys export normally.
 
 ## 7. Non-goals
 

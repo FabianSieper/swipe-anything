@@ -72,10 +72,29 @@ function contentType(filePath) {
 }
 
 async function readJson(path, fallback) {
+  let text;
   try {
-    const raw = await readFile(path, "utf8");
-    return JSON.parse(raw);
+    text = await readFile(path, "utf8");
   } catch {
+    return fallback; // missing file — first run, never an error
+  }
+  // A leading BOM would make JSON.parse fail on an otherwise valid file.
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Corrupt file: preserve the bytes instead of silently serving the
+    // fallback — the next write would otherwise destroy the real content
+    // forever. The app keeps running on the fallback; the agent can inspect
+    // (and repair) the .corrupt copy. A second corruption overwrites the
+    // previous .corrupt copy.
+    const aside = `${path}.corrupt`;
+    console.warn(`swipe-anything: ${path} is not valid JSON — moving it to ${aside}`);
+    try {
+      await rename(path, aside);
+    } catch {
+      /* two readers raced — one already moved it */
+    }
     return fallback;
   }
 }
@@ -109,27 +128,62 @@ function withFileLock(file, fn) {
   return run;
 }
 
-async function readBody(req) {
-  let body = "";
-  for await (const chunk of req) body += chunk;
-  return body;
-}
+/** Body cap for JSON POSTs — mirrors the image handler's limit (memory-DoS). */
+const JSON_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Returned (after answering) when a body is invalid/too large — distinct
+ *  from any parsed value, so a valid falsy JSON body (`null`, `0`, `false`,
+ *  `""`) can never be mistaken for "already answered". */
+const INVALID_BODY = Symbol("invalid-body");
 
 async function readJsonBody(req, res) {
-  const body = await readBody(req);
+  // Cap before buffering: a declared huge body must not be read at all.
+  const declared = Number(req.headers["content-length"]);
+  if (Number.isFinite(declared) && declared > JSON_MAX_BYTES) {
+    json(res, 413, { error: `body too large (max ${JSON_MAX_BYTES / 1024 / 1024} MB)` });
+    return INVALID_BODY;
+  }
+  let body = "";
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > JSON_MAX_BYTES) {
+      json(res, 413, { error: `body too large (max ${JSON_MAX_BYTES / 1024 / 1024} MB)` });
+      return INVALID_BODY;
+    }
+    body += chunk;
+  }
   try {
     return JSON.parse(body);
   } catch {
     json(res, 400, { error: "invalid JSON" });
-    return null;
+    return INVALID_BODY;
   }
+}
+
+/**
+ * JSON-object body for the data POSTs: answers 400 for invalid JSON AND for
+ * a non-object body (a bare `null`/`0`/`false`/`""` is valid JSON but
+ * meaningless here — `if (!parsed) return;` used to answer nothing and the
+ * request hung until client timeout). Returns INVALID_BODY once answered.
+ */
+async function readJsonObjectBody(req, res) {
+  const parsed = await readJsonBody(req, res);
+  if (parsed === INVALID_BODY) return INVALID_BODY;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    json(res, 400, { error: "body must be a JSON object" });
+    return INVALID_BODY;
+  }
+  return parsed;
 }
 
 /* ---------- MTG helpers ---------- */
 
 function normalizeArchLink(raw) {
   const s = String(raw || "").trim();
-  if (!s) return null;
+  // __proto__ is reserved: assigning it would hit the prototype setter —
+  // nothing persists while the response claims ok (silent data loss).
+  if (!s || s === "__proto__") return null;
   return s.replace(/\/+$/, "");
 }
 
@@ -144,6 +198,17 @@ function normalizeList(value) {
     }
   }
   return out;
+}
+
+/**
+ * MTG pools are plain strings (rich items are geschenke-only, §6.3): an
+ * object would stringify to "[object Object]" and every such card would
+ * then dedup-collide. Answers 400 when the list is not all strings.
+ */
+function mtgStringsOnly(list, field, res) {
+  if (list.every((entry) => typeof entry === "string")) return true;
+  json(res, 400, { error: `${field} must contain plain strings — MTG has no rich items (geschenke does)` });
+  return false;
 }
 
 /* Server-side cache for Scryfall responses (avoids rate limits + CORS issues).
@@ -243,11 +308,12 @@ async function handleMtgSuggestions(req, res, isCommanders) {
     return json(res, 200, { version: data.version || 1, current: data.current || {} });
   }
   // POST
-  const parsed = await readJsonBody(req, res);
-  if (!parsed) return;
+  const parsed = await readJsonObjectBody(req, res);
+  if (parsed === INVALID_BODY) return;
   const archLink = normalizeArchLink(parsed && parsed.archLink);
   if (!archLink) return json(res, 400, { error: "archLink required" });
   if (!Array.isArray(parsed.cards)) return json(res, 400, { error: "cards must be an array" });
+  if (!mtgStringsOnly(parsed.cards, "cards", res)) return;
   return withFileLock(file, async () => {
     const data = await readJson(file, isShared ? { version: 1, current: {}, deck: {}, meta: {} } : { version: 1, current: {} });
     const current = data.current || {};
@@ -284,11 +350,12 @@ async function handleMtgSuggested(req, res, isCommanders) {
     const data = await readJson(file, { version: 1, suggested: {} });
     return json(res, 200, { version: data.version || 1, suggested: data.suggested || {} });
   }
-  const parsed = await readJsonBody(req, res);
-  if (!parsed) return;
+  const parsed = await readJsonObjectBody(req, res);
+  if (parsed === INVALID_BODY) return;
   const archLink = normalizeArchLink(parsed && parsed.archLink);
   if (!archLink) return json(res, 400, { error: "archLink required" });
   if (!Array.isArray(parsed.suggested)) return json(res, 400, { error: "suggested must be an array" });
+  if (!mtgStringsOnly(parsed.suggested, "suggested", res)) return;
   return withFileLock(file, async () => {
     const data = await readJson(file, { version: 1, suggested: {} });
     const suggested = data.suggested || {};
@@ -305,11 +372,12 @@ async function handleMtgLiked(req, res, isCommanders) {
     const data = await readJson(file, { version: 1, liked: {} });
     return json(res, 200, { version: data.version || 1, liked: data.liked || {} });
   }
-  const parsed = await readJsonBody(req, res);
-  if (!parsed) return;
+  const parsed = await readJsonObjectBody(req, res);
+  if (parsed === INVALID_BODY) return;
   const archLink = normalizeArchLink(parsed && parsed.archLink);
   if (!archLink) return json(res, 400, { error: "archLink required" });
   if (!Array.isArray(parsed.liked)) return json(res, 400, { error: "liked must be an array" });
+  if (!mtgStringsOnly(parsed.liked, "liked", res)) return;
   return withFileLock(file, async () => {
     const data = await readJson(file, { version: 1, liked: {} });
     const liked = data.liked || {};
@@ -321,11 +389,12 @@ async function handleMtgLiked(req, res, isCommanders) {
 }
 
 async function handleMtgDeck(req, res) {
-  const parsed = await readJsonBody(req, res);
-  if (!parsed) return;
+  const parsed = await readJsonObjectBody(req, res);
+  if (parsed === INVALID_BODY) return;
   const archLink = normalizeArchLink(parsed && parsed.archLink);
   if (!archLink) return json(res, 400, { error: "archLink required" });
   if (!Array.isArray(parsed.deck)) return json(res, 400, { error: "deck must be an array" });
+  if (!mtgStringsOnly(parsed.deck, "deck", res)) return;
   const file = FILES["mtg-suggestions"];
   return withFileLock(file, async () => {
     const data = await readJson(file, { version: 1, current: {}, deck: {}, meta: {} });
@@ -340,7 +409,10 @@ async function handleMtgDeck(req, res) {
 /* ---------- Geschenke helpers + handlers ---------- */
 
 function normalizeKey(raw) {
-  return String(raw || "").trim().replace(/\/+$/, "");
+  const s = String(raw || "").trim().replace(/\/+$/, "");
+  // Reserved like in normalizeArchLink — `container["__proto__"] = …` would
+  // hit the prototype setter and vanish.
+  return s === "__proto__" ? "" : s;
 }
 
 function normalizeGift(entry) {
@@ -408,6 +480,8 @@ async function handleAgentImage(req, res) {
     if (size > IMAGE_MAX_BYTES) return json(res, 413, { error: "image too large (max 4 MB)" });
     chunks.push(chunk);
   }
+  // A zero-byte body is not an image — storing it would just create a dead asset.
+  if (!size) return json(res, 400, { error: "empty image body" });
 
   const name = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
   await mkdir(ASSETS_DIR, { recursive: true });
@@ -462,8 +536,8 @@ async function handleGeschenkeSuggestions(req, res) {
       meta: data.meta || {},
     });
   }
-  const parsed = await readJsonBody(req, res);
-  if (!parsed) return;
+  const parsed = await readJsonObjectBody(req, res);
+  if (parsed === INVALID_BODY) return;
   const key = normalizeKey(parsed.key);
   if (!key) return json(res, 400, { error: "key required" });
   if (!Array.isArray(parsed.cards)) return json(res, 400, { error: "cards must be an array" });
@@ -491,23 +565,29 @@ async function handleGeschenkeSuggested(req, res) {
     const data = await readJson(file, { version: 1, suggested: {} });
     return json(res, 200, { version: data.version || 1, suggested: data.suggested || {} });
   }
-  const parsed = await readJsonBody(req, res);
-  if (!parsed) return;
+  const parsed = await readJsonObjectBody(req, res);
+  if (parsed === INVALID_BODY) return;
   const key = normalizeKey(parsed.key);
   if (!key) return json(res, 400, { error: "key required" });
   if (!Array.isArray(parsed.suggested)) return json(res, 400, { error: "suggested must be an array" });
-  return withFileLock(file, async () => {
-    const data = await readJson(file, { version: 1, suggested: {} });
-    const suggested = data.suggested || {};
-    // suggested.json holds only not-liked gifts (disjoint from liked.json):
-    // drop any entry that is already in the liked list
-    const likedFile = await readJson(FILES["geschenke-liked"], { version: 1, liked: {} });
-    const likedNames = new Set(((likedFile.liked || {})[key] || []).map((g) => String(g.name || "").trim().toLowerCase()));
-    suggested[key] = normalizeGifts(parsed.suggested).filter((g) => !likedNames.has(g.name.toLowerCase()));
-    const next = { version: data.version || 1, suggested };
-    await writeJson(file, next);
-    return json(res, 200, { ok: true, suggested: next.suggested[key].length });
-  });
+  // Lock BOTH files in a fixed order (suggested → liked, same as the liked
+  // handler) so the disjointness check reads the sibling under its lock —
+  // undo + immediate re-like racing two in-flight saves can no longer
+  // interleave and drop an item.
+  return withFileLock(file, () =>
+    withFileLock(FILES["geschenke-liked"], async () => {
+      const data = await readJson(file, { version: 1, suggested: {} });
+      const suggested = data.suggested || {};
+      // suggested.json holds only not-liked gifts (disjoint from liked.json):
+      // drop any entry that is already in the liked list
+      const likedFile = await readJson(FILES["geschenke-liked"], { version: 1, liked: {} });
+      const likedNames = new Set(((likedFile.liked || {})[key] || []).map((g) => String(g.name || "").trim().toLowerCase()));
+      suggested[key] = normalizeGifts(parsed.suggested).filter((g) => !likedNames.has(g.name.toLowerCase()));
+      const next = { version: data.version || 1, suggested };
+      await writeJson(file, next);
+      return json(res, 200, { ok: true, suggested: next.suggested[key].length });
+    })
+  );
 }
 
 async function handleGeschenkeLiked(req, res) {
@@ -516,23 +596,26 @@ async function handleGeschenkeLiked(req, res) {
     const data = await readJson(file, { version: 1, liked: {} });
     return json(res, 200, { version: data.version || 1, liked: data.liked || {} });
   }
-  const parsed = await readJsonBody(req, res);
-  if (!parsed) return;
+  const parsed = await readJsonObjectBody(req, res);
+  if (parsed === INVALID_BODY) return;
   const key = normalizeKey(parsed.key);
   if (!key) return json(res, 400, { error: "key required" });
   if (!Array.isArray(parsed.liked)) return json(res, 400, { error: "liked must be an array" });
-  return withFileLock(file, async () => {
-    const data = await readJson(file, { version: 1, liked: {} });
-    const liked = data.liked || {};
-    // liked.json holds only liked gifts (disjoint from suggested.json):
-    // drop any entry that is already in the not-liked list
-    const suggestedFile = await readJson(FILES["geschenke-suggested"], { version: 1, suggested: {} });
-    const notLikedNames = new Set(((suggestedFile.suggested || {})[key] || []).map((g) => String(g.name || "").trim().toLowerCase()));
-    liked[key] = normalizeGifts(parsed.liked).filter((g) => !notLikedNames.has(g.name.toLowerCase()));
-    const next = { version: data.version || 1, liked };
-    await writeJson(file, next);
-    return json(res, 200, { ok: true, liked: next.liked[key].length });
-  });
+  // Same fixed lock order as the suggested handler (suggested → liked).
+  return withFileLock(FILES["geschenke-suggested"], () =>
+    withFileLock(file, async () => {
+      const data = await readJson(file, { version: 1, liked: {} });
+      const liked = data.liked || {};
+      // liked.json holds only liked gifts (disjoint from suggested.json):
+      // drop any entry that is already in the not-liked list
+      const suggestedFile = await readJson(FILES["geschenke-suggested"], { version: 1, suggested: {} });
+      const notLikedNames = new Set(((suggestedFile.suggested || {})[key] || []).map((g) => String(g.name || "").trim().toLowerCase()));
+      liked[key] = normalizeGifts(parsed.liked).filter((g) => !notLikedNames.has(g.name.toLowerCase()));
+      const next = { version: data.version || 1, liked };
+      await writeJson(file, next);
+      return json(res, 200, { ok: true, liked: next.liked[key].length });
+    })
+  );
 }
 
 /* ---------- List export (REQUIREMENTS.md §6) ---------- */
@@ -581,7 +664,10 @@ function csvCell(value) {
 function toCsv(items) {
   const lines = [EXPORT_CSV_COLUMNS.join(",")];
   for (const item of items) {
-    const obj = typeof item === "string" ? { name: item } : item;
+    // Defensive (the readList promise): hand-edited files can carry null or
+    // primitive ENTRIES — `obj.name` on null used to throw AFTER writeHead,
+    // and the 500 fallback then killed the server (ERR_HTTP_HEADERS_SENT).
+    const obj = typeof item === "string" ? { name: item } : item && typeof item === "object" ? item : { name: "" };
     lines.push(
       [
         obj.name ?? "",
@@ -715,16 +801,25 @@ async function handleAgentExport(url, res) {
   }
 
   const filename = exportFileName(category, key, list, format);
+  // Node rejects non-latin1/control characters in header values — a CJK key
+  // made writeHead throw ERR_INVALID_CHAR. RFC 6266: ASCII fallback for old
+  // clients, percent-encoded filename* carries the real UTF-8 name. (The
+  // slug only ever yields letters/digits/hyphens, so encodeURIComponent's
+  // output stays within RFC 6266 attr-chars.)
+  const asciiFallback = filename.replace(/[^\x20-\x7e]/g, "-");
   const headers = {
     "Cache-Control": "no-store",
-    "Content-Disposition": `attachment; filename="${filename}"`,
+    "Content-Disposition": `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
   };
+  // Compute the body BEFORE writeHead: a serialization failure must not
+  // leave headers already sent (the 500 fallback would then double-send).
+  const body = format === "csv" ? toCsv(items) : JSON.stringify(items, null, 2);
   if (format === "csv") {
     res.writeHead(200, { ...headers, "Content-Type": "text/csv; charset=utf-8" });
-    return res.end(toCsv(items));
+    return res.end(body);
   }
   res.writeHead(200, { ...headers, "Content-Type": "application/json; charset=utf-8" });
-  return res.end(JSON.stringify(items, null, 2));
+  return res.end(body);
 }
 
 /* ---------- Agent management: delete / clear / reset (REQUIREMENTS.md §6.7) ---------- */
@@ -759,6 +854,71 @@ const FAMILY_PLANS = {
 
 /** Sections carrying swipe progress — a progress reset clears exactly these. */
 const PROGRESS_SECTIONS = ["suggested", "liked"];
+
+/**
+ * Progress pairs: the current-file a reset refills and the progress files
+ * whose items return to it. decide() prunes swiped items from current and
+ * persists them (data.service), so clearing suggested/liked alone would NOT
+ * make the items swipable again — the reset moves them back first
+ * (REQUIREMENTS §6.7). Keep in sync with FAMILY_PLANS.
+ */
+const PROGRESS_PAIRS = {
+  mtg: [
+    { current: "mtg-suggestions", progress: [["mtg-suggested", "suggested"], ["mtg-liked", "liked"]] },
+    { current: "mtg-commander-suggestions", progress: [["mtg-commander-suggested", "suggested"], ["mtg-commander-liked", "liked"]] },
+  ],
+  geschenke: [
+    { current: "geschenke-suggestions", progress: [["geschenke-suggested", "suggested"], ["geschenke-liked", "liked"]] },
+  ],
+};
+
+/**
+ * Moves swiped items (scoped key or every key) back into the current pool of
+ * each pair — BEFORE the progress files are cleared. Dedup by name: items
+ * the client already restored (undo) are not added twice. Restored items
+ * append to the pool; the original pre-swipe order is not recoverable.
+ */
+async function restoreProgress(family, key) {
+  let restored = 0;
+  for (const { current: currentFile, progress } of PROGRESS_PAIRS[family]) {
+    // Gather first (outside the lock): the progress files are only read
+    // here, cleared afterwards by wipeFamily under their own locks.
+    const byKey = new Map();
+    for (const [pFile, section] of progress) {
+      const data = await readJson(FILES[pFile], {});
+      const container = data[section];
+      if (!container || typeof container !== "object") continue;
+      const keys = key === null ? Object.keys(container) : Object.hasOwn(container, key) ? [key] : [];
+      for (const k of keys) {
+        const bucket = byKey.get(k) || [];
+        if (Array.isArray(container[k])) bucket.push(...container[k]);
+        byKey.set(k, bucket);
+      }
+    }
+    if (!byKey.size) continue;
+    await withFileLock(FILES[currentFile], async () => {
+      const currentData = await readJson(FILES[currentFile], { version: 1, current: {} });
+      const current = currentData.current || {};
+      let touched = false;
+      for (const [k, list] of byKey) {
+        const have = new Set(readList(current, k).map(entryName));
+        const additions = [];
+        for (const item of list) {
+          const n = entryName(item);
+          if (!n || have.has(n)) continue;
+          have.add(n);
+          additions.push(item);
+        }
+        if (!additions.length) continue;
+        current[k] = readList(current, k).concat(additions);
+        restored += additions.length;
+        touched = true;
+      }
+      if (touched) await writeJson(FILES[currentFile], currentData);
+    });
+  }
+  return restored;
+}
 
 /**
  * Deletes `key` (or every key when key === null) from the given sections of
@@ -830,11 +990,16 @@ async function handleAgentManagement(url, path, res) {
   }
 
   if (path === "/__agent/progress") {
-    const { removed } = await wipeFamily(CATEGORY_FAMILY[category], PROGRESS_SECTIONS, key);
+    const family = CATEGORY_FAMILY[category];
+    // Restore first, then clear: swiped items return to the pool so the
+    // whole category is swipable again (REQUIREMENTS §6.7).
+    const restored = await restoreProgress(family, key);
+    const { removed } = await wipeFamily(family, PROGRESS_SECTIONS, key);
     return json(res, 200, {
       ok: true,
       category,
       key,
+      restored,
       cleared: { suggested: removed.suggested, liked: removed.liked },
     });
   }
@@ -952,8 +1117,8 @@ function handleAgentManifest(res) {
         },
         resetProgress: {
           delete: 'DELETE /__agent/progress?category=<id>&key=<k>',
-          note: 'Clears suggested+liked for the key — or for the whole category when key is omitted — so every item can be swiped again; current/deck/given/meta are untouched.',
-          returns: '{ ok, category, key, cleared: { suggested, liked } }',
+          note: 'Clears suggested+liked for the key — or for the whole category when key is omitted — so every item can be swiped again; current/deck/given/meta are untouched. Swiped items are moved BACK into current first (the app prunes them from the pool on swipe), then the progress files are cleared — restored items append to the pool, the original pre-swipe order is not recoverable.',
+          returns: '{ ok, category, key, restored, cleared: { suggested, liked } } — restored = items returned to the pool',
         },
         deleteAll: {
           delete: 'DELETE /__agent/all',
@@ -1042,6 +1207,13 @@ const server = createServer(async (req, res) => {
       return await handleAgentManagement(url, path, res);
     }
 
+    // Data routes speak GET/POST only — PUT/DELETE etc. must not mutate
+    // data through a method-agnostic handler (they used to fall into the
+    // POST branch).
+    if (/^\/(mtg|geschenke)\//.test(path) && req.method !== "GET" && req.method !== "POST") {
+      return json(res, 405, { error: "method not allowed; data routes take GET or POST" });
+    }
+
     if (req.method === "POST" && path === "/mtg/deck") {
       return await handleMtgDeck(req, res);
     }
@@ -1101,7 +1273,15 @@ const server = createServer(async (req, res) => {
     res.end("Not found");
   } catch (error) {
     console.error("Server error:", error);
-    json(res, 500, { error: String(error && error.message || error) });
+    // A handler may fail AFTER writeHead already went out — a second
+    // writeHead here would throw ERR_HTTP_HEADERS_SENT unhandled and kill
+    // the whole process (this is how one bad export once took the server
+    // down). Never double-send; close the response instead.
+    if (!res.headersSent) {
+      json(res, 500, { error: String(error && error.message || error) });
+    } else {
+      res.end();
+    }
   }
 });
 
