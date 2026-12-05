@@ -46,11 +46,14 @@ services:
         condition: service_healthy
     networks:
       - swipe-network
-    # sh -c so the compose $$ escape expands at runtime: the token never
-    # appears in argv/ps. Accepted limit: env_file still places
-    # TUNNEL_TOKEN into the container env (visible via docker inspect).
-    entrypoint: ["sh", "-c"]
-    command: ["cloudflared tunnel --no-autoupdate run --token \"$$TUNNEL_TOKEN\""]
+    # cloudflared reads the token from the TUNNEL_TOKEN environment
+    # variable (verified on 2026.10.3: running without --token and with an
+    # invalid env value fails with "Provided Tunnel token is not valid"),
+    # so no --token flag and no shell wrapper are needed — the image is
+    # distroless (no sh) and the token stays out of argv/ps. Accepted
+    # limit: env_file still places TUNNEL_TOKEN into the container env
+    # (visible via docker inspect).
+    command: ["tunnel", "--no-autoupdate", "run"]
     logging:
       driver: json-file
       options:
