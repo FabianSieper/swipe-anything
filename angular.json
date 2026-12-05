@@ -32,6 +32,13 @@
             "styles": [
               "src/styles.scss"
             ],
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "data/seed",
+                "output": "/seed"
+              }
+            ],
             "scripts": []
           },
           "configurations": {
