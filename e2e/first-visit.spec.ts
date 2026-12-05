@@ -40,11 +40,32 @@ test.describe('First-visit how-to', () => {
     await expect(howto).toContainText('/__agent');
     await expect(page.locator('.overlay.show')).toHaveCount(0);
 
-    // An agent fills a pool → reload → the app is usable again.
+    // An agent fills a pool → reload → the app is usable again: tiles back,
+    // no error overlay covering the start screen (the wiped MTG default
+    // category must not block reaching the healthy family).
     await request.post('/geschenke/suggestions', { data: { key: 'anna', cards: ['Kerze'] } });
     await page.reload();
     await expect(page.locator('.howto-card')).toHaveCount(0);
     await expect(page.locator('.mode-option').first()).toBeVisible();
+    await expect(page.locator('.overlay.show')).toHaveCount(0);
+
+    await resetData(request);
+  });
+
+  test('a broken default category must not block the start screen', async ({ page, request }) => {
+    // Corrupt the MTG file while geschenke stays healthy: the boot load of
+    // the default category fails, but the start screen must survive and the
+    // healthy family must be reachable.
+    writeFileSync(join(process.cwd(), 'data', 'mtg', 'suggestions.json'), '{ not json');
+    await page.goto('/');
+    await expect(page.locator('.mode-option').first()).toBeVisible();
+    await expect(page.locator('.overlay.show')).toHaveCount(0);
+
+    // Pick Geschenke → the app loads and swipes.
+    await page.locator('.mode-option[data-category="geschenke"]').click();
+    await expect(page.locator('.mode-select')).toHaveClass(/dismissed/);
+    await expect(page.locator('.card.top .card-name')).toBeVisible();
+    await expect(page.locator('.overlay.show')).toHaveCount(0);
 
     await resetData(request);
   });

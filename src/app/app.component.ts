@@ -70,7 +70,11 @@ import { isRingSurface } from './ui/ring-surfaces';
       }
 
       @if (error(); as e) {
-        @if (data.firstVisit() !== true) {
+        @if (ui.modeSelectDismissed()) {
+          <!-- The start screen survives boot errors (REQUIREMENTS §2): while
+               mode-select is up it owns the session, so a broken default
+               category must not block reaching a healthy one. The overlay
+               only appears once the user is actually in the app. -->
           <div class="overlay show" role="alertdialog" aria-modal="true">
             <div class="overlay-card">
               <div class="emoji">🔌</div>

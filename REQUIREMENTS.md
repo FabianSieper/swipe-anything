@@ -40,13 +40,18 @@ emoji + localized name, never by separate colour schemes.
    Geschenke person (`'swipe-geschenke-person'`).
 4. While the modal/menu owns keys, global shortcuts are suppressed.
 5. **First visit**: when no category pool carries a single item (checked
-   once per page load across all three suggestions files), the start screen
-   shows a minimalist how-to card instead of the category tiles — wider
-   than a card, centred, app-like paper styling, not swipable, and a ring
-   surface for the cursor ring. It names the agent entry point
-   (`GET /__agent`) and follows the browser language (de/en); the empty-pool
-   load error is suppressed while it shows. The app becomes usable only
-   after an agent fills a pool and the page is reloaded (§6).
+   once per page load across every registered category's suggestions file —
+   derived from the registry, so new categories are detected automatically),
+   the start screen shows a minimalist how-to card instead of the category
+   tiles — wider than a card, centred, app-like paper styling, not swipable,
+   and a ring surface for the cursor ring. It names the agent entry point
+   (`GET /__agent`) and follows the browser language (de/en). While the
+   one-shot check is in flight the screen shows the logo only — no tiles,
+   no how-to, no overlay flash. The start screen survives boot errors: a
+   broken default category never covers the tiles (the error overlay only
+   appears once the user is inside the app), so a partially-filled app stays
+   reachable. The app becomes usable once an agent fills a pool and the page
+   is reloaded (§6).
 
 ## 3. Swipe session (all categories)
 

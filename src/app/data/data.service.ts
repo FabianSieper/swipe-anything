@@ -321,12 +321,15 @@ export class DataService implements OnDestroy {
   async checkFirstVisit(): Promise<void> {
     if (this._firstVisit() !== null) return; // already checked this page load
     try {
-      const files = await Promise.all([
-        fetchJSON('/mtg/suggestions.json'),
-        fetchJSON('/mtg/commander-suggestions.json'),
-        fetchJSON('/geschenke/suggestions.json'),
-      ]);
-      this._firstVisit.set(allPoolsEmpty(files));
+      // One suggestions file per registered category — derived from the
+      // registry (+ each family's adapter), so a new category is picked up
+      // automatically (REQUIREMENTS §2.5, categories.ts extension point).
+      const sources = await Promise.all(
+        CATEGORIES.map((cat) =>
+          fetchJSON(this.adapters[cat.family].endpoints(cat.feature).suggestions)
+        )
+      );
+      this._firstVisit.set(allPoolsEmpty(sources));
     } catch {
       /* fail open — see doc */
     }

@@ -51,7 +51,7 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
               <code>GET /__agent</code>
             </div>
           </div>
-        } @else {
+        } @else if (data.firstVisit() === false) {
           <p class="mode-select-sub">{{ strings().modeSelectSub }}</p>
 
           <div class="mode-select-options">
@@ -69,6 +69,8 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
             }
           </div>
         }
+        <!-- While the one-shot first-visit check is in flight: logo only —
+             neither tiles nor the how-to card may flash before it settles. -->
       </div>
     </div>
   `,
