@@ -121,7 +121,9 @@ emoji + localized name, never by separate colour schemes.
    hidden 3D stand-in — the **stage card itself** as a soft mid-tone colour
    wash. The stand-in renders on its own layer that the main camera does not
    draw (it used to peek out at the receding edge of a tilted card) and its
-   texture loads with CORS (a tainted canvas kills the upload).
+   texture loads with CORS (a tainted canvas kills the upload). The stand-in
+   is a true mirror — the card image's top maps to the far end of the water
+   column (pixel-verified; the orientation is correct, do not flip it).
 3. **Cursor ring**: a ring that lies on the 3D surface under the pointer
    (gallery slab, the copper sun ball or water), oriented along the local
    surface normal — flat where the surface is flat, tilted/foreshortened
