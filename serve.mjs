@@ -546,6 +546,19 @@ function entryName(entry) {
   return name.trim().toLowerCase();
 }
 
+/**
+ * Hand-edited data files can carry wrong types; the export reads defensively
+ * (like the client loaders) and never throws.
+ */
+function readList(container, key) {
+  const value = container && typeof container === "object" ? container[key] : undefined;
+  return Array.isArray(value) ? value : [];
+}
+
+function hasKey(container, key) {
+  return !!container && typeof container === "object" && key in container;
+}
+
 /** The set of normalized names of a list (for exclusion/dedup). */
 function normalizedNames(list) {
   const out = new Set();
@@ -569,12 +582,12 @@ function toCsv(items) {
     const obj = typeof item === "string" ? { name: item } : item;
     lines.push(
       [
-        obj.name || "",
-        obj.description || "",
+        obj.name ?? "",
+        obj.description ?? "",
         Array.isArray(obj.tags) ? obj.tags.join("; ") : "",
-        obj.image || "",
-        obj.icon || "",
-        obj.price || "",
+        obj.image ?? "",
+        obj.icon ?? "",
+        obj.price ?? "",
       ]
         .map(csvCell)
         .join(",")
@@ -587,8 +600,10 @@ function toCsv(items) {
 function exportFileName(category, key, list, format) {
   const slug =
     String(key)
+      .normalize("NFD")
+      .replace(/\p{M}+/gu, "")
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 40)
       .replace(/-+$/g, "") || "list";
@@ -603,8 +618,12 @@ function exportFileName(category, key, list, format) {
 async function handleAgentExport(url, res) {
   const category = url.searchParams.get("category") || "";
   const key = (url.searchParams.get("key") || "").trim();
-  const list = url.searchParams.get("list") || "unswiped";
-  const format = url.searchParams.get("format") || "json";
+  // An empty value (list=) is bad input, not "absent" — only a missing
+  // parameter falls back to the default.
+  const rawList = url.searchParams.get("list");
+  const list = rawList === null ? "unswiped" : rawList;
+  const rawFormat = url.searchParams.get("format");
+  const format = rawFormat === null ? "json" : rawFormat;
 
   if (!EXPORT_LISTS.includes(list)) {
     return json(res, 400, { error: `list must be one of: ${EXPORT_LISTS.join(", ")}` });
@@ -633,28 +652,28 @@ async function handleAgentExport(url, res) {
     const shared = await readJson(FILES["mtg-suggestions"], { version: 1, current: {}, deck: {} });
     const sugg = await readJson(isCommanders ? FILES["mtg-commander-suggested"] : FILES["mtg-suggested"], { version: 1, suggested: {} });
     const lkd = await readJson(isCommanders ? FILES["mtg-commander-liked"] : FILES["mtg-liked"], { version: 1, liked: {} });
-    current = (suggFile.current || {})[key] || [];
-    suggested = (sugg.suggested || {})[key] || [];
-    liked = (lkd.liked || {})[key] || [];
-    excluded = (shared.deck || {})[key] || [];
+    current = readList(suggFile.current, key);
+    suggested = readList(sugg.suggested, key);
+    liked = readList(lkd.liked, key);
+    excluded = readList(shared.deck, key);
     known =
-      key in (suggFile.current || {}) ||
-      key in (sugg.suggested || {}) ||
-      key in (lkd.liked || {}) ||
-      key in (shared.deck || {});
+      hasKey(suggFile.current, key) ||
+      hasKey(sugg.suggested, key) ||
+      hasKey(lkd.liked, key) ||
+      hasKey(shared.deck, key);
   } else if (category === "geschenke") {
     const suggFile = await readJson(FILES["geschenke-suggestions"], { version: 1, current: {}, given: {}, meta: {} });
     const sugg = await readJson(FILES["geschenke-suggested"], { version: 1, suggested: {} });
     const lkd = await readJson(FILES["geschenke-liked"], { version: 1, liked: {} });
-    current = (suggFile.current || {})[key] || [];
-    suggested = (sugg.suggested || {})[key] || [];
-    liked = (lkd.liked || {})[key] || [];
-    excluded = (suggFile.given || {})[key] || [];
+    current = readList(suggFile.current, key);
+    suggested = readList(sugg.suggested, key);
+    liked = readList(lkd.liked, key);
+    excluded = readList(suggFile.given, key);
     known =
-      key in (suggFile.current || {}) ||
-      key in (suggFile.meta || {}) ||
-      key in (sugg.suggested || {}) ||
-      key in (lkd.liked || {});
+      hasKey(suggFile.current, key) ||
+      hasKey(suggFile.meta, key) ||
+      hasKey(sugg.suggested, key) ||
+      hasKey(lkd.liked, key);
   } else {
     return json(res, 400, { error: "unknown category" });
   }

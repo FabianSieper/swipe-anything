@@ -14,6 +14,8 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { resetData, openApp } from './helpers';
 
 const EXPORT_URL = '/__agent/export';
@@ -101,6 +103,12 @@ test.describe('Agent export', () => {
     const badList = await request.get(exportQuery({ category: 'geschenke', key: 'x', list: 'bogus' }));
     expect(badList.status()).toBe(400);
 
+    // An explicitly empty list/format is bad, not "absent".
+    const emptyList = await request.get('/__agent/export?category=geschenke&key=x&list=');
+    expect(emptyList.status()).toBe(400);
+    const emptyFormat = await request.get('/__agent/export?category=geschenke&key=x&format=');
+    expect(emptyFormat.status()).toBe(400);
+
     const badCategory = await request.get(exportQuery({ category: 'nope', key: 'x', list: 'liked' }));
     expect(badCategory.status()).toBe(400);
 
@@ -109,6 +117,30 @@ test.describe('Agent export', () => {
 
     const unknownKey = await request.get(exportQuery({ category: 'geschenke', key: 'ghost', list: 'liked' }));
     expect(unknownKey.status()).toBe(404);
+  });
+
+  test('malformed data degrades to empty lists instead of 500', async ({ request }) => {
+    // Hand-edited files can carry wrong types; the export must not crash.
+    writeFileSync(
+      join(process.cwd(), 'data', 'geschenke', 'suggestions.json'),
+      JSON.stringify({ version: 1, current: { 'export-probe': 'not-an-array' }, given: {}, meta: { 'export-probe': {} } })
+    );
+    const res = await request.get(exportQuery({ category: 'geschenke', key: 'export-probe', list: 'unswiped' }));
+    expect(res.status()).toBe(200);
+    expect(await res.json()).toEqual([]);
+
+    // A numeric price in a hand-edited liked file still round-trips into CSV.
+    writeFileSync(
+      join(process.cwd(), 'data', 'geschenke', 'liked.json'),
+      JSON.stringify({ version: 1, liked: { 'export-probe': [{ name: 'Uhr', price: 0 }] } })
+    );
+    const csv = await (
+      await request.get(exportQuery({ category: 'geschenke', key: 'export-probe', list: 'liked', format: 'csv' }))
+    ).text();
+    // 6 columns → 5 separators before the price.
+    expect(csv.replace(/^\uFEFF/, '').trim().endsWith('Uhr,,,,,0')).toBe(true);
+
+    await resetData(request);
   });
 
   test('the manifest documents the export endpoint', async ({ request }) => {
@@ -147,6 +179,16 @@ test.describe('Agent export', () => {
     await page.locator('[data-export]').click();
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('.card.top .card-name')).toHaveText('Kerze');
+
+    // The CSV format applies to the next download too.
+    await page.locator('.export-format-btn', { hasText: 'CSV' }).click();
+    const [csvDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.export-option', { hasText: 'Noch offene Ideen' }).click(),
+    ]);
+    expect(csvDownload.suggestedFilename()).toBe('swipe-geschenke-export-probe-unswiped.csv');
+
+    await page.locator('[data-export]').click();
     await page.keyboard.press('Escape');
     await expect(page.locator('.export-menu.open')).toHaveCount(0);
   });

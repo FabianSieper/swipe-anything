@@ -46,8 +46,10 @@ export function exportFileName(
 ): string {
   const slug =
     key
+      .normalize('NFD')
+      .replace(/\p{M}+/gu, '') // combining marks: ü → u, no holes in the slug
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/[^\p{L}\p{N}]+/gu, '-') // keep Unicode letters/digits (Иван stays readable)
       .replace(/^-+|-+$/g, '')
       .slice(0, 40)
       .replace(/-+$/g, '') || 'list';

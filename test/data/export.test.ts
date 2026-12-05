@@ -25,6 +25,14 @@ describe('export helpers', () => {
     );
   });
 
+  it('keeps German umlauts readable (combining marks stripped, no holes)', () => {
+    expect(exportFileName('geschenke', 'Müller', 'liked', 'json')).toBe('swipe-geschenke-muller-liked.json');
+  });
+
+  it('keeps non-Latin keys readable instead of collapsing to "list"', () => {
+    expect(exportFileName('geschenke', 'Иван', 'swiped', 'csv')).toBe('swipe-geschenke-иван-swiped.csv');
+  });
+
   it('truncates long keys so the filename stays sane', () => {
     const name = exportFileName('mtg-cards', 'x'.repeat(200), 'swiped', 'csv');
     expect(name.endsWith('-swiped.csv')).toBe(true);
