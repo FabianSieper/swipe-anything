@@ -1,0 +1,13 @@
+.git
+node_modules
+dist
+out-tsc
+.angular
+test-results
+playwright-report
+coverage
+data/mtg
+data/geschenke
+data/assets
+*.log
+.DS_Store

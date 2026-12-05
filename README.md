@@ -189,6 +189,31 @@ swipe-anything/
 | `←` / `→` (while zoomed) | decide while zoomed |
 | `Escape` | close zoom / panels / picker / hover preview / error overlay |
 
+## Deployment (Raspberry Pi)
+
+The Pi runs the stack as its own Docker Compose project, isolated from the
+other projects there (own bridge network `swipe-network`, own container
+names, app port bound to `127.0.0.1:4300` only). Public access goes through
+a dedicated Cloudflare tunnel (`swipe.sieper.uk`), whose token lives in the
+gitignored `.env` on the Pi — never in the repo.
+
+```bash
+git clone https://github.com/FabianSieper/swipe-anything.git
+cd swipe-anything
+echo 'TUNNEL_TOKEN=<token from the Cloudflare Zero Trust portal>' > .env
+task run        # build (first run) + start app and tunnel
+```
+
+- `task run | stop | logs | status | build` — same shape as the other
+  projects' Taskfiles.
+- The stack survives Pi reboots via `restart: unless-stopped` (the Docker
+  daemon is enabled at boot); no systemd unit.
+- `docker-entrypoint.sh` provisions `data/mtg` + `data/geschenke` from the
+  committed `data/seed/` snapshots on first boot; the bind-mounted `./data`
+  keeps swipe state in the repo folder across container recreation.
+- Load: the server only serves static files and the JSON API — all
+  rendering/animation happens in the browser, so the Pi stays idle.
+
 ## Development
 
 - Changes to the core logic → `src/app/core/` (with tests in `test/core/`).

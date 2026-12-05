@@ -24,6 +24,9 @@ data/mtg/
 data/geschenke/
 data/assets/
 
+# Deployment secrets (Cloudflare tunnel token on the Pi) — never commit
+.env
+
 # Playwright artifacts
 test-results/
 playwright-report/

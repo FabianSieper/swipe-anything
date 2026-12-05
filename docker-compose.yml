@@ -1,0 +1,37 @@
+# Raspberry Pi deployment (see README "Deployment"). Isolation rules:
+# - own compose project (directory), own bridge network, own container
+#   names — nothing here collides with the other projects on the Pi.
+# - the app port is bound to 127.0.0.1 only (debug access on the Pi); the
+#   public route is the Cloudflare tunnel, which reaches the app over the
+#   internal network.
+# - restart: unless-stopped on both services — the Docker daemon is
+#   enabled at boot, so the stack comes back after a Pi restart (same
+#   mechanism as the other projects on the Pi).
+services:
+  swipe-app:
+    build: .
+    container_name: swipe-anything-app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4300:4173"
+    volumes:
+      - ./data:/app/data
+    networks:
+      - swipe-network
+
+  swipe-tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: swipe-anything-tunnel
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      swipe-app:
+        condition: service_started
+    networks:
+      - swipe-network
+    command: ["tunnel", "--no-autoupdate", "run", "--token", "${TUNNEL_TOKEN}"]
+
+networks:
+  swipe-network:
+    driver: bridge
+    name: swipe-network

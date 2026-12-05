@@ -1,0 +1,32 @@
+version: "3"
+
+# Same command shape as the other projects on the Pi (run / stop / logs).
+# The stack survives Pi restarts via the compose `restart: unless-stopped`
+# policy (the Docker daemon is enabled at boot) — no systemd unit needed.
+
+tasks:
+  build:
+    desc: "Build the app image (first run or after a git pull)"
+    cmds:
+      - "docker compose build"
+
+  run:
+    desc: "Start the app + Cloudflare tunnel in the background (builds if needed)"
+    cmds:
+      - "docker compose down"
+      - "docker compose up -d --build"
+
+  stop:
+    desc: "Stop everything"
+    cmds:
+      - "docker compose down"
+
+  logs:
+    desc: "Follow the service logs"
+    cmds:
+      - "docker compose logs -f"
+
+  status:
+    desc: "Container status"
+    cmds:
+      - "docker compose ps"
