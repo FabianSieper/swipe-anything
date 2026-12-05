@@ -252,10 +252,28 @@ async function handleMtgSuggestions(req, res, isCommanders) {
     const data = await readJson(file, isShared ? { version: 1, current: {}, deck: {}, meta: {} } : { version: 1, current: {} });
     const current = data.current || {};
     current[archLink] = normalizeList(parsed.cards);
+    const deck = data.deck || {};
+    // Auto-register the key (REQUIREMENTS.md §6.2): the deck section of the
+    // SHARED file is the MTG candidate list for both features, so a key POSTed
+    // here (even for commanders) must appear there — the picker never needs a
+    // script run. An existing deck list is never touched.
+    if (!(archLink in deck)) deck[archLink] = [];
     const next = isShared
-      ? { version: data.version || 1, current, deck: data.deck || {}, meta: data.meta || {} }
+      ? { version: data.version || 1, current, deck, meta: data.meta || {} }
       : { version: data.version || 1, current };
     await writeJson(file, next);
+    if (!isShared) {
+      // Commander pools live in their own file, but the picker's deck list is
+      // the shared one — mirror the auto-registration there too.
+      await withFileLock(FILES["mtg-suggestions"], async () => {
+        const shared = await readJson(FILES["mtg-suggestions"], { version: 1, current: {}, deck: {}, meta: {} });
+        const sharedDeck = shared.deck || {};
+        if (!(archLink in sharedDeck)) {
+          sharedDeck[archLink] = [];
+          await writeJson(FILES["mtg-suggestions"], { version: shared.version || 1, current: shared.current || {}, deck: sharedDeck, meta: shared.meta || {} });
+        }
+      });
+    }
     return json(res, 200, { ok: true, cards: next.current[archLink].length });
   });
 }
@@ -369,7 +387,12 @@ async function handleGeschenkeSuggestions(req, res) {
     const data = await readJson(file, { version: 1, current: {}, given: {}, meta: {} });
     const current = data.current || {};
     current[key] = normalizeGifts(parsed.cards);
-    const next = { version: data.version || 1, current, given: data.given || {}, meta: data.meta || {} };
+    const meta = data.meta || {};
+    // Auto-register the person (REQUIREMENTS.md §6.2): the meta section is the
+    // Geschenke candidate list; an HTTP-only agent must be able to surface a
+    // new person without scripts/add-person.mjs. Existing meta stays untouched.
+    if (!(key in meta)) meta[key] = {};
+    const next = { version: data.version || 1, current, given: data.given || {}, meta };
     await writeJson(file, next);
     return json(res, 200, { ok: true, cards: next.current[key].length });
   });
@@ -425,6 +448,85 @@ async function handleGeschenkeLiked(req, res) {
   });
 }
 
+/* ---------- Agent interface ---------- */
+
+/**
+ * The agent's discovery entry point (REQUIREMENTS.md §6): a machine-readable
+ * manifest so a locally running agent can fill the app with zero user
+ * involvement. The served HTML links it via
+ * `<meta name="swipe-agent" content="/__agent">`. The category list mirrors
+ * src/app/data/categories.ts (the UI registry) — keep both in sync.
+ */
+function handleAgentManifest(res) {
+  json(res, 200, {
+    name: 'swipe-anything',
+    version: 1,
+    summary:
+      'Local swipe app (MTG cards, MTG commanders, gifts). A local AI agent fills the suggestion pools over plain HTTP; the user only names the topic. Pools persist as JSON files under data/<family>/ and survive browser sessions and server restarts.',
+    baseUrl: '/',
+    discovery: {
+      manifest: 'GET /__agent',
+      htmlMarker: 'meta[name="swipe-agent"]',
+    },
+    categories: [
+      {
+        id: 'mtg-cards',
+        family: 'mtg',
+        emoji: '🃏',
+        keyField: 'archLink',
+        keyHint: 'stable deck id, e.g. an Archidekt deck URL',
+        itemForm: 'string (card name); art/prices resolve lazily via /mtg/card',
+        endpoints: {
+          suggestions: { get: 'GET /mtg/suggestions', post: 'POST /mtg/suggestions', body: '{ archLink, cards: string[] }' },
+          suggested: { get: 'GET /mtg/suggested', post: 'POST /mtg/suggested', body: '{ archLink, suggested: string[] }' },
+          liked: { get: 'GET /mtg/liked', post: 'POST /mtg/liked', body: '{ archLink, liked: string[] }' },
+        },
+      },
+      {
+        id: 'mtg-commanders',
+        family: 'mtg',
+        emoji: '👑',
+        keyField: 'archLink',
+        keyHint: 'stable deck id, e.g. an Archidekt deck URL',
+        itemForm: 'string (card name); art/prices resolve lazily via /mtg/card',
+        endpoints: {
+          suggestions: { get: 'GET /mtg/commander-suggestions', post: 'POST /mtg/commander-suggestions', body: '{ archLink, cards: string[] }' },
+          suggested: { get: 'GET /mtg/commander-suggested', post: 'POST /mtg/commander-suggested', body: '{ archLink, suggested: string[] }' },
+          liked: { get: 'GET /mtg/commander-liked', post: 'POST /mtg/commander-liked', body: '{ archLink, liked: string[] }' },
+        },
+      },
+      {
+        id: 'geschenke',
+        family: 'geschenke',
+        emoji: '🎁',
+        keyField: 'key',
+        keyHint: 'person slug, e.g. "anna"',
+        itemForm: 'string or object (the object form carries description and, from the rich-item API on, tags/image/icon/price)',
+        endpoints: {
+          suggestions: { get: 'GET /geschenke/suggestions', post: 'POST /geschenke/suggestions', body: '{ key, cards: (string|object)[] }' },
+          suggested: { get: 'GET /geschenke/suggested', post: 'POST /geschenke/suggested', body: '{ key, suggested: (string|object)[] }' },
+          liked: { get: 'GET /geschenke/liked', post: 'POST /geschenke/liked', body: '{ key, liked: (string|object)[] }' },
+        },
+      },
+    ],
+    itemSchema: {
+      note: 'An item is a plain string (the name) or an object. Only name is required; every other field is optional. Items without a name are dropped silently — the response count reflects the survivors.',
+      fields: {
+        name: { type: 'string', required: true },
+        description: { type: 'string', optional: true, families: ['geschenke'] },
+      },
+    },
+    pool: 'swipe pool = current[key] minus deck[key] (MTG, exclusion list) / given[key] (Geschenke) / minus suggested[key].',
+    workflow: [
+      '1. GET /__agent (this manifest) — or read meta[name="swipe-agent"] from the served HTML.',
+      '2. POST /<family>/suggestions with the category\'s keyField and a cards array (itemSchema).',
+      '3. A brand-new key auto-registers itself (MTG: empty deck entry in the shared suggestions file; Geschenke: empty meta entry) and appears in the app picker; existing deck lists/meta are never touched.',
+      '4. Reload the page (the next load picks the pool up); swipes write back to suggested/liked automatically and persist.',
+    ],
+    persistence: 'data/<family>/*.json on the server, atomic writes, shared by browser and agent.',
+  });
+}
+
 /* ---------- Test helper: restore the seed snapshots ---------- */
 
 /**
@@ -465,6 +567,10 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "POST" && path === "/__test/reset") {
       return await handleTestReset(res);
+    }
+
+    if (req.method === "GET" && path === "/__agent") {
+      return handleAgentManifest(res);
     }
 
     if (req.method === "POST" && path === "/mtg/deck") {

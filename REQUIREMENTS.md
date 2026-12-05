@@ -141,14 +141,37 @@ emoji + localized name, never by separate colour schemes.
    hidden, app continues) when WebGL is unavailable.
 5. Mobile layout: the stage and UI adapt to small viewports.
 
-## 6. Non-goals
+## 6. Agent interface (local agents, background)
+
+1. **Self-describing**: `GET /__agent` returns a machine-readable manifest
+   (categories, key fields, endpoints, item schema, workflow, persistence).
+   The served HTML links it via `<meta name="swipe-agent" content="/__agent">`,
+   so an agent that only looks at the page source discovers the contract
+   without the user doing anything.
+2. **Filling**: an agent POSTs a pool per category (`/mtg/suggestions` with
+   `archLink`, `/geschenke/suggestions` with `key`, …). Per item only `name`
+   is required; every other field is optional; items without a name are
+   dropped silently (the response count reflects the survivors). A brand-new
+   key auto-registers itself on that POST — MTG gets an empty `deck` entry in
+   the shared suggestions file, Geschenke an empty `meta` entry — so it shows
+   up in the picker without any script run (labels fall back to the key until
+   meta supplies a name); existing deck lists/meta are never touched.
+3. **Persistence**: pools and swipe results live in `data/<family>/*.json`
+   (atomic writes), shared by browser and agent; they survive browser
+   sessions and server restarts. The app picks a filled pool up on the next
+   page load.
+4. **Invisible to the user**: no agent machinery in the UI — the contract is
+   the only agent-facing surface.
+
+## 7. Non-goals
 
 - No automatic Archidekt sync (copy/paste is manual).
 - No accounts, no cloud — local server only; offline except the Scryfall CDN.
-- No in-app LLM integration — agents fill the suggestion files (skills).
+- No in-app LLM integration — agents talk to the documented HTTP contract
+  (§6) and fill the suggestion files (skills); the app never calls a model.
 - No card/gift editing in the app (read & decide tool).
 
-## 7. Verification seams
+## 8. Verification seams
 
 - **Unit (Vitest)**: `test/core`, `test/data` — pool, session machine,
   bookkeeping, copy formats, adapters/storage.
