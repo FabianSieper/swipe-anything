@@ -168,6 +168,17 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.ui.pickerMenuOpen() || this.ui.categoryMenuOpen() || this.ui.exportMenuOpen()) return;
 
     if (event.key === ' ' || event.code === 'Space') {
+      // Space is a button/link activation key: when a *visible* interactive
+      // element has focus, let the native activation happen — keyboard users
+      // must be able to press the focused button (review finding). A hidden
+      // leftover focus (e.g. the mode tile after the start screen closed via
+      // visibility:hidden) does not count, so Space still zooms there.
+      const active = document.activeElement;
+      const nativeActivation =
+        active instanceof HTMLElement &&
+        active.matches('button, a[href], input, select, textarea, [role="button"], [tabindex]') &&
+        getComputedStyle(active).visibility !== 'hidden';
+      if (nativeActivation) return;
       event.preventDefault();
       this.data.toggleZoom();
       return;

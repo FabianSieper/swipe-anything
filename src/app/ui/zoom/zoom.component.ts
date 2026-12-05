@@ -50,8 +50,12 @@ export class ZoomComponent {
 
   /** Card art from the cache the stage populated (not re-fetched here). */
   private readonly cached = computed(() => {
-    // Depend on zoomed + name so the cache is read when the overlay opens.
+    // Depend on zoomed + name + the cache revision: the cache map itself is
+    // not reactive, so a slow art fetch landing while the overlay is open
+    // must still re-render it (review finding — it used to stay 🃏 until
+    // the overlay was closed and reopened).
     this.data.zoomed();
+    this.data.cacheRevision();
     return this.data.getCachedCard(this.name());
   });
 

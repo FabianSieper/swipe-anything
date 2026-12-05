@@ -4,6 +4,7 @@ import { DataService } from '../../src/app/data/data.service';
 import { UiService } from '../../src/app/ui/ui.service';
 import { mtgAdapter } from '../../src/app/data/mtg-adapter';
 import { geschenkeAdapter } from '../../src/app/data/geschenke-adapter';
+import { setStoredMtgDeck, setStoredGeschenkePerson } from '../../src/app/data/storage';
 
 /**
  * Builds a DataService inside an injection context (it injects UiService).
@@ -49,6 +50,15 @@ function mockFetch(routes: Record<string, any>): RecordedRequest[] {
   return requests;
 }
 
+/**
+ * Flushes pending promise continuations. Fake timers do not touch the real
+ * microtask queue, so promise chains (e.g. the serialized persist queue)
+ * need explicit draining.
+ */
+async function flushPromises(): Promise<void> {
+  for (let i = 0; i < 25; i += 1) await Promise.resolve();
+}
+
 const DECK = 'https://archidekt.com/decks/1';
 
 const MTG_ROUTES = {
@@ -60,6 +70,11 @@ const MTG_ROUTES = {
   },
   '/mtg/suggested.json': { version: 1, suggested: { [DECK]: ['Counterspell'] } },
   '/mtg/liked.json': { version: 1, liked: { [DECK]: [] } },
+  // The POST endpoints (no .json) — the real serve.mjs routes them; the
+  // persist chain aborts on a non-ok response, so they must resolve.
+  '/mtg/suggestions': { ok: true },
+  '/mtg/suggested': { ok: true },
+  '/mtg/liked': { ok: true },
 };
 
 /**
@@ -76,6 +91,11 @@ const COMMANDER_ROUTES = {
   },
   '/mtg/commander-suggested.json': { version: 1, suggested: { [DECK]: [] } },
   '/mtg/commander-liked.json': { version: 1, liked: { [DECK]: [] } },
+  // Bare POST endpoints (must come AFTER the .json GET keys so the GETs keep
+  // matching the file routes, not the POST stubs).
+  '/mtg/commander-suggestions': { ok: true },
+  '/mtg/commander-suggested': { ok: true },
+  '/mtg/commander-liked': { ok: true },
 };
 
 const GESCHENKE_ROUTES = {
@@ -140,6 +160,9 @@ describe('DataService — MTG', () => {
     expect(service.suggested()).toEqual(['Counterspell', 'Lightning Bolt']);
     expect(service.currentCards()).toEqual(['Sol Ring', 'Counterspell', 'Birds of Paradise']);
     expect(service.state().undoStack).toEqual([{ name: 'Lightning Bolt', index: 2 }]);
+    // Persist is serialized (the flush runs on the promise queue), so the
+    // save calls land only after the microtasks drain.
+    await flushPromises();
     expect(mtgAdapter.saveLiked).toHaveBeenCalled();
 
     vi.advanceTimersByTime(400);
@@ -156,7 +179,7 @@ describe('DataService — MTG', () => {
     requests.length = 0; // ignore the load GETs
 
     service.decide('like');
-    await vi.advanceTimersByTimeAsync(0); // flush the persist microtasks
+    await flushPromises(); // drain the serialized persist chain
 
     const posts = requests.filter((r) => r.method === 'POST');
     expect(posts).toEqual(
@@ -280,10 +303,17 @@ describe('DataService — commanders feature', () => {
     requests.length = 0;
 
     service.decide('like');
-    await vi.advanceTimersByTimeAsync(0); // flush the persist microtasks
+    await flushPromises(); // drain the serialized persist chain
 
     const urls = requests.filter((r) => r.method === 'POST').map((r) => r.url);
-    expect(urls).toEqual(['/mtg/commander-suggestions', '/mtg/commander-suggested', '/mtg/commander-liked']);
+    // Progress files (suggested/liked) save BEFORE the pruned current: a
+    // failed progress save must never prune current — otherwise the swiped
+    // card would exist in no file at all (data.service.ts persist()).
+    expect(urls).toEqual([
+      '/mtg/commander-suggested',
+      '/mtg/commander-liked',
+      '/mtg/commander-suggestions',
+    ]);
   });
 });
 
@@ -391,5 +421,164 @@ describe('DataService — first-visit check', () => {
     await service.checkFirstVisit();
     const suggestionFetches = requests.filter((r) => r.url.endsWith('suggestions.json'));
     expect(suggestionFetches).toHaveLength(3);
+  });
+});
+
+/**
+ * Critical review 2 — persistence ordering. The server applies POSTs in
+ * arrival order (last write wins), so persist generations must be serialized
+ * (a fast swipe→undo cannot stale-overwrite) and the pruned `current` must
+ * only save after the progress files (a failed progress save can then only
+ * put the card back into the pool, never lose it from every file).
+ */
+describe('DataService — persist ordering', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mockFetch(MTG_ROUTES);
+    vi.spyOn(mtgAdapter, 'saveCurrentCards').mockResolvedValue({ ok: true });
+    vi.spyOn(mtgAdapter, 'saveSuggested').mockResolvedValue({ ok: true });
+    vi.spyOn(mtgAdapter, 'saveLiked').mockResolvedValue({ ok: true });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('serializes persist generations — a fast undo cannot be stale-overwritten', async () => {
+    const service = createService();
+    await service.load();
+
+    // Hold the first generation's saveLiked open until released.
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let likedCalls = 0;
+    vi.spyOn(mtgAdapter, 'saveLiked').mockImplementation(() => {
+      likedCalls += 1;
+      return likedCalls === 1 ? firstGate : Promise.resolve({ ok: true });
+    });
+
+    service.decide('like'); // persist generation 1 queued
+    await flushPromises(); // flush1 dispatches: saveLiked called, now pending
+    vi.advanceTimersByTime(400); // fly-off done, undo allowed again
+    service.undo(); // persist generation 2 queued behind generation 1
+    await flushPromises(); // flush2 is blocked by the still-pending chain
+
+    // Generation 2 must not dispatch while generation 1 is still in flight:
+    // uns serialized dispatches could land out of order at the server, and
+    // the older state would win (the swipe silently reverts on reload).
+    expect(likedCalls).toBe(1);
+
+    releaseFirst();
+    await flushPromises(); // flush1 completes → flush2 dispatches
+    expect(likedCalls).toBe(2);
+  });
+
+  it('never prunes `current` when a progress file fails to save', async () => {
+    // If suggested.json cannot be saved, the pruned current POST must not
+    // follow: the swiped card would exist in no file (gone from pool AND
+    // panels after a reload). Aborting keeps it in current.json instead.
+    vi.spyOn(mtgAdapter, 'saveSuggested').mockRejectedValue(new Error('disk full'));
+    const currentSave = vi.spyOn(mtgAdapter, 'saveCurrentCards').mockResolvedValue({ ok: true });
+
+    const service = createService();
+    await service.load();
+    service.decide('like');
+    await flushPromises();
+
+    expect(currentSave).not.toHaveBeenCalled();
+    expect(service.toasts()[0].message).toContain('disk full');
+  });
+
+  it('auto re-zoom leaves a zoom the user opened during the fly-off alone', async () => {
+    const service = createService();
+    await service.load();
+    service.updateState((s) => ({ ...s, wasZoomed: true }));
+
+    service.decide('like');
+    // The user presses Space mid fly-off: the zoom opens by hand.
+    service.updateState((s) => ({ ...s, zoomed: true }));
+    vi.advanceTimersByTime(400);
+
+    // The re-zoom timer must not toggle that manual zoom shut again.
+    expect(service.state().zoomed).toBe(true);
+  });
+});
+
+/**
+ * Critical review 2 — stored-key fallback. A stored key with no data (an
+ * emptied deck, a meta-only person, the sibling MTG feature's key sharing
+ * the storage slot) must not win over a data-carrying fallback — that
+ * stranded the user on an empty "All done" while a filled pool sat in the
+ * picker.
+ */
+describe('DataService — stored key fallback', () => {
+  let storage: Record<string, string>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    storage = {};
+    // storage.ts reads window.localStorage — emulate it (vitest runs node).
+    globalThis.window = {
+      localStorage: {
+        getItem: (key: string) => storage[key] ?? null,
+        setItem: (key: string, value: string) => {
+          storage[key] = value;
+        },
+        removeItem: (key: string) => {
+          delete storage[key];
+        },
+      },
+    } as unknown as Window & typeof globalThis;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  it('MTG: a stored but empty deck yields to a data-carrying one', async () => {
+    const EMPTY_DECK = 'https://archidekt.com/decks/empty';
+    const FULL_DECK = 'https://archidekt.com/decks/full';
+    mockFetch({
+      '/mtg/suggestions.json': {
+        version: 1,
+        current: { [EMPTY_DECK]: [], [FULL_DECK]: ['Sol Ring', 'Lightning Bolt'] },
+        deck: { [EMPTY_DECK]: [], [FULL_DECK]: ['Sol Ring'] },
+        meta: { [EMPTY_DECK]: { name: 'Emptied Deck' }, [FULL_DECK]: { name: 'Full Deck' } },
+      },
+      '/mtg/suggested.json': { version: 1, suggested: { [EMPTY_DECK]: [], [FULL_DECK]: [] } },
+      '/mtg/liked.json': { version: 1, liked: {} },
+    });
+    setStoredMtgDeck(EMPTY_DECK); // e.g. an agent emptied the last-used deck
+
+    const service = createService();
+    await service.load();
+
+    expect(service.state().archLink).toBe(FULL_DECK);
+    expect(service.currentCardName()).toBe('Lightning Bolt');
+  });
+
+  it('Geschenke: a stored meta-only person yields to one with data', async () => {
+    mockFetch({
+      '/geschenke/suggestions.json': {
+        version: 1,
+        current: { metaperson: [], oma: [{ name: 'Puzzle' }] },
+        given: {},
+        meta: { metaperson: { name: 'Meta Only' }, oma: { name: 'Oma Erika' } },
+      },
+      '/geschenke/suggested.json': { version: 1, suggested: {} },
+      '/geschenke/liked.json': { version: 1, liked: {} },
+    });
+    setStoredGeschenkePerson('metaperson');
+
+    const service = createService();
+    await service.setCategory('geschenke');
+
+    expect(service.state().personKey).toBe('oma');
+    expect(service.currentCardName()).toBe('Puzzle');
   });
 });

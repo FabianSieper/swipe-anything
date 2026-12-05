@@ -97,6 +97,14 @@ export class ModeSelectComponent implements AfterViewInit {
   }
 
   choose(id: CategoryId): void {
+    // Drop focus off the tile BEFORE the screen fades out. The overlay hides
+    // via visibility after a 0.4s fade, and a focused element that is still
+    // computed-visible keeps eating Space/Enter through native activation —
+    // the first keypress after picking a category would be lost (and would
+    // re-trigger this tile). Leaving focus on a soon-hidden element is also
+    // an a11y bug on its own.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
     void this.data.setCategory(id);
     this.ui.dismissModeSelect();
   }

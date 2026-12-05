@@ -64,6 +64,54 @@ test.describe('Swipe flows', () => {
     await expect(stage.progressLabel).toHaveText('2 / 8 cards');
   });
 
+  test('Space activates a focused button instead of zooming', async ({ page }) => {
+    await openApp(page);
+
+    const stage = new StagePage(page);
+    await stage.like();
+    await expect(stage.progressLabel).toHaveText('1 / 8 cards');
+    await expect(stage.undoButton).toBeEnabled(); // fly-off done
+
+    await stage.undoButton.focus();
+    await page.keyboard.press('Space');
+
+    // The focused undo button kept its native Space activation…
+    await expect(stage.progressLabel).toHaveText('0 / 8 cards');
+    // …and the zoom stayed shut — the shortcut must not hijack the button.
+    await expect(page.locator('.zoom')).toBeHidden();
+  });
+
+  test('a canceled drag (pointercancel) snaps back without a decision', async ({ page }) => {
+    await openApp(page);
+
+    const stage = new StagePage(page);
+    const box = await stage.topCard.boundingBox();
+    expect(box).not.toBeNull();
+    const cx = box!.x + box!.width / 2;
+    const cy = box!.y + box!.height / 2;
+
+    // Drag past the commit threshold, then the system cancels the gesture —
+    // a canceled swipe must snap back, never become a persisted decision.
+    await page.evaluate(
+      ({ x, y }) => {
+        const card = document.querySelector('.card.top')!;
+        card.dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, isPrimary: true, pointerId: 1 })
+        );
+        window.dispatchEvent(
+          new PointerEvent('pointermove', { bubbles: true, clientX: x + 200, clientY: y, isPrimary: true, pointerId: 1 })
+        );
+        window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, isPrimary: true, pointerId: 1 }));
+      },
+      { x: cx, y: cy }
+    );
+
+    await page.waitForTimeout(300); // a committed swipe would decide after 160 ms
+    await expect(stage.progressLabel).toHaveText('0 / 8 cards');
+    await expect(stage.likedBadge).toBeHidden();
+    await expect(stage.topCard).toBeVisible();
+  });
+
   test('dragging the card right likes it', async ({ page }) => {
     await openApp(page);
 

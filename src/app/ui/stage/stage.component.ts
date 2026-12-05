@@ -267,7 +267,7 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnInit(): void {
     window.addEventListener('pointermove', this.onWindowPointerMove, { passive: true });
     window.addEventListener('pointerup', this.onWindowPointerUp);
-    window.addEventListener('pointercancel', this.onWindowPointerUp);
+    window.addEventListener('pointercancel', this.onWindowPointerCancel);
     // Leaving the window drops the hover ring (no further pointermove follows).
     document.addEventListener('pointerleave', this.onWindowPointerLeave);
   }
@@ -282,7 +282,7 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     this.scene.setCardElement(null);
     window.removeEventListener('pointermove', this.onWindowPointerMove);
     window.removeEventListener('pointerup', this.onWindowPointerUp);
-    window.removeEventListener('pointercancel', this.onWindowPointerUp);
+    window.removeEventListener('pointercancel', this.onWindowPointerCancel);
     document.removeEventListener('pointerleave', this.onWindowPointerLeave);
     if (this.flyTimer) clearTimeout(this.flyTimer);
   }
@@ -365,6 +365,9 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
 
   /* ── drag + tilt ────────────────────────────────────────────── */
   onPointerDown(event: PointerEvent): void {
+    // Only the primary pointer drives the drag — a second finger must not
+    // hijack an in-flight gesture (the scene layer is primary-only too).
+    if (!event.isPrimary) return;
     if (this.data.animating() || this.flying() || this.showEmpty()) return;
     this.cardRing.set(null);
     this.drag = { startX: event.clientX, startY: event.clientY, startT: performance.now(), dx: 0 };
@@ -419,24 +422,41 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     const dx = this.drag.dx;
     const dt = (performance.now() - this.drag.startT) / 1000;
     const velocity = dt > 0 ? dx / dt : 0;
-    const el = this.cardTopRef?.nativeElement;
-    if (el) el.classList.remove('dragging');
-    this.drag = null;
 
     if (Math.abs(dx) >= SWIPE_DISTANCE || Math.abs(velocity) >= FLICK_VELOCITY) {
+      this.endDrag(false);
       const decision = dx >= 0 || velocity > 0 ? 'like' : 'nope';
       setTimeout(() => this.decide(decision), 160);
     } else {
-      // Snap back.
-      if (el) {
+      this.endDrag(true); // snap back
+    }
+  };
+
+  /**
+   * A canceled gesture (system interruption, browser takeover) snaps the card
+   * back — it must never become a persisted decision (review finding).
+   */
+  private readonly onWindowPointerCancel = (): void => {
+    if (this.drag) this.endDrag(true);
+  };
+
+  /** Ends the drag; `snap` eases the card and badges back to rest. */
+  private endDrag(snap: boolean): void {
+    const el = this.cardTopRef?.nativeElement;
+    if (el) {
+      el.classList.remove('dragging');
+      if (snap) {
         el.style.transition = 'transform 0.32s cubic-bezier(0.2, 0.8, 0.3, 1)';
         el.style.setProperty('--tx', '0px');
         el.style.setProperty('--rot', '0deg');
       }
+    }
+    this.drag = null;
+    if (snap) {
       this.badgeLike.set(0);
       this.badgeNope.set(0);
     }
-  };
+  }
 
   private applyDragTransform(dx: number): void {
     const el = this.cardTopRef?.nativeElement;

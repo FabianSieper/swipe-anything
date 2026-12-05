@@ -41,7 +41,10 @@ interface RowArt {
           @for (item of data.liked(); track trackBy(item, $index)) {
             <div
               class="match-row"
+              tabindex="0"
+              role="button"
               (click)="copyRow(item)"
+              (keydown)="onRowKeydown($event, item)"
               (mouseenter)="onRowHover($event, item)"
               (mouseleave)="ui.hidePreview()"
             >
@@ -88,7 +91,10 @@ interface RowArt {
           @for (item of data.suggested(); track trackBy(item, $index)) {
             <div
               class="match-row"
+              tabindex="0"
+              role="button"
               (click)="copyRow(item)"
+              (keydown)="onRowKeydown($event, item)"
               (mouseenter)="onRowHover($event, item)"
               (mouseleave)="ui.hidePreview()"
             >
@@ -219,6 +225,14 @@ export class PanelsComponent implements OnDestroy {
 
   copyRow(item: SwipeItem): void {
     void this.data.copyItem(item);
+  }
+
+  /** Enter/Space on a focused row copies it (keyboard parity with click). */
+  onRowKeydown(event: KeyboardEvent, item: SwipeItem): void {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault(); // Space would otherwise scroll the panel body
+      this.copyRow(item);
+    }
   }
 
   onRowHover(event: MouseEvent, item: SwipeItem): void {

@@ -36,12 +36,18 @@ and the WebGL stage must behave identically (§8).
 
 1. Opening the app shows the **category select** (modal, owns the keyboard;
    focus lands on the dialog). No tile starts pre-selected or ringed — the
-   accent rim is a hover-only affordance.
+   accent rim is a hover-only affordance. Picking a category drops focus off
+   the tile before the screen fades out: focus must never remain on a
+   soon-hidden element, which would swallow the next Space/Enter through
+   native activation.
 2. The stored category (`localStorage 'swipe-mode'`, legacy `'mtg'` migrated to
    `'mtg-cards'`) preselects/continues the session; the picker menu and topbar
    switch categories mid-session.
 3. Per-category selection state is remembered: MTG deck (`'swipe-mtg-deck'`),
-   Geschenke person (`'swipe-geschenke-person'`).
+   Geschenke person (`'swipe-geschenke-person'`). The stored key is honoured
+   only when it actually carries data (present among the loaded picker
+   candidates); otherwise the app falls back to a key that does — a stale or
+   emptied selection never leaves the session without a pool.
 4. While the modal/menu owns keys, global shortcuts are suppressed.
 5. **First visit**: when no category pool carries a single item (checked
    once per page load across every registered category's suggestions file —
@@ -71,10 +77,16 @@ and the WebGL stage must behave identically (§8).
    frames and water), and the pointer-following sheen fades out before the
    card edge.
 2. **Decide**: drag right, like-button, `→`; drag left, reject-button, `←`.
-   Buttons carry line icons (heart / x), not emojis.
+   Buttons carry line icons (heart / x), not emojis. A cancelled drag
+   (`pointercancel`, e.g. the system steals the touch) snaps the card back
+   without a decision.
 3. Bookkeeping on decide: item leaves `current`, enters `suggested`; on like it
    additionally enters `liked`. Files are rewritten immediately via the server;
-   a failed save raises a toast (`saveFailed`) — the UI never silently loses
+   saves are serialised (flushes never interleave) and ordered
+   `suggested` → `liked` → `current`, aborting at the first failure: the
+   current-cards write comes last, so a failed progress save never prunes
+   `current` — the card falls back to the pool instead of being lost. A
+   failed save raises a toast (`saveFailed`) — the UI never silently loses
    state.
 4. **Undo** (button / undo icon): transfers the last decided item back into
    `current` and removes it from `suggested`/`liked`; toast confirms, or
@@ -86,9 +98,13 @@ and the WebGL stage must behave identically (§8).
    by design.
 7. **Zoom**: `Space` (or the card) opens the zoom overlay with the full card /
    gift text; `←`/`→` decide while zoomed and advance; `Escape` or backdrop
-   click closes.
+   click closes. `Space` defers to native activation when a *visible*
+   interactive element has focus (keyboard users must be able to press the
+   focused control); a hidden leftover focus does not block the zoom.
 8. **Hover preview**: hovering a row in the liked/suggested panels previews the
-   item above the current card; clicking a row copies its name (toast `copiedOne`).
+   item above the current card; clicking a row copies its name (toast
+   `copiedOne`). Rows are focusable (`role="button"`) and Enter/Space copy
+   like a click.
 9. **Panels**: liked and suggested panels open from the topbar (icon buttons
    tagged `data-panel="liked|suggested"`), show counters, can copy the full
    list (`copyButton`) — MTG as `1x <name>` per line (Archidekt-import ready),
@@ -98,8 +114,8 @@ and the WebGL stage must behave identically (§8).
     loaded keys; selection persisted (see §2). The button only renders while
     there is more than one candidate — a single filled pool (the common agent
     case: one deck or one person) shows no picker at all.
-11. **Keyboard**: `←`/`→` decide, `Space` zoom, `Escape` closes zoom/panels/
-    picker/overlay.
+11. **Keyboard**: `←`/`→` decide, `Space` zoom (focus caveat: §3.7),
+    `Escape` closes zoom/panels/picker/overlay.
 12. **Copy toast** after copying: count of copied items (localized).
 13. **Hover tick**: entering a clickable item — every button, including the
     start-screen tiles, and the panel rows — plays a short, quiet tick: a
@@ -121,7 +137,9 @@ and the WebGL stage must behave identically (§8).
 1. Files live in `data/<family>/*.json` (seed copies in `data/seed/`;
    `POST /__test/reset` restores the seed). Schemas: see README §Data files.
 2. **Pool** = `current[key]` − deck (MTG, incl. "Removed"/"To Be Removed") /
-   given (Geschenke) − `suggested[key]`.
+   given (Geschenke) − `suggested[key]`. Entries are matched by position, not
+   name — duplicate card names are distinct items (decide removes the exact
+   entry).
 3. Deck loading: `scripts/load-deck.mjs <archidekt-url>`; person creation:
    `scripts/add-person.mjs`. Suggestions are filled by LLM agent skills
    (`.agents/skills/mtg-tinder-suggestions/`, `…/geschenke-tinder-suggestions/`).

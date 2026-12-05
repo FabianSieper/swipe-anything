@@ -136,11 +136,19 @@ export class DataService implements OnDestroy {
   private _session: SwipeSession | null = null;
   private readonly _cache = new Map<string, CardData>();
   private readonly _cardInflight = new Map<string, Promise<CardData | null>>();
+  private readonly _cacheRev = signal(0);
   private _swipeTimer: ReturnType<typeof setTimeout> | null = null;
   private _toastTimer: ReturnType<typeof setTimeout> | null = null;
   private _toastCounter = 0;
   /** Bumped on every load(); stale loads bail out of their continuations. */
   private _loadGen = 0;
+  /**
+   * Serializes persist generations. The server applies POSTs in arrival
+   * order (last write wins), so generation N+1's writes must not land
+   * before generation N's — a fast swipe→undo would otherwise stale-
+   * overwrite the fresh state (the decision silently reverts on reload).
+   */
+  private _persistChain: Promise<unknown> = Promise.resolve();
 
   private readonly adapters: Record<Mode, ModeAdapter> = {
     mtg: mtgAdapter,
@@ -215,6 +223,12 @@ export class DataService implements OnDestroy {
   readonly zoomed = computed<boolean>(() => this._state().zoomed);
   readonly loading = computed<boolean>(() => this._state().loading);
   readonly error = computed<{ title: string; message: string } | null>(() => this._state().error);
+  /**
+   * Bumped whenever the card cache gains an entry. The cache map itself is
+   * not reactive — readers like the zoom overlay depend on this so a slow
+   * art fetch landing while the overlay is open still re-renders it.
+   */
+  readonly cacheRevision = this._cacheRev.asReadonly();
 
   readonly emptySummary = computed<string | null>(() => {
     const fn = this.strings().emptySummary;
@@ -409,7 +423,11 @@ export class DataService implements OnDestroy {
       const view: AppView = { ...this.appView(), decks, currentMap: current, suggestedMap: suggested, deckMeta, archLink: null };
       const candidates = adapter.pickerCandidates(view);
       const fallback = candidates[0] || decks[0];
-      archLink = stored && decks.indexOf(stored) !== -1 ? stored : fallback;
+      // Only continue a stored key while it still carries swipable data: an
+      // emptied deck (or the sibling MTG feature's key, which shares the
+      // storage slot) must not win over a data-carrying deck — that would
+      // strand the user on an empty "All done" (review finding).
+      archLink = stored && candidates.indexOf(stored) !== -1 ? stored : fallback;;
     }
 
     const currentCards = Array.isArray(current[archLink]) ? current[archLink].slice() : [];
@@ -465,7 +483,9 @@ export class DataService implements OnDestroy {
       const view: AppView = { ...this.appView(), people, currentMap: current, suggestedMap: suggested, meta, personKey: null };
       const candidates = geschenkeAdapter.pickerCandidates(view);
       const fallback = candidates[0] || people[0];
-      personKey = stored && people.indexOf(stored) !== -1 ? stored : fallback;
+      // Same rule as MTG: a stored meta-only person (no current/suggested
+      // data) yields to a person that actually has something to swipe.
+      personKey = stored && candidates.indexOf(stored) !== -1 ? stored : fallback;
     }
 
     const currentCards = Array.isArray(current[personKey]) ? current[personKey].slice() : [];
@@ -528,21 +548,31 @@ export class DataService implements OnDestroy {
 
   /* ── persistence ────────────────────────────────────────────── */
   /**
-   * Saves currentCards / suggested / liked through the adapter. Failures
-   * surface as a toast (never block the UI).
+   * Saves suggested / liked / currentCards through the adapter, serialized:
+   * each generation's POSTs fully land before the next one dispatches (the
+   * server applies writes in arrival order — a fast swipe→undo must not
+   * stale-overwrite). Progress files save BEFORE the pruned current and a
+   * failure aborts the rest: a failed save can then only put the swiped
+   * card back into the pool on the next load, never lose it from every
+   * file. Failures surface as a toast (never block the UI).
    */
   private persist(): void {
     const adapter = this.adapter();
     const app = this.appView();
     const strings = STRINGS[this.family()];
-    Promise.allSettled([
-      adapter.saveCurrentCards(app),
-      adapter.saveSuggested(app),
-      adapter.saveLiked(app),
-    ]).then((results) => {
-      const failed = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
-      if (failed) this.showToast(strings.saveFailed(String((failed.reason && failed.reason.message) || failed.reason)));
-    });
+    const flush = async (): Promise<void> => {
+      try {
+        await adapter.saveSuggested(app);
+        await adapter.saveLiked(app);
+        await adapter.saveCurrentCards(app);
+      } catch (err: any) {
+        this.showToast(strings.saveFailed(String((err && err.message) || err)));
+      }
+    };
+    // The reject handler keeps the chain alive no matter what a previous
+    // generation did (flush itself cannot reject — but nothing may poison
+    // the queue for the decisions that follow).
+    this._persistChain = this._persistChain.then(flush, flush);
   }
 
   /* ── swipe ──────────────────────────────────────────────────── */
@@ -594,7 +624,10 @@ export class DataService implements OnDestroy {
     this._state.update((st) => ({
       ...st,
       undoStack: [...st.undoStack, { name: resultName, index: originalIndex }],
-      currentCards: st.currentCards.filter((item) => itemName(item) !== resultName),
+      // Remove exactly the swiped copy (by index), not every same-named
+      // entry: hand-edited duplicates must not lose copies on a swipe —
+      // undo re-inserts a single card (review finding).
+      currentCards: st.currentCards.filter((_, i) => i !== originalIndex),
       suggested: next.suggested,
       liked: next.liked,
     }));
@@ -607,7 +640,9 @@ export class DataService implements OnDestroy {
       this._swipeTimer = null;
       this._state.update((st) => ({ ...st, animating: false }));
       this._revision.update((v) => v + 1);
-      if (wasZoomed && this._session && !this._session.isEmpty()) {
+      // Re-zoom the next card — but never toggle shut a zoom the user
+      // opened by hand during the fly-off (review finding).
+      if (wasZoomed && !this._state().zoomed && this._session && !this._session.isEmpty()) {
         this.toggleZoom();
       }
     }, SWIPE_MS);
@@ -742,7 +777,10 @@ export class DataService implements OnDestroy {
       pending = (async () => {
         let result = await this.fetchCardDataViaServer(name);
         if (!result) result = await this.fetchCardDataFromScryfall(name);
-        if (result) this._cache.set(key, result);
+        if (result) {
+          this._cache.set(key, result);
+          this._cacheRev.update((v) => v + 1);
+        }
         return result;
       })();
       this._cardInflight.set(key, pending);

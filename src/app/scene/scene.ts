@@ -193,7 +193,11 @@ export function disposeScene(state: SceneState): void {
   state.scene.traverse((obj) => {
     // Reflectors own a render target that the generic traverse cannot reach.
     if (obj instanceof Reflector) {
+      // Reflector.dispose() releases the render target + material only —
+      // the water plane's geometry needs disposing here too (review finding).
       obj.dispose();
+      const reflectorMesh = obj as THREE.Mesh;
+      if (reflectorMesh.geometry) reflectorMesh.geometry.dispose();
       return;
     }
     const mesh = obj as THREE.Mesh;
