@@ -71,6 +71,10 @@ emoji + localized name, never by separate colour schemes.
 11. **Keyboard**: `←`/`→` decide, `Space` zoom, `Escape` closes zoom/panels/
     picker/overlay.
 12. **Copy toast** after copying: count of copied items (localized).
+13. **Hover tick**: entering a button or a panel row plays a short, quiet
+    tick (synthesized with Web Audio around ~1.4 kHz — no audio files); the
+    topbar sound button mutes/unmutes it (persisted in localStorage). Silent
+    until the first user gesture, per browser autoplay policy.
 
 ## 4. Data & pool rules
 
@@ -99,9 +103,9 @@ emoji + localized name, never by separate colour schemes.
    release emits a wave; drag while pressed leaves a wake. The reflection
    (planar, wobble-distorted) shows the monoliths, the horizon and — via a
    hidden 3D stand-in — the **stage card itself** as a soft colour wash.
-3. **Cursor ring**: hugs the DOM stage card's silhouette while the pointer is
-   over it (card mode), otherwise lies on the gallery slab or water oriented
-   along the surface normal; hidden over sky.
+3. **Cursor ring**: a round ring that lies on the 3D surface under the
+   pointer (gallery slab or water, oriented along the surface normal); it
+   never outlines the DOM stage card; hidden over sky.
 4. Camera parallax follows the pointer; the scene degrades gracefully (canvas
    hidden, app continues) when WebGL is unavailable.
 5. Mobile layout: the stage and UI adapt to small viewports.

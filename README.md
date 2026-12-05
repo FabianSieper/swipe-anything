@@ -134,7 +134,7 @@ swipe-anything/
 │   │                      #   horizon mountains, sun, sky, motes, post pipeline (grain/aberration/vignette),
 │   │                      #   cursor ring, SceneService (rAF loop, pointer, lifecycle)
 │   ├── ui/                # Standalone components: topbar, stage, panels, picker, preview, zoom,
-│   │                      #   mode-select + UiService (panels/preview/pointer state) + line-icon set
+│   │                      #   mode-select + UiService + SoundService (hover tick) + line-icon set
 │   ├── i18n/              # Per-family strings (mtg: en, geschenke: de)
 │   └── app.component.ts   # Root shell: canvas binding, custom cursor, keyboard, toast/hint/error
 ├── serve.mjs              # Local server: serves dist/ + the data API (GET/POST data/<family>/*.json)

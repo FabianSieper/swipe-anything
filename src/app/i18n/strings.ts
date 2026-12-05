@@ -52,6 +52,8 @@ export interface ModeStrings {
   btnLikeTitle: string;
   btnNopeTitle: string;
   btnUndoTitle: string;
+  btnSoundOnTitle: string;
+  btnSoundOffTitle: string;
 }
 
 /**
@@ -94,6 +96,8 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     btnLikeTitle: 'Like (→)',
     btnNopeTitle: 'Reject (←)',
     btnUndoTitle: 'Undo (last swipe)',
+    btnSoundOnTitle: 'Mute hover sounds',
+    btnSoundOffTitle: 'Unmute hover sounds',
   },
 
   geschenke: {
@@ -132,5 +136,7 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     btnLikeTitle: 'Gefallen (→)',
     btnNopeTitle: 'Ablehnen (←)',
     btnUndoTitle: 'Rückgängig (letzter Swipe)',
+    btnSoundOnTitle: 'Hover-Töne stummschalten',
+    btnSoundOffTitle: 'Hover-Töne einschalten',
   },
 };

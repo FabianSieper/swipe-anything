@@ -9,6 +9,7 @@ export const STORAGE_KEYS = {
   mode: 'swipe-mode',
   mtgDeck: 'swipe-mtg-deck',
   geschenkePerson: 'swipe-geschenke-person',
+  soundMuted: 'swipe-sound-muted',
 } as const;
 
 /**
@@ -32,8 +33,6 @@ function setItem(key: string, value: string): void {
     // Ignore write errors (e.g., private browsing, quota exceeded)
   }
 }
-
-
 
 /**
  * Gets the current mode from storage.
@@ -75,4 +74,18 @@ export function getStoredGeschenkePerson(): string | null {
  */
 export function setStoredGeschenkePerson(key: string): void {
   setItem(STORAGE_KEYS.geschenkePerson, key);
+}
+
+/**
+ * Gets whether the hover sounds are muted.
+ */
+export function getStoredSoundMuted(): boolean {
+  return getItem(STORAGE_KEYS.soundMuted) === '1';
+}
+
+/**
+ * Sets whether the hover sounds are muted.
+ */
+export function setStoredSoundMuted(muted: boolean): void {
+  setItem(STORAGE_KEYS.soundMuted, muted ? '1' : '0');
 }

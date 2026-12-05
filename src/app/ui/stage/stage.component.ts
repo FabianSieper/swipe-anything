@@ -242,8 +242,8 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
-    // Hand the top card to the scene: the cursor ring hugs its silhouette
-    // while the pointer is over it (see SceneService).
+    // Hand the top card to the scene: the water's card reflection mirrors
+    // its on-screen rectangle each frame (see SceneService).
     this.scene.setCardElement(this.cardTopRef?.nativeElement ?? null);
   }
 

@@ -4,7 +4,7 @@
  * Logo (two fonts: "swipe" in Playfair italic + "anything" in Archivo), the
  * category switch (a glass pill that opens a menu listing every swipe
  * category from the registry), the progress bar, the deck/person picker and
- * the panel toggle buttons with their counters.
+ * the panel toggle buttons with their counters plus the hover-sound mute.
  *
  * The category menu follows the picker's interaction pattern: outside-click
  * and Escape close it, arrows/Enter navigate, and while it is open the
@@ -15,6 +15,7 @@ import { Component, ElementRef, HostListener, ViewChild, computed, signal } from
 import { CommonModule } from '@angular/common';
 import { DataService } from '../../data/data.service';
 import { UiService } from '../ui.service';
+import { SoundService } from '../sound.service';
 import { PickerComponent } from '../picker/picker.component';
 import { IconComponent } from '../icons/icon.component';
 import type { CategoryId, SwipeCategory } from '../../data/categories';
@@ -104,6 +105,16 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
           [attr.aria-label]="strings().btnMatchesTitle"
           (click)="ui.toggleLikedPanel()"
         ><swipe-icon name="heart" [size]="19" /><span class="badge-count" [hidden]="data.likedCount() === 0">{{ data.likedCount() }}</span></button>
+
+        <button
+          class="icon-btn"
+          type="button"
+          data-sound
+          [title]="soundTitle()"
+          [attr.aria-label]="soundTitle()"
+          [attr.aria-pressed]="!sound.muted()"
+          (click)="sound.toggleMuted()"
+        ><swipe-icon [name]="sound.muted() ? 'sound-off' : 'sound'" [size]="19" /></button>
       </div>
     </header>
   `,
@@ -123,8 +134,15 @@ export class TopbarComponent {
     return `${p.done} / ${p.total} ${this.data.strings().progressUnit}`;
   });
   readonly progressPercent = computed(() => this.data.progress().percent);
+  readonly soundTitle = computed(() =>
+    this.sound.muted() ? this.strings().btnSoundOffTitle : this.strings().btnSoundOnTitle
+  );
 
-  constructor(public readonly data: DataService, public readonly ui: UiService) {}
+  constructor(
+    public readonly data: DataService,
+    public readonly ui: UiService,
+    public readonly sound: SoundService
+  ) {}
 
   /** Localized display name of a category entry. */
   catName(cat: SwipeCategory): string {

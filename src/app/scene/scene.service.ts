@@ -6,11 +6,11 @@
  * visibility handling. It disposes everything on `detach` / destroy.
  *
  * Interaction:
- *   - pointer move  → camera parallax; the cursor ring hugs the stage card's
- *     silhouette while the pointer is over it, otherwise it lies on the next
- *     3D surface under the pointer (gallery slab or water, oriented along
- *     the surface normal — hidden over the sky). Over the water the cursor
- *     follows and slow ripples trail the pointer even without pressing,
+ *   - pointer move  → camera parallax; the cursor ring is a round ring that
+ *     lies on the next 3D surface under the pointer (gallery slab or water,
+ *     oriented along the surface normal — hidden over the sky; it never
+ *     outlines the DOM stage card). Over the water the cursor follows and
+ *     slow ripples trail the pointer even without pressing,
  *   - pointer down  → press into the water surface (eased),
  *   - pointer up    → release a ripple wave from the pressed point,
  *   - dragging while pressed → small trailing ripples along the path.
@@ -24,7 +24,7 @@ import { Injectable, OnDestroy } from '@angular/core';
 import * as THREE from 'three';
 import { createScene, updateScene, updateSceneSize, disposeScene, CAMERA_TARGET, type SceneState } from './scene';
 import { setWaterCursor, setWaterPress, triggerWaterRipple } from './cursor-water';
-import { placeCursorRing, placeCursorRingCard, setCursorRingVisible } from './cursor-ring';
+import { placeCursorRing, setCursorRingVisible } from './cursor-ring';
 import { placeCardMirror } from './card-mirror';
 
 @Injectable({ providedIn: 'root' })
@@ -35,14 +35,11 @@ export class SceneService implements OnDestroy {
   private lastTime = 0;
 
   /**
-   * The stage's top card element (registered by the stage component). While
-   * the pointer is over it, the cursor ring hugs the card's silhouette
-   * instead of lying on the water behind it.
+   * The stage's top card element (registered by the stage component). The
+   * water's card reflection mirrors this element's on-screen rectangle; the
+   * scene never queries the DOM on its own.
    */
   private cardElement: HTMLElement | null = null;
-  /** The card's corner radius (px) — read once per element, cached. */
-  private cardRadiusPx = 0;
-  private cardRadiusSource: HTMLElement | null = null;
 
   /** Scratch for the card placement: focal plane + hit centre. */
   private readonly cardPlane = new THREE.Plane();
@@ -51,7 +48,6 @@ export class SceneService implements OnDestroy {
   /** Scratch result of `cardWorldFrame` (allocation-free per frame). */
   private cardFrameW = 0;
   private cardFrameH = 0;
-  private cardFrameWPP = 0;
   /** tan(fov/2) / viewport height — constant between resizes; the world
    *  size of one screen pixel at depth d is 2·d·this. */
   private focalTanPerPx = 0;
@@ -109,15 +105,11 @@ export class SceneService implements OnDestroy {
 
   /**
    * Registers (or clears) the stage's top card element. The scene layer
-   * never queries the DOM on its own — the UI hands it the element it wants
-   * the cursor ring to follow.
+   * never queries the DOM on its own — the UI hands it the element the
+   * water's card reflection should mirror.
    */
   setCardElement(element: HTMLElement | null): void {
     this.cardElement = element;
-    if (element !== this.cardRadiusSource) {
-      this.cardRadiusSource = element;
-      this.cardRadiusPx = element ? readBorderRadiusPx(element) : 0;
-    }
   }
 
   /**
@@ -233,15 +225,6 @@ export class SceneService implements OnDestroy {
 
     const ring = this.state.ring;
 
-    // 0) The stage card? It is a DOM overlay above the canvas, so it wins
-    //    over any 3D surface: the ring hugs the card's silhouette instead of
-    //    lying on the water behind it (and the water stops reacting).
-    if (this.placeRingOnCard(event)) {
-      setCursorRingVisible(ring, true);
-      this.trailValid = false;
-      return;
-    }
-
     // 1) Gallery slab under the pointer? The ring lies on its face, oriented
     //    along the world-space normal. Slabs win over water: they stand in it.
     if (this.raycastSlab(event)) {
@@ -288,51 +271,18 @@ export class SceneService implements OnDestroy {
   }
 
   /**
-   * Places the ring as a frame around the stage card when the pointer is
-   * over it. The card lives in the DOM, so its screen rectangle is mapped
-   * onto a camera-facing plane at the scene's focal depth — the frame then
-   * matches the card's on-screen size and shape exactly.
-   */
-  private placeRingOnCard(event: PointerEvent): boolean {
-    const rect = this.cardElement?.getBoundingClientRect();
-    if (!rect) return false;
-    if (
-      event.clientX < rect.left ||
-      event.clientX > rect.right ||
-      event.clientY < rect.top ||
-      event.clientY > rect.bottom
-    ) {
-      return false;
-    }
-
-    if (!this.cardWorldFrame(rect) || !this.state) return false;
-
-    placeCursorRingCard(
-      this.state.ring,
-      this.cardCenter,
-      this.state.camera.quaternion,
-      this.cardFrameW,
-      this.cardFrameH,
-      this.cardRadiusPx * this.cardFrameWPP
-    );
-    return true;
-  }
-
-  /**
    * Maps the registered card's screen rectangle onto the scene's focal
    * plane (camera-facing, through the look-at target) and writes the world
-   * centre into `cardCenter`. Returns the rectangle's size in world units
-   * (plus the px→world factor), or null when the card is hidden/collapsed
-   * or its centre ray misses the plane. The cursor ring and the card
-   * mirror share this mapping, so both hug the card exactly.
+   * centre into `cardCenter`, plus the rectangle's size in world units into
+   * the `cardFrame*` scratch fields. Returns false when the card is
+   * hidden/collapsed or its centre ray misses the plane. The water's card
+   * mirror uses this mapping, so the reflection hugs the card exactly.
    */
-  private cardWorldFrame(knownRect?: DOMRect): boolean {
+  private cardWorldFrame(): boolean {
     const element = this.cardElement;
     if (!this.state || !element) return false;
 
-    // The caller may already hold the rect (pointer path) — reuse it instead
-    // of forcing a second layout read per event.
-    const rect = knownRect ?? element.getBoundingClientRect();
+    const rect = element.getBoundingClientRect();
     // A hidden or collapsed stack has no meaningful rectangle.
     if (rect.width < 40 || rect.height < 40) return false;
 
@@ -357,7 +307,6 @@ export class SceneService implements OnDestroy {
 
     this.cardFrameW = rect.width * worldPerPixel;
     this.cardFrameH = rect.height * worldPerPixel;
-    this.cardFrameWPP = worldPerPixel;
     return true;
   }
 
@@ -520,14 +469,4 @@ function downscaleToSoftCanvas(image: HTMLImageElement): HTMLCanvasElement {
   );
   canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas;
-}
-
-/**
- * Reads an element's border radius in px (first corner — the cards use one
- * radius everywhere). Falls back to 0 when the style is unreadable.
- */
-function readBorderRadiusPx(element: HTMLElement): number {
-  const value = window.getComputedStyle(element).borderTopLeftRadius;
-  const parsed = parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : 0;
 }

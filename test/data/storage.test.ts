@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { getStoredMode, setStoredMode, getStoredMtgDeck, setStoredMtgDeck } from '../../src/app/data/storage';
+import {
+  getStoredMode,
+  setStoredMode,
+  getStoredMtgDeck,
+  setStoredMtgDeck,
+  getStoredSoundMuted,
+  setStoredSoundMuted,
+} from '../../src/app/data/storage';
 
 describe('Storage', () => {
   let mockStorage: { [key: string]: string };
@@ -35,5 +42,13 @@ describe('Storage', () => {
   it('setStoredMtgDeck stores the deck key', () => {
     setStoredMtgDeck('https://archidekt.com/decks/123');
     expect(getStoredMtgDeck()).toBe('https://archidekt.com/decks/123');
+  });
+
+  it('setStoredSoundMuted stores the mute flag', () => {
+    expect(getStoredSoundMuted()).toBe(false);
+    setStoredSoundMuted(true);
+    expect(getStoredSoundMuted()).toBe(true);
+    setStoredSoundMuted(false);
+    expect(getStoredSoundMuted()).toBe(false);
   });
 });

@@ -928,6 +928,12 @@ swipe-stage {
   background: rgba(194, 85, 79, 0.14);
 }
 
+/* Undo gets the same glassy tint as the two decision buttons — a soft
+   copper wash (the accent colour) instead of green/red. */
+.act.undo:hover:not(:disabled) {
+  background: rgba(180, 100, 60, 0.15);
+}
+
 /* ── Empty state ────────────────────────────────────────────── */
 .empty {
   pointer-events: auto;
