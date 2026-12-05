@@ -175,6 +175,9 @@ export class TopbarComponent implements OnDestroy {
     const el = this.modeNameRef?.nativeElement;
     if (!el) return;
     const r = this.leanValue;
+    // Invisible at rest (the mode buttons already carry the name) — it fades
+    // in only as the pointer approaches, then blurs/leans away like ink.
+    el.style.opacity = Math.min(1, r * 1.8).toFixed(2);
     el.style.filter = r > 0.01 ? `blur(${(r * 2.4).toFixed(2)}px)` : '';
     el.style.transform =
       r > 0.01 ? `skewX(${(-r * 8).toFixed(2)}deg) translateX(${(r * 4).toFixed(2)}px)` : '';

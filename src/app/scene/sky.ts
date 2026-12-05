@@ -1,5 +1,5 @@
 /**
- * Sky — background gradient (warm-white sky).
+ * Sky — background gradient (warm stone zenith over a bone horizon).
  */
 
 import * as THREE from 'three';
@@ -13,15 +13,15 @@ export interface SkyState {
 }
 
 /**
- * Creates the sky background (warm-white gradient).
+ * Creates the sky background (stone-to-bone gradient).
  */
 export function createSky(scene: THREE.Scene): SkyState {
   const skyGeometry = new THREE.SphereGeometry(100, 32, 32);
 
   const skyMaterial = new THREE.ShaderMaterial({
     uniforms: {
-      uColorTop: { value: new THREE.Color(0xf1edeb) },
-      uColorBottom: { value: new THREE.Color(0xe7e7e7) },
+      uColorTop: { value: new THREE.Color(0xd9d3c9) },
+      uColorBottom: { value: new THREE.Color(0xf2efe9) },
     },
     vertexShader: SKY_VERTEX_SHADER,
     fragmentShader: SKY_FRAGMENT_SHADER,

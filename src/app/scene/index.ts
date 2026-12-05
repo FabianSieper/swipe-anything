@@ -1,5 +1,5 @@
 /**
- * Scene layer — Three.js architectural space.
+ * Scene layer — Three.js card-gallery space.
  *
  * The entry points for the app are `createScene` / `updateScene` /
  * `updateSceneSize` / `disposeScene` (from `./scene`) plus the `SceneService`
@@ -8,10 +8,9 @@
 
 export * from './scene';
 export * from './scene.service';
-export * from './arches';
+export * from './gallery';
 export * from './cursor-water';
 export * from './post';
 export * from './sphere';
-export * from './grass';
+export * from './motes';
 export * from './sky';
-export * from './petals';

@@ -3,9 +3,13 @@
  *
  * Owns the swipe interaction: drag/tilt physics, the fly-off animation, the
  * like/nope badges, the ghost stack (next two cards) and the action buttons.
- * All data + persistence is delegated to the DataService; the component keeps
- * a `displayed` snapshot so the outgoing card stays visible while it flies off
- * (the data itself advances immediately, mirroring the reference).
+ * All data + persistence is delegated to the DataService.
+ *
+ * Swipe choreography: the outgoing card is snapshotted into an `outgoing`
+ * element that flies off in the decided direction, while the top card
+ * immediately becomes the next one and rises out of the pile (a lateral
+ * follow-through in the swipe direction) — as if the card that lay beneath
+ * the swiped one in the deck simply took its place.
  */
 
 import {
@@ -29,6 +33,15 @@ const FLY_MS = SWIPE_MS;
 const SWIPE_DISTANCE = 90;
 /** Flick velocity (px/s) that commits a swipe. */
 const FLICK_VELOCITY = 450;
+
+/** Everything the card face template needs — decoupled from the data model. */
+interface CardFace {
+  name: string;
+  image: string | null;
+  price: string;
+  desc: string;
+  loaded: boolean;
+}
 
 @Component({
   selector: 'swipe-stage',
@@ -54,35 +67,56 @@ const FLICK_VELOCITY = 450;
           <span class="ghost-name">{{ ghostNames()[0] }}</span>
         </div>
 
+        <!-- The outgoing card: frozen snapshot, flies off in the swipe direction. -->
+        @if (outgoing(); as face) {
+          <div class="card flying" [attr.data-dir]="swipeDir() ?? ''" aria-hidden="true">
+            <ng-container
+              [ngTemplateOutlet]="cardFace"
+              [ngTemplateOutletContext]="{ $implicit: face }"
+            ></ng-container>
+          </div>
+        }
+
         <div
           class="card top"
           #cardTop
-          [class.flying]="flying()"
+          [class.entering]="entering()"
           [attr.data-dir]="swipeDir() ?? ''"
           (pointerdown)="onPointerDown($event)"
           (dragstart)="$event.preventDefault()"
         >
-          <div class="card-art">
-            @if (isMtg()) {
-              @if (cardImage(); as img) {
-                <img class="card-img" #cardImg [src]="img" [alt]="cardName()" draggable="false" />
-              }
-              <div class="art-loading" [hidden]="!!cardImage() || cardLoaded()">…</div>
-              <div class="art-fallback" [hidden]="!!cardImage() || !cardLoaded()">🃏</div>
-              <div class="card-price" [hidden]="!cardPrice()">{{ cardPrice() }}</div>
-            } @else {
-              <div class="card-emoji">🎁</div>
-              <div class="card-text">
-                <h2 class="card-name">{{ cardName() }}</h2>
-                <p class="card-desc" [hidden]="!cardDesc()">{{ cardDesc() }}</p>
-              </div>
-            }
-          </div>
-
+          <ng-container
+            [ngTemplateOutlet]="cardFace"
+            [ngTemplateOutletContext]="{ $implicit: topFace() }"
+          ></ng-container>
+          <div class="card-glare" aria-hidden="true"></div>
           <div class="badge like" [style.opacity]="badgeLike()">{{ strings().badgeLike }}</div>
           <div class="badge nope" [style.opacity]="badgeNope()">{{ strings().badgeNope }}</div>
         </div>
       </div>
+
+      <!-- The card face, shared by the top and the outgoing card. -->
+      <ng-template #cardFace let-face>
+        <div class="card-art" [class.gift-art]="!isMtg()">
+          @if (isMtg()) {
+            @if (face.image; as img) {
+              <img class="card-img" [src]="img" [alt]="face.name" draggable="false" />
+            }
+            <div class="art-loading" [hidden]="!!face.image || face.loaded">…</div>
+            <div class="art-fallback" [hidden]="!!face.image || !face.loaded">🃏</div>
+            <div class="card-price" [hidden]="!face.price">{{ face.price }}</div>
+          } @else {
+            <div class="gift-medallion" aria-hidden="true">🎁</div>
+            <div class="card-text">
+              <h2 class="card-name">{{ face.name }}</h2>
+              <p class="card-desc" [hidden]="!face.desc">{{ face.desc }}</p>
+            </div>
+            @if (personLine(); as line) {
+              <div class="gift-meta">{{ line }}</div>
+            }
+          }
+        </div>
+      </ng-template>
 
       <div class="actions" [class.hidden]="showEmpty()">
         <button
@@ -117,12 +151,15 @@ const FLICK_VELOCITY = 450;
 export class StageComponent implements OnInit, OnDestroy {
   @ViewChild('stack') stackRef?: ElementRef<HTMLElement>;
   @ViewChild('cardTop') cardTopRef?: ElementRef<HTMLElement>;
-  @ViewChild('cardImg') cardImgRef?: ElementRef<HTMLImageElement>;
 
-  /** The card currently shown (lags the data during the fly-off). */
+  /** The card currently shown (updates immediately on a swipe). */
   readonly displayed = signal<SwipeItem | null>(null);
   readonly flying = signal(false);
+  /** True while the incoming card rises out of the pile. */
+  readonly entering = signal(false);
   readonly swipeDir = signal<'like' | 'nope' | null>(null);
+  /** Frozen face of the card that is flying off (null when idle). */
+  readonly outgoing = signal<CardFace | null>(null);
 
   readonly badgeLike = signal(0);
   readonly badgeNope = signal(0);
@@ -137,29 +174,48 @@ export class StageComponent implements OnInit, OnDestroy {
   readonly busy = computed(() => this.data.animating() || this.flying());
   readonly showEmpty = computed(() => !this.data.loading() && this.data.isEmpty());
 
-  readonly cardName = computed(() => {
-    const card = this.displayed();
-    return card ? itemName(card) : '';
-  });
-  readonly cardDesc = computed(() => {
-    const card = this.displayed();
-    return card && typeof card === 'object' ? (card.description ?? '') : '';
+  /**
+   * Context line for gift cards (who / occasion / budget) — fills the card
+   * with the information that actually matters when choosing a gift.
+   */
+  readonly personLine = computed<string | null>(() => {
+    if (this.isMtg()) return null;
+    const state = this.data.state();
+    const key = state.personKey;
+    if (!key) return null;
+    const meta = state.meta[key];
+    if (!meta) return null;
+    const parts: string[] = [];
+    if (meta.name) parts.push(meta.name);
+    if (meta.occasion) parts.push(meta.occasion);
+    if (meta.budget) parts.push('≤ ' + meta.budget + ' €');
+    return parts.length > 0 ? parts.join(' · ') : null;
   });
   readonly emptySummary = computed(() => this.data.emptySummary());
 
   /** Names of the next two cards, rendered as faint ghosts behind the top card. */
   readonly ghostNames = computed(() => this.data.ghostCards().map((item) => itemName(item)));
 
+  /** The face the top card renders right now. */
+  readonly topFace = computed<CardFace>(() => {
+    const card = this.displayed();
+    return {
+      name: card ? itemName(card) : '',
+      image: this.cardImage(),
+      price: this.cardPrice(),
+      desc: card && typeof card === 'object' ? (card.description ?? '') : '',
+      loaded: this.cardLoaded(),
+    };
+  });
+
   private drag: { startX: number; startY: number; startT: number; dx: number } | null = null;
   private flyTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(public readonly data: DataService) {
-    // Keep `displayed` in sync with the data — except while a card is flying
-    // off (the outgoing card must stay visible during the animation).
+    // The top card always shows the current card — the outgoing card keeps
+    // its own frozen snapshot while the old one flies off.
     effect(() => {
-      const card = this.data.currentCard();
-      if (this.flying()) return;
-      this.displayed.set(card);
+      this.displayed.set(this.data.currentCard());
     });
 
     // Load the current card's art + preload the next two (mtg only).
@@ -237,15 +293,21 @@ export class StageComponent implements OnInit, OnDestroy {
     if (this.busy() || this.showEmpty()) return;
     if (!this.data.currentCard()) return;
 
+    // Freeze the outgoing face, then let the data advance: the top card
+    // becomes the next one and rises out of the pile while the snapshot
+    // flies off in the decided direction.
+    this.outgoing.set(this.topFace());
     this.flying.set(true);
+    this.entering.set(true);
     this.swipeDir.set(decision);
-    this.flyOff(decision);
     this.data.decide(decision);
 
     if (this.flyTimer) clearTimeout(this.flyTimer);
     this.flyTimer = setTimeout(() => {
       this.flyTimer = null;
       this.flying.set(false);
+      this.entering.set(false);
+      this.outgoing.set(null);
       this.swipeDir.set(null);
       this.badgeLike.set(0);
       this.badgeNope.set(0);
@@ -256,16 +318,6 @@ export class StageComponent implements OnInit, OnDestroy {
   undo(): void {
     if (this.data.animating()) return;
     this.data.undo();
-  }
-
-  /** Sends the current (outgoing) card off-screen in the decided direction. */
-  private flyOff(decision: 'like' | 'nope'): void {
-    const el = this.cardTopRef?.nativeElement;
-    if (!el) return;
-    el.style.transition = 'transform 0.34s cubic-bezier(0.3, 0.7, 0.4, 1), opacity 0.34s ease';
-    el.style.setProperty('--tx', (decision === 'like' ? 190 : -190) + '%');
-    el.style.setProperty('--rot', (decision === 'like' ? 24 : -24) + 'deg');
-    el.style.opacity = '0.15';
   }
 
   /* ── drag + tilt ────────────────────────────────────────────── */

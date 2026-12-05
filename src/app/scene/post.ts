@@ -42,7 +42,7 @@ const CompositeShader = {
     uResolution: { value: new THREE.Vector2(1, 1) },
     uGrainIntensity: { value: 0.08 },
     uAberration: { value: 0.004 },
-    uVignetteDarkness: { value: 0.42 },
+    uVignetteDarkness: { value: 0.5 },
   },
   vertexShader: `
     varying vec2 vUv;

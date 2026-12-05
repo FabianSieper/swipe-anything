@@ -1,22 +1,21 @@
 /**
- * Scene — the architectural pastel world (arches, steps, water, sphere, grass,
- * sky, petals) rendered through a real EffectComposer post pipeline.
+ * Scene — the card gallery world (monoliths, water, copper sun, sky, motes)
+ * rendered through a real EffectComposer post pipeline.
  *
  * `createScene` assembles everything and returns a `SceneState`; the
  * `SceneService` drives the animation loop, pointer interaction and disposal.
  *
- * Both modes share one calm pastel palette — they are told apart by emoji +
- * name, never by a separate colour scheme (todo §1.3 / §4.5.2).
+ * Both modes share one calm stone-and-copper palette — they are told apart
+ * by emoji + name, never by a separate colour scheme.
  */
 
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { createArches, createSteps, createSkyWindows } from './arches';
+import { createGallery } from './gallery';
 import { createCursorWater, updateCursorWater, type CursorWaterState } from './cursor-water';
 import { createSphere, updateSphere, type SphereState } from './sphere';
-import { createGrass, updateGrass, type GrassState } from './grass';
 import { createSky, type SkyState } from './sky';
-import { createPetals, updatePetals, type PetalsState } from './petals';
+import { createMotes, updateMotes, type MotesState } from './motes';
 import { createPostProcessing, type PostState } from './post';
 
 /**
@@ -41,9 +40,8 @@ export interface SceneState {
   moonLight: THREE.DirectionalLight;
   water: CursorWaterState;
   sphere: SphereState;
-  grass: GrassState;
   sky: SkyState;
-  petals: PetalsState;
+  motes: MotesState;
   post: PostState;
   time: number;
   pointer: { x: number; y: number };
@@ -56,7 +54,7 @@ const CAMERA_HOME = new THREE.Vector3(0, 4.6, 17);
 const CAMERA_TARGET = new THREE.Vector3(0, 3.1, -10);
 
 /**
- * Creates the scene with renderer, camera, lights, architecture and elements.
+ * Creates the scene with renderer, camera, lights, gallery and elements.
  */
 export function createScene(config: SceneConfig): SceneState {
   const { canvas, width, height } = config;
@@ -67,35 +65,32 @@ export function createScene(config: SceneConfig): SceneState {
   renderer.setSize(width, height);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xf1edeb, 26, 110);
+  scene.fog = new THREE.Fog(0xe6e1d9, 20, 70);
 
   const camera = new THREE.PerspectiveCamera(56, width / height, 0.1, 300);
   camera.position.copy(CAMERA_HOME);
   camera.lookAt(CAMERA_TARGET);
 
-  // Lighting — matches the reference template's applied palette (soft, even,
-  // no harsh dark undersides): full ambient + warm-white hemisphere fill.
-  const ambient = new THREE.AmbientLight(0xffffff, 1.0);
+  // Lighting — soft and even, no harsh dark undersides: full ambient +
+  // warm hemisphere fill + one warm key light from the upper left.
+  const ambient = new THREE.AmbientLight(0xffffff, 0.95);
   scene.add(ambient);
 
-  const hemi = new THREE.HemisphereLight(0xffffff, 0xe7e7e7, 0.9);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xd9d5cf, 0.85);
   scene.add(hemi);
 
-  const moonLight = new THREE.DirectionalLight(0xffffff, 1.2);
+  const moonLight = new THREE.DirectionalLight(0xfff7ee, 1.1);
   moonLight.position.set(-12, 18, 10);
   scene.add(moonLight);
 
-  // Architecture — arches, steps, sky windows
-  createArches(scene);
-  createSteps(scene);
-  createSkyWindows(scene);
+  // Architecture — the card gallery (monoliths + fill lights)
+  createGallery(scene);
 
   // Elements
   const water = createCursorWater(scene);
   const sphere = createSphere(scene);
-  const grass = createGrass(scene);
   const sky = createSky(scene);
-  const petals = createPetals(scene, renderer.getPixelRatio());
+  const motes = createMotes(scene, renderer.getPixelRatio());
   const post = createPostProcessing(renderer, scene, camera, width, height);
 
   return {
@@ -107,9 +102,8 @@ export function createScene(config: SceneConfig): SceneState {
     moonLight,
     water,
     sphere,
-    grass,
     sky,
-    petals,
+    motes,
     post,
     time: 0,
     pointer: { x: 0, y: 0 },
@@ -134,9 +128,8 @@ export function updateScene(state: SceneState, deltaTime: number): void {
   state.time += deltaTime;
 
   updateCursorWater(state.water, deltaTime);
-  updateSphere(state.sphere, deltaTime, state.time);
-  updateGrass(state.grass, deltaTime);
-  updatePetals(state.petals, deltaTime);
+  updateSphere(state.sphere, state.time);
+  updateMotes(state.motes, deltaTime);
   state.post.update(deltaTime);
 
   // Pointer parallax — the camera eases toward the pointer offset and keeps

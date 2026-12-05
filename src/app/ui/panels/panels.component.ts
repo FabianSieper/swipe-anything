@@ -32,7 +32,10 @@ interface RowArt {
       </div>
       <div class="panel-body">
         @if (data.liked().length === 0) {
-          <div class="panel-empty" [innerHTML]="strings().panelEmptyLiked"></div>
+          <div class="panel-empty">
+            <span class="panel-empty-icon" aria-hidden="true">💘</span>
+            <span [innerHTML]="strings().panelEmptyLiked"></span>
+          </div>
         } @else {
           @for (item of data.liked(); track trackBy(item, $index)) {
             <div
@@ -76,7 +79,10 @@ interface RowArt {
       </div>
       <div class="panel-body">
         @if (data.suggested().length === 0) {
-          <div class="panel-empty" [innerHTML]="strings().panelEmptySuggested"></div>
+          <div class="panel-empty">
+            <span class="panel-empty-icon" aria-hidden="true">🚫</span>
+            <span [innerHTML]="strings().panelEmptySuggested"></span>
+          </div>
         } @else {
           @for (item of data.suggested(); track trackBy(item, $index)) {
             <div

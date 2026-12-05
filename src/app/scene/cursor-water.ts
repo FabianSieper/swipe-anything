@@ -96,8 +96,8 @@ export function createCursorWater(scene: THREE.Scene): CursorWaterState {
     uRipples: { value: ripples },
     uCursor: { value: new THREE.Vector2(0, 0) },
     uPress: { value: 0 },
-    uColor: { value: new THREE.Color(0xe9bdb7) },
-    uDeepColor: { value: new THREE.Color(0xd8c7c9) },
+    uColor: { value: new THREE.Color(0xa39d94) },
+    uDeepColor: { value: new THREE.Color(0x55514b) },
   };
 
   const water = new Reflector(geometry, {
@@ -237,7 +237,7 @@ const CURSOR_WATER_VERTEX_SHADER = `
 `;
 
 /**
- * Water fragment shader — pastel tint with elevation shading, composited with
+ * Water fragment shader — stone tint with elevation shading, composited with
  * the wave-distorted planar reflection (Fresnel-weighted: grazing angles
  * reflect more).
  */
@@ -255,16 +255,18 @@ const CURSOR_WATER_FRAGMENT_SHADER = `
     // Base colour shifts with elevation (crests catch the light)
     vec3 waterColor = mix(uDeepColor, uColor, clamp(0.5 + vElevation * 1.5, 0.0, 1.0));
 
-    // Planar reflection, distorted by the local elevation (shimmer)
+    // Planar reflection, distorted by the local elevation (shimmer). The
+    // distortion stays small so the monoliths reflect as architecture,
+    // not as melting blobs.
     vec2 refUv = vCoord.xy / max(vCoord.w, 0.0001);
-    refUv += vElevation * 0.25;
+    refUv += vElevation * 0.12;
     vec3 reflection = texture2D(tDiffuse, refUv).rgb;
 
     // Fresnel-ish weight: looking straight down shows mostly water colour,
     // grazing angles show mostly reflection.
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 2.0);
-    float reflectMix = clamp(0.22 + fresnel * 0.6, 0.0, 0.85);
+    float reflectMix = clamp(0.1 + fresnel * 0.5, 0.0, 0.78);
 
     vec3 color = mix(waterColor, reflection, reflectMix);
 
