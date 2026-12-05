@@ -336,3 +336,60 @@ describe('DataService — Geschenke', () => {
     vi.unstubAllGlobals();
   });
 });
+/** All suggestions files present but every pool empty — a true first visit. */
+const EMPTY_POOLS_ROUTES = {
+  '/mtg/suggestions.json': { version: 1, current: {}, deck: {}, meta: {} },
+  '/mtg/commander-suggestions.json': { version: 1, current: {}, deck: {}, meta: {} },
+  '/geschenke/suggestions.json': { version: 1, current: {}, given: {}, meta: {} },
+};
+
+describe('DataService — first-visit check', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('flags firstVisit=true when every registered pool is empty', async () => {
+    mockFetch(EMPTY_POOLS_ROUTES);
+    const service = createService();
+    await service.checkFirstVisit();
+    expect(service.firstVisit()).toBe(true);
+  });
+
+  it('flags firstVisit=false when any pool carries items', async () => {
+    mockFetch({
+      ...EMPTY_POOLS_ROUTES,
+      '/geschenke/suggestions.json': {
+        version: 1,
+        current: { oma: [{ name: 'Puzzle' }] },
+        given: {},
+        meta: {},
+      },
+    });
+    const service = createService();
+    await service.checkFirstVisit();
+    expect(service.firstVisit()).toBe(false);
+  });
+
+  it('fails open to the normal start screen when the check cannot run', async () => {
+    // Every fetch fails (server unreachable mid-boot): the check must not
+    // leave the screen in the silent logo-only state — it settles to false
+    // so the tiles render and a tile click surfaces the real load error.
+    mockFetch({});
+    const service = createService();
+    await service.checkFirstVisit();
+    expect(service.firstVisit()).toBe(false);
+  });
+
+  it('checks exactly once per page load', async () => {
+    const requests = mockFetch(EMPTY_POOLS_ROUTES);
+    const service = createService();
+    await service.checkFirstVisit();
+    await service.checkFirstVisit();
+    const suggestionFetches = requests.filter((r) => r.url.endsWith('suggestions.json'));
+    expect(suggestionFetches).toHaveLength(3);
+  });
+});

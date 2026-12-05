@@ -313,10 +313,12 @@ export class DataService implements OnDestroy {
   /* ── loading ────────────────────────────────────────────────── */
 
   /**
-   * One-shot first-visit check: fetches all three suggestions files and
-   * flags the how-to state when every pool is empty. A failed fetch keeps
-   * the normal start screen (the error overlay owns the unreachable-server
-   * case) — fail open.
+   * One-shot first-visit check: fetches every registered category's
+   * suggestions file and flags the how-to state when all pools are empty.
+   * Fail open: if the check itself cannot run (fetch fails mid-boot), the
+   * flag settles to false — the normal start screen renders, and a tile
+   * click surfaces the real load error. The screen must never stay in the
+   * silent logo-only state.
    */
   async checkFirstVisit(): Promise<void> {
     if (this._firstVisit() !== null) return; // already checked this page load
@@ -331,7 +333,7 @@ export class DataService implements OnDestroy {
       );
       this._firstVisit.set(allPoolsEmpty(sources));
     } catch {
-      /* fail open — see doc */
+      this._firstVisit.set(false); // fail open — see doc
     }
   }
 
