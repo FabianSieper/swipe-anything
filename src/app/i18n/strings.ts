@@ -54,6 +54,13 @@ export interface ModeStrings {
   btnUndoTitle: string;
   btnSoundOnTitle: string;
   btnSoundOffTitle: string;
+  exportTitle: string;
+  exportUnswiped: string;
+  exportSwiped: string;
+  exportLiked: string;
+  exportDisliked: string;
+  exportFormat: string;
+  exportFailed: string;
 }
 
 /**
@@ -98,6 +105,13 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     btnUndoTitle: 'Undo (last swipe)',
     btnSoundOnTitle: 'Mute hover sounds',
     btnSoundOffTitle: 'Unmute hover sounds',
+    exportTitle: 'Export lists',
+    exportUnswiped: 'Remaining cards',
+    exportSwiped: 'Swiped cards',
+    exportLiked: 'Liked cards',
+    exportDisliked: 'Rejected cards',
+    exportFormat: 'Format',
+    exportFailed: 'Export failed',
   },
 
   geschenke: {
@@ -138,5 +152,12 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     btnUndoTitle: 'Rückgängig (letzter Swipe)',
     btnSoundOnTitle: 'Hover-Töne stummschalten',
     btnSoundOffTitle: 'Hover-Töne einschalten',
+    exportTitle: 'Listen exportieren',
+    exportUnswiped: 'Noch offene Ideen',
+    exportSwiped: 'Bereits geswipet',
+    exportLiked: 'Gewünschte Ideen',
+    exportDisliked: 'Abgelehnte Ideen',
+    exportFormat: 'Format',
+    exportFailed: 'Export fehlgeschlagen',
   },
 };

@@ -535,6 +535,177 @@ async function handleGeschenkeLiked(req, res) {
   });
 }
 
+/* ---------- List export (REQUIREMENTS.md §6) ---------- */
+
+const EXPORT_LISTS = ["unswiped", "swiped", "liked", "disliked"];
+const EXPORT_CSV_COLUMNS = ["name", "description", "tags", "image", "icon", "price"];
+
+/** The comparable name of an item (string or object form), trimmed+lowercased. */
+function entryName(entry) {
+  const name = typeof entry === "string" ? entry : String((entry && entry.name) || "");
+  return name.trim().toLowerCase();
+}
+
+/** The set of normalized names of a list (for exclusion/dedup). */
+function normalizedNames(list) {
+  const out = new Set();
+  for (const entry of Array.isArray(list) ? list : []) {
+    const n = entryName(entry);
+    if (n) out.add(n);
+  }
+  return out;
+}
+
+/** RFC 4180 cell escaping (quote only when needed, double inner quotes). */
+function csvCell(value) {
+  const s = String(value == null ? "" : value);
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+/** CSV with a UTF-8 BOM (Excel reads umlauts correctly) + rich-item columns. */
+function toCsv(items) {
+  const lines = [EXPORT_CSV_COLUMNS.join(",")];
+  for (const item of items) {
+    const obj = typeof item === "string" ? { name: item } : item;
+    lines.push(
+      [
+        obj.name || "",
+        obj.description || "",
+        Array.isArray(obj.tags) ? obj.tags.join("; ") : "",
+        obj.image || "",
+        obj.icon || "",
+        obj.price || "",
+      ]
+        .map(csvCell)
+        .join(",")
+    );
+  }
+  return "\uFEFF" + lines.join("\r\n") + "\r\n";
+}
+
+/** Same filename logic as the client's exportFileName (keep in sync). */
+function exportFileName(category, key, list, format) {
+  const slug =
+    String(key)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40)
+      .replace(/-+$/g, "") || "list";
+  return `swipe-${category}-${slug}-${list}.${format}`;
+}
+
+/**
+ * GET /__agent/export?category&key&list&format — the four swipe lists
+ * (REQUIREMENTS.md §6): unswiped = current − deck/given − suggested − liked,
+ * swiped = suggested ∪ liked, liked = liked, disliked = suggested − liked.
+ */
+async function handleAgentExport(url, res) {
+  const category = url.searchParams.get("category") || "";
+  const key = (url.searchParams.get("key") || "").trim();
+  const list = url.searchParams.get("list") || "unswiped";
+  const format = url.searchParams.get("format") || "json";
+
+  if (!EXPORT_LISTS.includes(list)) {
+    return json(res, 400, { error: `list must be one of: ${EXPORT_LISTS.join(", ")}` });
+  }
+  if (format !== "json" && format !== "csv") {
+    return json(res, 400, { error: "format must be json or csv" });
+  }
+  if (!key) {
+    return json(res, 400, { error: "key required" });
+  }
+
+  let current;
+  let suggested;
+  let liked;
+  let excluded;
+  let known = false;
+
+  if (category === "mtg-cards" || category === "mtg-commanders") {
+    const isCommanders = category === "mtg-commanders";
+    const suggFile = await readJson(
+      isCommanders ? FILES["mtg-commander-suggestions"] : FILES["mtg-suggestions"],
+      { version: 1, current: {} }
+    );
+    // The deck exclusion list always lives in the SHARED file — the client
+    // reads it for both features (data.service loadMtg).
+    const shared = await readJson(FILES["mtg-suggestions"], { version: 1, current: {}, deck: {} });
+    const sugg = await readJson(isCommanders ? FILES["mtg-commander-suggested"] : FILES["mtg-suggested"], { version: 1, suggested: {} });
+    const lkd = await readJson(isCommanders ? FILES["mtg-commander-liked"] : FILES["mtg-liked"], { version: 1, liked: {} });
+    current = (suggFile.current || {})[key] || [];
+    suggested = (sugg.suggested || {})[key] || [];
+    liked = (lkd.liked || {})[key] || [];
+    excluded = (shared.deck || {})[key] || [];
+    known =
+      key in (suggFile.current || {}) ||
+      key in (sugg.suggested || {}) ||
+      key in (lkd.liked || {}) ||
+      key in (shared.deck || {});
+  } else if (category === "geschenke") {
+    const suggFile = await readJson(FILES["geschenke-suggestions"], { version: 1, current: {}, given: {}, meta: {} });
+    const sugg = await readJson(FILES["geschenke-suggested"], { version: 1, suggested: {} });
+    const lkd = await readJson(FILES["geschenke-liked"], { version: 1, liked: {} });
+    current = (suggFile.current || {})[key] || [];
+    suggested = (sugg.suggested || {})[key] || [];
+    liked = (lkd.liked || {})[key] || [];
+    excluded = (suggFile.given || {})[key] || [];
+    known =
+      key in (suggFile.current || {}) ||
+      key in (suggFile.meta || {}) ||
+      key in (sugg.suggested || {}) ||
+      key in (lkd.liked || {});
+  } else {
+    return json(res, 400, { error: "unknown category" });
+  }
+
+  if (!known) {
+    return json(res, 404, { error: `unknown key for ${category}` });
+  }
+
+  const suggestedNames = normalizedNames(suggested);
+  const likedNames = normalizedNames(liked);
+  const excludedNames = normalizedNames(excluded);
+  // The app's pool excludes everything swiped: geschenke files are disjoint
+  // (the client posts suggested minus liked, and merges liked back at load),
+  // MTG keeps the full block-list — excluding suggested ∪ liked matches both.
+  const swipedNames = new Set([...suggestedNames, ...likedNames]);
+
+  let items;
+  if (list === "unswiped") {
+    items = current.filter((entry) => {
+      const n = entryName(entry);
+      return n && !excludedNames.has(n) && !swipedNames.has(n);
+    });
+  } else if (list === "swiped") {
+    const seen = new Set();
+    items = [];
+    for (const entry of suggested.concat(liked)) {
+      const n = entryName(entry);
+      if (!n || seen.has(n)) continue;
+      seen.add(n);
+      items.push(entry);
+    }
+  } else if (list === "liked") {
+    items = liked;
+  } else {
+    // disliked — swiped but not liked
+    items = suggested.filter((entry) => !likedNames.has(entryName(entry)));
+  }
+
+  const filename = exportFileName(category, key, list, format);
+  const headers = {
+    "Cache-Control": "no-store",
+    "Content-Disposition": `attachment; filename="${filename}"`,
+  };
+  if (format === "csv") {
+    res.writeHead(200, { ...headers, "Content-Type": "text/csv; charset=utf-8" });
+    return res.end(toCsv(items));
+  }
+  res.writeHead(200, { ...headers, "Content-Type": "application/json; charset=utf-8" });
+  return res.end(JSON.stringify(items, null, 2));
+}
+
 /* ---------- Agent interface ---------- */
 
 /**
@@ -615,12 +786,23 @@ function handleAgentManifest(res) {
     keyMeta: {
       note: 'geschenke suggestions POSTs accept an optional meta object (name/occasion/budget/…) merged into the person meta; MTG deck meta stays script-driven.',
     },
+    export: {
+      get: 'GET /__agent/export',
+      query: {
+        category: 'one of the category ids above',
+        key: 'the deck archLink (MTG) or person slug (Geschenke)',
+        list: 'unswiped | swiped | liked | disliked (default unswiped)',
+        format: 'json | csv (default json)',
+      },
+      note: 'Lists mirror the swipe state: unswiped = the remaining pool (current minus deck/given minus suggested minus liked), swiped = suggested + liked, liked = liked, disliked = suggested minus liked. CSV columns: name,description,tags,image,icon,price (tags joined with "; "), UTF-8 BOM for Excel.',
+    },
     pool: 'swipe pool = current[key] minus deck[key] (MTG, exclusion list) / given[key] (Geschenke) / minus suggested[key].',
     workflow: [
       '1. GET /__agent (this manifest) — or read meta[name="swipe-agent"] from the served HTML.',
       '2. POST /<family>/suggestions with the category\'s keyField and a cards array (itemSchema).',
       '3. A brand-new key auto-registers itself (MTG: empty deck entry in the shared suggestions file; Geschenke: empty meta entry) and appears in the app picker; existing deck lists/meta are never touched.',
       '4. Reload the page (the next load picks the pool up); swipes write back to suggested/liked automatically and persist.',
+      '5. Export any list as JSON or CSV: GET /__agent/export?category=…&key=…&list=…&format=… — the app\'s topbar export menu downloads the same lists for the user.',
     ],
     persistence: 'data/<family>/*.json on the server, atomic writes, shared by browser and agent.',
   });
@@ -680,6 +862,10 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "GET" && path.startsWith("/__agent/image/")) {
       return await serveAgentImage(path.slice("/__agent/image/".length), res);
+    }
+
+    if (req.method === "GET" && path === "/__agent/export") {
+      return await handleAgentExport(url, res);
     }
 
     if (req.method === "POST" && path === "/mtg/deck") {

@@ -91,6 +91,11 @@ emoji + localized name, never by separate colour schemes.
     150 ms after release (drags never tick). The topbar sound button
     mutes/unmutes it (persisted in localStorage). Silent until the first user
     gesture, per browser autoplay policy.
+14. **Export**: the topbar export menu downloads the active list — unswiped,
+    swiped, liked or disliked — as JSON or CSV, fetched from the agent export
+    endpoint (§6.6), so user and agent get identical data. While the menu is
+    open the global swipe shortcuts stand down (like the picker/category
+    menus).
 
 ## 4. Data & pool rules
 
@@ -174,6 +179,15 @@ emoji + localized name, never by separate colour schemes.
    page load.
 5. **Invisible to the user**: no agent machinery in the UI — the contract is
    the only agent-facing surface.
+6. **Export**: `GET /__agent/export?category=<id>&key=<k>&list=<unswiped|swiped|liked|disliked>&format=<json|csv>`
+   returns one list of the active key. The lists mirror the pool rules:
+   unswiped = `current[key]` − deck/given − suggested − liked (the app's
+   merged view: geschenke files are disjoint, MTG keeps the full
+   block-list); swiped = suggested ∪ liked; liked = liked; disliked =
+   suggested − liked. Items keep their rich
+   fields; CSV uses the columns `name,description,tags,image,icon,price`
+   (tags joined with `; `, UTF-8 BOM for Excel). The topbar export menu
+   (§3.14) downloads the same lists for the user.
 
 ## 7. Non-goals
 

@@ -68,6 +68,14 @@ export class UiService {
     this._categoryMenuOpen.set(open);
   }
 
+  /* ── export menu (topbar list export) ───────────────────────── */
+  private readonly _exportMenuOpen = signal(false);
+  readonly exportMenuOpen = this._exportMenuOpen.asReadonly();
+
+  setExportMenuOpen(open: boolean): void {
+    this._exportMenuOpen.set(open);
+  }
+
   /* ── start-up mode-select screen ────────────────────────────── */
   private readonly _modeSelectDismissed = signal(false);
   readonly modeSelectDismissed = this._modeSelectDismissed.asReadonly();

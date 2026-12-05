@@ -156,8 +156,8 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   onKeydown(event: KeyboardEvent): void {
     // The start-up mode-select screen owns the keyboard (it is a modal dialog).
     if (!this.ui.modeSelectDismissed()) return;
-    // The picker / category menus own their keys while open.
-    if (this.ui.pickerMenuOpen() || this.ui.categoryMenuOpen()) return;
+    // The picker / category / export menus own their keys while open.
+    if (this.ui.pickerMenuOpen() || this.ui.categoryMenuOpen() || this.ui.exportMenuOpen()) return;
 
     if (event.key === ' ' || event.code === 'Space') {
       event.preventDefault();

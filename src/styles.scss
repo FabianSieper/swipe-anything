@@ -330,6 +330,92 @@ button {
   margin-left: auto;
 }
 
+/* ── Export menu (topbar list export) ─────────────────────────
+   A small glass menu hanging under the download button: a JSON/CSV
+   format segment plus the four swipe lists (REQUIREMENTS §3/§6). */
+.export-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.export-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  min-width: 220px;
+  padding: 0.5rem;
+  border-radius: var(--radius);
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(24px) saturate(1.1);
+  -webkit-backdrop-filter: blur(24px) saturate(1.1);
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  pointer-events: none;
+  transition: opacity 0.18s var(--ease), transform 0.18s var(--ease);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  z-index: 50;
+}
+
+.export-menu.open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.export-menu-format {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.15rem 0.2rem 0.5rem;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid rgba(38, 35, 32, 0.08);
+}
+
+.export-format-btn {
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 0.28rem 0.7rem;
+  transition: all 0.18s var(--ease);
+}
+
+.export-format-btn:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.export-format-btn.active {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.export-option {
+  display: flex;
+  align-items: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  padding: 0.55rem 0.7rem;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: left;
+  transition: all 0.18s var(--ease);
+  white-space: nowrap;
+}
+
+.export-option:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.5);
+}
+
 .progress-wrap {
   flex: 1;
   min-width: 90px;

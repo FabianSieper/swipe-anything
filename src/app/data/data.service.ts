@@ -44,6 +44,7 @@ import {
 } from './storage';
 import { Mode, ModeStrings, STRINGS } from '../i18n/strings';
 import { CATEGORIES, CategoryId, categoryById, migrateStoredCategory, type SwipeCategory } from './categories';
+import { buildExportUrl, exportFileName, type ExportList, type ExportFormat } from './export';
 import { UiService } from '../ui/ui.service';
 
 export type { Mode, CategoryId, SwipeCategory };
@@ -794,6 +795,37 @@ export class DataService implements OnDestroy {
       this._toastTimer = null;
       this._toasts.set([]);
     }, TOAST_MS);
+  }
+
+  /* ── list export ─────────────────────────────────────────────── */
+
+  /**
+   * Downloads one export list (REQUIREMENTS.md §6). The server endpoint
+   * owns the list computation (unswiped/swiped/liked/disliked), so the UI
+   * and local agents get identical data; this only triggers the download.
+   */
+  async exportList(list: ExportList, format: ExportFormat): Promise<void> {
+    const strings = STRINGS[this.family()];
+    const key = this.currentKey();
+    if (!key) {
+      this.showToast(strings.exportFailed);
+      return;
+    }
+    try {
+      const res = await fetch(buildExportUrl(this._category(), key, list, format));
+      if (!res.ok) throw new Error(`export failed: ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = exportFileName(this._category(), key, list, format);
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      this.showToast(strings.exportFailed);
+    }
   }
 
   dismissError(): void {

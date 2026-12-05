@@ -17,13 +17,14 @@ import { DataService } from '../../data/data.service';
 import { UiService } from '../ui.service';
 import { SoundService } from '../sound.service';
 import { PickerComponent } from '../picker/picker.component';
+import { ExportComponent } from '../export/export.component';
 import { IconComponent } from '../icons/icon.component';
 import type { CategoryId, SwipeCategory } from '../../data/categories';
 
 @Component({
   selector: 'swipe-topbar',
   standalone: true,
-  imports: [CommonModule, PickerComponent, IconComponent],
+  imports: [CommonModule, PickerComponent, ExportComponent, IconComponent],
   template: `
     <header class="topbar">
       <div class="logo" aria-label="swipe-anything">
@@ -87,6 +88,7 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
 
       <div class="topbar-actions">
         <swipe-picker />
+        <swipe-export />
 
         <button
           class="icon-btn"
