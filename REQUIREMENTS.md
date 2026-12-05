@@ -39,7 +39,8 @@ and the WebGL stage must behave identically (§8).
    accent rim is a hover-only affordance. Picking a category drops focus off
    the tile before the screen fades out: focus must never remain on a
    soon-hidden element, which would swallow the next Space/Enter through
-   native activation.
+   native activation. While the dialog is up the rest of the app is `inert`
+   (no focus, no AT exposure), so Tab cannot escape to background controls.
 2. The stored category (`localStorage 'swipe-mode'`, legacy `'mtg'` migrated to
    `'mtg-cards'`) preselects/continues the session; the picker menu and topbar
    switch categories mid-session.
@@ -100,7 +101,9 @@ and the WebGL stage must behave identically (§8).
    gift text; `←`/`→` decide while zoomed and advance; `Escape` or backdrop
    click closes. `Space` defers to native activation when a *visible*
    interactive element has focus (keyboard users must be able to press the
-   focused control); a hidden leftover focus does not block the zoom.
+   focused control); a hidden leftover focus does not block the zoom. The
+   open overlay is modal-like: the shell behind it is `inert`, so Tab stays
+   inside the overlay.
 8. **Hover preview**: hovering a row in the liked/suggested panels previews the
    item above the current card; clicking a row copies its name (toast
    `copiedOne`). Rows are focusable (`role="button"`) and Enter/Space copy
@@ -130,7 +133,8 @@ and the WebGL stage must behave identically (§8).
     swiped, liked or disliked — as JSON or CSV, fetched from the agent export
     endpoint (§6.6), so user and agent get identical data. While the menu is
     open the global swipe shortcuts stand down (like the picker/category
-    menus).
+    menus). Closed menus keep their buttons out of the tab order
+    (`tabindex="-1"`), the open one moves focus into it.
 
 ## 4. Data & pool rules
 

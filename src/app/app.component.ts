@@ -55,14 +55,17 @@ import { isRingSurface } from './ui/ring-surfaces';
            carries its own tilted twin inside the card. -->
       <div class="cursor-ring" #cursorRing aria-hidden="true"></div>
 
-      <div class="app-content">
+      <!-- The shell behind a modal overlay is inert while that overlay is up
+           (review 4 F-2): Tab/AT must not reach background controls — the
+           reviewer switched category *behind* the still-open start dialog. -->
+      <div class="app-content" [attr.inert]="shellInert() ? '' : null">
         <swipe-topbar />
         <swipe-stage #stage />
       </div>
 
-      <swipe-panels />
-      <swipe-zoom />
-      <swipe-preview />
+      <swipe-panels [attr.inert]="shellInert() ? '' : null" />
+      <swipe-zoom [attr.inert]="zoomHostInert() ? '' : null" />
+      <swipe-preview [attr.inert]="shellInert() ? '' : null" />
       <swipe-mode-select />
 
       @for (t of toasts(); track t.id) {
@@ -96,6 +99,13 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
 
   readonly toasts = computed(() => this.data.toasts());
   readonly error = computed(() => this.data.error());
+
+  /** App shell behind a modal overlay (start dialog or open zoom). */
+  readonly shellInert = computed(
+    () => !this.ui.modeSelectDismissed() || this.data.zoomed()
+  );
+  /** The zoom host is inert only while the start dialog covers it. */
+  readonly zoomHostInert = computed(() => !this.ui.modeSelectDismissed());
 
   private readonly modeEffect: ReturnType<typeof effect>;
 

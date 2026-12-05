@@ -42,6 +42,7 @@ import { EXPORT_LISTS, EXPORT_FORMATS, type ExportList, type ExportFormat } from
             <button
               class="export-format-btn"
               type="button"
+              [attr.tabindex]="open() ? 0 : -1"
               [class.active]="format() === f"
               [attr.aria-pressed]="format() === f"
               (click)="format.set(f)"
