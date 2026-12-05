@@ -210,7 +210,7 @@ export class SceneService implements OnDestroy {
         sdx * sdx + sdy * sdy > spacing * spacing &&
         event.timeStamp - this.lastTrailAt > 40
       ) {
-        triggerWaterRipple(this.state.water, this.hitX, this.hitY, pressed ? 0.5 : 0.45);
+        triggerWaterRipple(this.state.water, this.hitX, this.hitY, pressed ? 0.9 : 0.8);
         this.trailX = this.hitX;
         this.trailY = this.hitY;
         this.trailSX = event.clientX;
@@ -280,7 +280,7 @@ export class SceneService implements OnDestroy {
     }
     this.activePointerId = null;
     setWaterPress(this.state.water, 0);
-    if (emit) triggerWaterRipple(this.state.water, this.pressX, this.pressY, 0.55);
+    if (emit) triggerWaterRipple(this.state.water, this.pressX, this.pressY, 1.0);
   }
 
   /**

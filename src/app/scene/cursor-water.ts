@@ -4,13 +4,21 @@
  *
  * The surface is a `Reflector` (real planar reflection: the scene is rendered
  * from a mirrored camera into a render target and sampled here with
- * wave-distorted coordinates), displaced in the vertex shader by three layers:
+ * wave-distorted coordinates). The slow swell lives in the vertex shader
+ * (long wavelengths the grid resolves cleanly); the cursor ripples are
+ * computed per-fragment as an analytic field of spreading/decaying
+ * wavefronts with tight wavelengths — that keeps them crisp rings at any
+ * grid resolution and lets them read over empty-sky reflections too:
  *   1. base gentle waves (always animating),
  *   2. up to MAX_RIPPLES concurrent ripples — each spreads outward from its
- *      trigger point and decays in both distance and age (physics-like
- *      damping), so releases accumulate and interfere,
+ *      trigger point, fades in over ~0.2s (no pop-in) and decays in both
+ *      distance and age (physics-like damping), so releases accumulate and
+ *      interfere,
  *   3. a cursor "press" — holding the pointer pushes the surface down locally
  *      (the press strength is eased, not snapped).
+ * The ripple gradient (slope) drives three reads at once: concentric rings in
+ * the reflection, a specular sparkle on crests, and an elevation tint — which
+ * is what makes the wake legible from any viewing angle.
  *
  * Coordinates: all interaction points are in the water's LOCAL plane
  * coordinates (world units): local x = world x, local y = -world z. The span
@@ -53,9 +61,9 @@ export const MAX_RIPPLES = 10;
 /**
  * Fixed world span of the surface. The visible water band (camera at z=17,
  * fog ending at 110) is ~100 units wide, so 120 covers it with margin.
- * The grid stays dense enough (144 segments ≈ 0.83 units) to resolve the
- * cursor ripples' ~4-unit wavelength without aliasing, while keeping the
- * vertex load (and the per-frame reflection re-render) lean.
+ * Cursor ripples are fragment-computed, so the grid only has to resolve the
+ * slow swell — 128 segments (≈0.94 units) keep the vertex load and the
+ * per-frame reflection re-render lean.
  */
 const WATER_SPAN = 120;
 
@@ -205,13 +213,13 @@ export function triggerWaterRipple(water: CursorWaterState, x: number, y: number
 }
 
 /**
- * Water vertex shader — base waves + superposed spreading/decaying ripples +
- * cursor press. Local plane coordinates (world units) drive the distances so
- * the frequencies are resolution-independent.
+ * Water vertex shader — the slow swell + the cursor press dent. Long
+ * wavelengths only: the vertex grid (~0.9 units) resolves them cleanly.
+ * Cursor ripples are NOT displaced here — they are computed per-fragment in
+ * the fragment shader, where they stay crisp rings at any grid resolution.
  */
 const CURSOR_WATER_VERTEX_SHADER = `
   uniform float uTime;
-  uniform vec4 uRipples[${MAX_RIPPLES}];
   uniform vec2 uCursor;
   uniform float uPress;
   uniform mat4 textureMatrix;
@@ -220,40 +228,28 @@ const CURSOR_WATER_VERTEX_SHADER = `
   varying vec4 vCoord;
   varying vec3 vWorldPos;
   varying float vElevation;
+  varying vec2 vPlane;
 
   void main() {
     vUv = uv;
 
     vec3 pos = position;
 
-    // 1) Base swell — three slow, low-amplitude directional components with
-    //    long wavelengths. The sum stays under ~7 cm of relief: a barely
-    //    breathing surface rather than visible rolling waves.
+    // Base swell — three slow, low-amplitude directional components with
+    // long wavelengths. The sum stays under ~7 cm of relief: a barely
+    // breathing surface rather than visible rolling waves.
     float wave = sin(pos.x * 0.32 + uTime * 0.6) * 0.03
                + sin(pos.y * 0.45 - uTime * 0.45) * 0.022
                + sin((pos.x + pos.y) * 0.21 + uTime * 0.3) * 0.016;
 
-    // 2) Ripples: each wavefront moves outward (phase = dist*k - age*speed),
-    //    damped hard by distance and age — real ripples are small, tight and
-    //    fade fast instead of sloshing across the whole pool. Wavelength
-    //    ~4 units: two or three crests inside the visible envelope.
-    float ripple = 0.0;
-    for (int i = 0; i < ${MAX_RIPPLES}; i++) {
-      float age = uRipples[i].z;
-      if (age < 0.0) continue;
-      float dist = distance(pos.xy, uRipples[i].xy);
-      float phase = dist * 1.6 - age * 5.0;
-      float envelope = exp(-dist * 0.45) * exp(-age * 1.6);
-      ripple += sin(phase) * envelope * uRipples[i].w;
-    }
-
-    // 3) Cursor press: holding pushes the surface down in a small local dent
+    // Cursor press: holding pushes the surface down in a small local dent.
     float cursorDist = distance(pos.xy, uCursor);
     float press = smoothstep(2.8, 0.35, cursorDist) * uPress;
 
-    pos.z += wave + ripple - press * 0.22;
+    pos.z += wave - press * 0.22;
 
-    vElevation = wave + ripple;
+    vElevation = wave;
+    vPlane = pos.xy; // undisplaced plane coords — the fragment ripple field
 
     vec4 worldPos = modelMatrix * vec4(pos, 1.0);
     vWorldPos = worldPos.xyz;
@@ -264,40 +260,67 @@ const CURSOR_WATER_VERTEX_SHADER = `
 `;
 
 /**
- * Water fragment shader — stone tint with elevation shading, composited with
- * the wave-distorted planar reflection (Fresnel-weighted: grazing angles
- * reflect more).
+ * Water fragment shader — stone tint, slope-distorted planar reflection
+ * (Fresnel-weighted) and a specular sparkle, all driven by an analytic
+ * per-fragment ripple field: up to MAX_RIPPLES spreading/decaying wavefronts
+ * with tight wavelengths (crisp rings) plus the swell slope.
  */
 const CURSOR_WATER_FRAGMENT_SHADER = `
   uniform sampler2D tDiffuse;
   uniform vec3 uColor;
   uniform vec3 uDeepColor;
+  uniform vec4 uRipples[${MAX_RIPPLES}];
 
   varying vec2 vUv;
   varying vec4 vCoord;
   varying vec3 vWorldPos;
   varying float vElevation;
+  varying vec2 vPlane;
 
   void main() {
-    // Base colour shifts with elevation (crests catch the light). The gain
-    // is high because the swell itself is tiny — ripples must still read.
-    vec3 waterColor = mix(uDeepColor, uColor, clamp(0.5 + vElevation * 4.0, 0.0, 1.0));
+    // ── analytic ripple field at this fragment ─────────────────────────
+    // Tight wavefronts (wavelength ~1.9 units) that spread outward and die
+    // fast — real cursor ripples, not pool swells. The slope (gradient) is
+    // what makes them read: clean concentric rings in the reflection and
+    // specular glints, independent of the vertex grid.
+    float ripple = 0.0;
+    vec2 slope = vec2(0.0);
+    for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+      float age = uRipples[i].z;
+      if (age < 0.0) continue;
+      vec2 toPoint = vPlane - uRipples[i].xy;
+      float dist = length(toPoint);
+      float phase = dist * 3.4 - age * 15.0;
+      // Fade in over the first ~0.2s so a ripple never pops into existence
+      // at full amplitude (the ring grows out of the spawn point instead).
+      float envelope = smoothstep(0.0, 0.2, age) * exp(-dist * 0.7) * exp(-age * 1.8);
+      ripple += sin(phase) * envelope * uRipples[i].w;
+      float dEnv = (3.4 * cos(phase) - 0.7 * sin(phase)) * envelope * uRipples[i].w;
+      slope += (toPoint / max(dist, 0.0001)) * dEnv;
+    }
+    slope = clamp(slope, vec2(-1.2), vec2(1.2));
 
-    // Planar reflection, distorted by the local elevation (shimmer). The
-    // distortion stays small so the monoliths reflect as architecture,
-    // not as melting blobs; a smaller factor also keeps the shimmer from
-    // twinkling per-pixel.
+    // ── surface colour ─────────────────────────────────────────────────
+    float elevation = vElevation + ripple;
+    vec3 waterColor = mix(uDeepColor, uColor, clamp(0.5 + elevation * 2.2, 0.0, 1.0));
+
+    // ── planar reflection, distorted by the ripple slope ───────────────
     vec2 refUv = vCoord.xy / max(vCoord.w, 0.0001);
-    refUv += vElevation * 0.1;
+    refUv += slope * 0.085;
     vec3 reflection = texture2D(tDiffuse, refUv).rgb;
 
-    // Fresnel-ish weight: looking straight down shows mostly water colour,
-    // grazing angles show mostly reflection.
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 2.0);
-    float reflectMix = clamp(0.12 + fresnel * 0.55, 0.0, 0.75);
+    float reflectMix = clamp(0.1 + fresnel * 0.5, 0.0, 0.72);
 
     vec3 color = mix(waterColor, reflection, reflectMix);
+
+    // ── specular sparkle on crests ─────────────────────────────────────
+    vec3 normal = normalize(vec3(-slope.x, 1.0, slope.y));
+    vec3 lightDir = normalize(vec3(-0.45, 0.75, 0.5));
+    vec3 halfVec = normalize(lightDir + viewDir);
+    float spec = pow(max(dot(normal, halfVec), 0.0), 70.0);
+    color += spec * 0.22;
 
     gl_FragColor = vec4(color, 1.0);
   }
