@@ -6,7 +6,7 @@
  * (a) dismiss the start screen and (b) reset the data between tests.
  */
 
-import { Page, APIRequestContext, expect } from '@playwright/test';
+import { Page, APIRequestContext, BrowserContext, expect } from '@playwright/test';
 
 /** Swipe-category ids (mirror of src/app/data/categories.ts). */
 export type Category = 'mtg-cards' | 'mtg-commanders' | 'geschenke';
@@ -15,6 +15,39 @@ export type Category = 'mtg-cards' | 'mtg-commanders' | 'geschenke';
 export async function resetData(request: APIRequestContext): Promise<void> {
   const res = await request.post('/__test/reset');
   expect(res.ok()).toBeTruthy();
+}
+
+/**
+ * Grants clipboard permissions for the copy tests. WebKit has no clipboard
+ * permission model — grantPermissions throws "Unknown permission" there —
+ * so that error means "nothing to grant" (WebKit serves the page's own
+ * clipboard session). Chromium/Firefox keep the real grants.
+ */
+export async function grantClipboard(context: BrowserContext): Promise<void> {
+  try {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  } catch (error) {
+    if (!/Unknown permission/.test(String(error))) throw error;
+  }
+}
+
+/**
+ * WebKit refuses `clipboard.readText()` even with user activation (no
+ * permission model to grant). For WebKit runs the copy tests install this
+ * hook instead: it records every writeText before the app loads, and
+ * readClipboard returns the last recorded write. Chromium keeps reading the
+ * real clipboard.
+ */
+export async function installClipboardHook(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __clipboardWrites?: string[] };
+    w.__clipboardWrites = [];
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = (text: string) => {
+      w.__clipboardWrites!.push(text);
+      return write(text);
+    };
+  });
 }
 
 /**
@@ -34,11 +67,19 @@ export async function openApp(page: Page, category: Category = 'mtg-cards'): Pro
 }
 
 /**
- * Reads the clipboard. Callers must have granted `clipboard-read` (see
- * context.grantPermissions) and the page must be focused.
+ * Reads the clipboard. Chromium/Firefox: callers must have granted
+ * `clipboard-read` (see grantClipboard) and the page must be focused.
+ * WebKit (installClipboardHook): returns the last writeText the app made —
+ * readText is not allowed there.
  */
 export async function readClipboard(page: Page): Promise<string> {
   await page.bringToFront();
+  const captured = await page.evaluate(() => {
+    const w = window as unknown as { __clipboardWrites?: string[] };
+    const writes = w.__clipboardWrites;
+    return Array.isArray(writes) && writes.length ? writes[writes.length - 1] : null;
+  });
+  if (captured !== null) return captured;
   return page.evaluate(() => navigator.clipboard.readText());
 }
 

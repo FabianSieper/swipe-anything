@@ -28,6 +28,10 @@ screen and the in-app category menu render the registry, so a new category is
 one entry plus an adapter/strings family. Categories are told apart by
 emoji + localized name, never by separate colour schemes.
 
+**Browser support: Safari (WebKit) and Chrome (Chromium).** The full e2e
+suite runs in both engines — localStorage persistence, pointer-driven swipes
+and the WebGL stage must behave identically (§8).
+
 ## 2. Session start & category selection
 
 1. Opening the app shows the **category select** (modal, owns the keyboard;
@@ -233,5 +237,10 @@ emoji + localized name, never by separate colour schemes.
   bookkeeping, copy formats, adapters/storage.
 - **E2E (Playwright)**: swipe flows, mode-select gating, zoom, panels, copy,
   picker, category switching, empty state — against `serve.mjs` + built app.
+  The whole suite runs in **both supported engines** (Chromium and WebKit):
+  localStorage persistence across reloads, pointer-driven swipes and the
+  stage must behave identically. WebKit has no clipboard permission model —
+  the copy tests capture the app's `writeText` there instead of reading the
+  real clipboard.
 - **Gates**: `npm run build`, `npm run typecheck`, `npm test`,
   `npm run test:e2e` — all must pass before pushing.

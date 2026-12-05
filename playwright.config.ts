@@ -23,6 +23,13 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      // Safari engine — the app supports Safari and Chrome (REQUIREMENTS §8):
+      // localStorage persistence, pointer events and the WebGL stage must
+      // behave identically here.
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+    },
   ],
   webServer: {
     command: 'npm run build && node serve.mjs',

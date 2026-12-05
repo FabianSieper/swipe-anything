@@ -112,12 +112,18 @@ npm run build && node serve.mjs
 npm run build                    # Angular production build → dist/
 npm run typecheck                # tsc strict
 npm test                         # Vitest unit tests (core + data layers)
-npm run test:e2e                 # Playwright e2e (builds, serves, runs the suite)
+npm run test:e2e                 # Playwright e2e — Chromium AND WebKit/Safari
 node scripts/build-pool.mjs      # Scryfall snapshot (build time; data/pool-snapshot.json)
 node scripts/start-collection.mjs  # Optional: fill the start-collection in data/mtg/suggestions.json
 node scripts/load-deck.mjs <archidekt-url>   # Load a deck's card list
 node scripts/add-person.mjs --name "..."     # Create/update a person
 ```
+
+## Browser support
+
+**Safari (WebKit) and Chrome (Chromium).** The e2e suite runs the full flow
+in both engines — including localStorage persistence across reloads. First
+run on a new machine: `npx playwright install webkit chromium`.
 
 ## Architecture
 

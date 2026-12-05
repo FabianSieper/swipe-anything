@@ -10,7 +10,7 @@
 import { test, expect } from '@playwright/test';
 import { StagePage } from './pages/stage.page';
 import { PanelPage } from './pages/panel.page';
-import { openApp, resetData, readClipboard } from './helpers';
+import { openApp, resetData, readClipboard, grantClipboard, installClipboardHook } from './helpers';
 
 test.describe('Copy list', () => {
   test.beforeEach(async ({ request }) => {
@@ -18,7 +18,9 @@ test.describe('Copy list', () => {
   });
 
   test('user can copy liked list', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await grantClipboard(context);
+    // WebKit has no clipboard-read permission — capture the app's writes.
+    if (test.info().project.name === 'webkit') await installClipboardHook(page);
     await openApp(page);
 
     // Like one card so the liked list is not empty (copy stays disabled).
@@ -36,7 +38,9 @@ test.describe('Copy list', () => {
   });
 
   test('user can copy suggested list', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await grantClipboard(context);
+    // WebKit has no clipboard-read permission — capture the app's writes.
+    if (test.info().project.name === 'webkit') await installClipboardHook(page);
     await openApp(page, 'geschenke');
 
     // One swiped gift lands in the suggested list ("- <name>" format).
@@ -54,7 +58,9 @@ test.describe('Copy list', () => {
   });
 
   test('clicking a liked row copies the single card (1x format)', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await grantClipboard(context);
+    // WebKit has no clipboard-read permission — capture the app's writes.
+    if (test.info().project.name === 'webkit') await installClipboardHook(page);
     await openApp(page);
 
     const stage = new StagePage(page);
@@ -70,7 +76,9 @@ test.describe('Copy list', () => {
   });
 
   test('clicking a suggested row copies the single gift (- format)', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await grantClipboard(context);
+    // WebKit has no clipboard-read permission — capture the app's writes.
+    if (test.info().project.name === 'webkit') await installClipboardHook(page);
     await openApp(page, 'geschenke');
 
     const stage = new StagePage(page);
