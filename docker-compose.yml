@@ -18,18 +18,44 @@ services:
       - ./data:/app/data
     networks:
       - swipe-network
+    healthcheck:
+      # GET, not HEAD/spider: the static server is GET-only (HEAD / -> 404),
+      # and busybox `wget --spider` exits 0 even on HTTP errors (it would
+      # never fail). `wget -O` on a GET fails on non-2xx (verified: exit 1
+      # on 404), so this check actually discriminates.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:4173/"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   swipe-tunnel:
-    image: cloudflare/cloudflared:latest
+    # Pinned to the exact image running since the first deployment
+    # (2026-12-05): its digest faa8e0a1… is tag 2026.10.3 on Docker Hub.
+    image: cloudflare/cloudflared:2026.10.3
     container_name: swipe-anything-tunnel
     restart: unless-stopped
     env_file: .env
     depends_on:
       swipe-app:
-        condition: service_started
+        condition: service_healthy
     networks:
       - swipe-network
-    command: ["tunnel", "--no-autoupdate", "run", "--token", "${TUNNEL_TOKEN}"]
+    # sh -c so the compose $$ escape expands at runtime: the token never
+    # appears in argv/ps. Accepted limit: env_file still places
+    # TUNNEL_TOKEN into the container env (visible via docker inspect).
+    entrypoint: ["sh", "-c"]
+    command: ["cloudflared tunnel --no-autoupdate run --token \"$$TUNNEL_TOKEN\""]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 networks:
   swipe-network:

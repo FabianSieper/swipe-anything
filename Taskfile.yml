@@ -12,8 +12,10 @@ tasks:
 
   run:
     desc: "Start the app + Cloudflare tunnel in the background (builds if needed)"
+    # No `down` here: `up -d --build` recreates only what changed, so the
+    # stack survives a re-run without a downtime window (and the boot path
+    # via rc.local never tears containers down needlessly).
     cmds:
-      - "docker compose down"
       - "docker compose up -d --build"
 
   stop:
