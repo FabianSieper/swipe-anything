@@ -25,7 +25,8 @@ import { Injectable, OnDestroy } from '@angular/core';
 import * as THREE from 'three';
 import { createScene, updateScene, updateSceneSize, disposeScene, CAMERA_TARGET, type SceneState } from './scene';
 import { setWaterCursor, setWaterPress, triggerWaterRipple } from './cursor-water';
-import { placeCursorRing, setCursorRingVisible } from './cursor-ring';
+import { placeCursorRing, setCursorRingVisible, RING_COLOR, RING_COLOR_ON_SUN } from './cursor-ring';
+import { isRingSurface } from '../ui/ring-surfaces';
 import { placeCardMirror } from './card-mirror';
 
 @Injectable({ providedIn: 'root' })
@@ -226,16 +227,29 @@ export class SceneService implements OnDestroy {
 
     const ring = this.state.ring;
 
-    // The DOM stage card is opaque and sits above the canvas: the 3D ring
-    // would hide behind it, so over the card the ring hands over to the
-    // stage's own DOM ring (the water keeps reacting underneath).
-    const ringOverCard = this.isOverCard(event);
+    // Ring surfaces (REQUIREMENTS.md §5): every visible UI object except the
+    // topbar takes the ring as a DOM twin; the 3D ring only shows over the
+    // background (water / slabs / sky).
+    const overSurface = isRingSurface(document.elementFromPoint(event.clientX, event.clientY));
 
     // 1) Gallery slab under the pointer? The ring lies on its face, oriented
     //    along the world-space normal. Slabs win over water: they stand in it.
     if (this.raycastSlab(event)) {
       placeCursorRing(ring, this.hitPoint, this.hitNormal);
-      setCursorRingVisible(ring, !ringOverCard);
+      ring.material.color.setHex(RING_COLOR);
+      setCursorRingVisible(ring, !overSurface);
+      this.trailValid = false;
+      return;
+    }
+
+    // 1b) The copper sun ball under the pointer? The ring lies tangent to
+    //     the curved surface, oriented along the radial normal — it tilts
+    //     and foreshortens with the ball's roundness, not a flat circle.
+    //     Bone tone: copper on copper would vanish.
+    if (this.raycastSun(event)) {
+      placeCursorRing(ring, this.hitPoint, this.hitNormal);
+      ring.material.color.setHex(RING_COLOR_ON_SUN);
+      setCursorRingVisible(ring, !overSurface);
       this.trailValid = false;
       return;
     }
@@ -244,7 +258,8 @@ export class SceneService implements OnDestroy {
     //    `pointerToWaterLocal` leaves the world hit point in `hitPoint`.
     if (this.pointerToWaterLocal(event)) {
       placeCursorRing(ring, this.hitPoint, this.waterNormal);
-      setCursorRingVisible(ring, !ringOverCard);
+      ring.material.color.setHex(RING_COLOR);
+      setCursorRingVisible(ring, !overSurface);
       setWaterCursor(this.state.water, this.hitX, this.hitY);
 
       // Trail ripples follow the pointer over the water: a new ring every
@@ -433,16 +448,29 @@ export class SceneService implements OnDestroy {
     if (emit) triggerWaterRipple(this.state.water, this.pressX, this.pressY, 1.0);
   }
 
-  /** True while the pointer is inside the registered card element's rect. */
-  private isOverCard(event: PointerEvent): boolean {
-    const rect = this.cardElement?.getBoundingClientRect();
-    if (!rect) return false;
-    return (
-      event.clientX >= rect.left &&
-      event.clientX <= rect.right &&
-      event.clientY >= rect.top &&
-      event.clientY <= rect.bottom
+  /**
+   * Raycasts the copper sun ball under the pointer. On a hit writes the
+   * world hit point into `hitPoint` plus the ball's smooth world-space
+   * normal (radial from the centre) into `hitNormal` and returns true — the
+   * ring lies tangent to the curved surface, so it tilts/foreshortens with
+   * the ball instead of staying a flat circle.
+   */
+  private raycastSun(event: PointerEvent): boolean {
+    if (!this.state) return false;
+    this.ndc.set(
+      (event.clientX / window.innerWidth) * 2 - 1,
+      -(event.clientY / window.innerHeight) * 2 + 1
     );
+    this.raycaster.setFromCamera(this.ndc, this.state.camera);
+
+    const hit = this.raycaster.intersectObject(this.state.sphere.mesh, false)[0];
+    if (!hit || !hit.face) return false;
+
+    this.hitPoint.copy(hit.point);
+    // Smooth radial normal (the mesh hangs directly under the scene, so its
+    // position is its world centre) — exact on the sphere, no facet wobble.
+    this.hitNormal.subVectors(hit.point, this.state.sphere.mesh.position).normalize();
+    return true;
   }
 
   /**

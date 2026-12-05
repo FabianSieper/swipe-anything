@@ -161,22 +161,9 @@ export class DataService implements OnDestroy {
     return card ? itemName(card) : '';
   });
 
-  /** The next two cards (ghost stack behind the top card). */
-  readonly ghostCards = computed<SwipeItem[]>(() => {
-    this._revision();
-    if (!this._session) return [];
-    const out: SwipeItem[] = [];
-    for (let offset = 1; offset <= 2; offset++) {
-      const next = this._session.peek(offset);
-      if (!next) break;
-      out.push(next);
-    }
-    return out;
-  });
-
   /**
    * The card `offset` positions ahead of the current one (offset 0 = current).
-   * Used for ghost cards and art preloading.
+   * Used for art preloading.
    */
   currentCardAt(offset: number): SwipeItem | null {
     return this._session ? this._session.peek(offset) : null;

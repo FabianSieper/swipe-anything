@@ -2,14 +2,16 @@
  * Stage — the card stack at the centre of the app.
  *
  * Owns the swipe interaction: drag/tilt physics, the fly-off animation, the
- * like/nope badges, the ghost stack (next two cards) and the action buttons.
- * All data + persistence is delegated to the DataService.
+ * like/nope badges and the action buttons. All data + persistence is
+ * delegated to the DataService.
  *
  * Swipe choreography: the outgoing card is snapshotted into an `outgoing`
  * element that flies off in the decided direction, while the top card
  * immediately becomes the next one and rises out of the pile (a lateral
  * follow-through in the swipe direction) — as if the card that lay beneath
- * the swiped one in the deck simply took its place.
+ * the swiped one in the deck simply took its place. The deck shows only the
+ * current card: the cards behind stay hidden until the swipe makes them the
+ * top card (their rise is the reveal).
  */
 
 import {
@@ -63,13 +65,6 @@ interface CardFace {
       }
 
       <div class="stack" #stack [class.hidden]="showEmpty()">
-        <div class="card ghost g2" aria-hidden="true">
-          <span class="ghost-name">{{ ghostNames()[1] }}</span>
-        </div>
-        <div class="card ghost g1" aria-hidden="true">
-          <span class="ghost-name">{{ ghostNames()[0] }}</span>
-        </div>
-
         <!-- The outgoing card: frozen snapshot, flies off in the swipe direction. -->
         @if (outgoing(); as face) {
           <div class="card flying" [attr.data-dir]="swipeDir() ?? ''" aria-hidden="true">
@@ -209,9 +204,6 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     return parts.length > 0 ? parts.join(' · ') : null;
   });
   readonly emptySummary = computed(() => this.data.emptySummary());
-
-  /** Names of the next two cards, rendered as faint ghosts behind the top card. */
-  readonly ghostNames = computed(() => this.data.ghostCards().map((item) => itemName(item)));
 
   /** The face the top card renders right now. */
   readonly topFace = computed<CardFace>(() => {

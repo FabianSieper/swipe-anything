@@ -29,6 +29,7 @@ import { PanelsComponent } from './ui/panels/panels.component';
 import { ZoomComponent } from './ui/zoom/zoom.component';
 import { PreviewComponent } from './ui/preview/preview.component';
 import { ModeSelectComponent } from './ui/mode-select/mode-select.component';
+import { isRingSurface } from './ui/ring-surfaces';
 
 @Component({
   selector: 'app-root',
@@ -49,6 +50,10 @@ import { ModeSelectComponent } from './ui/mode-select/mode-select.component';
 
       <!-- Custom cursor: a thin thread with a glow (replaces the system one) -->
       <div class="cursor" #cursor aria-hidden="true"><span class="cursor-glow"></span><span class="cursor-dot"></span></div>
+      <!-- Flat twin of the 3D ring: rides the cursor over every visible UI
+           object except the topbar (REQUIREMENTS.md §5). The stage card
+           carries its own tilted twin inside the card. -->
+      <div class="cursor-ring" #cursorRing aria-hidden="true"></div>
 
       <div class="app-content">
         <swipe-topbar />
@@ -80,6 +85,7 @@ import { ModeSelectComponent } from './ui/mode-select/mode-select.component';
 export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('bgCanvas') canvasRef?: ElementRef<HTMLCanvasElement>;
   @ViewChild('cursor') cursorRef?: ElementRef<HTMLDivElement>;
+  @ViewChild('cursorRing') cursorRingRef?: ElementRef<HTMLDivElement>;
   @ViewChild(StageComponent) stageRef?: StageComponent;
 
   readonly toasts = computed(() => this.data.toasts());
@@ -131,6 +137,17 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
       // First real move reveals the thread cursor (it starts hidden).
       cursor.style.opacity = '1';
       cursor.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
+    }
+
+    // Flat ring twin over every ring surface except the card (REQUIREMENTS
+    // §5): the card carries its own tilted twin inside the card, the topbar
+    // and layout wrappers keep the 3D water ring.
+    const ringEl = this.cursorRingRef?.nativeElement;
+    if (ringEl) {
+      const el = document.elementFromPoint(event.clientX, event.clientY);
+      const show = isRingSurface(el) && !el?.closest('.card.top');
+      ringEl.classList.toggle('on', show);
+      ringEl.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
     }
   }
 

@@ -1,14 +1,15 @@
 /**
  * Cursor ring — a thin circle that lies on whatever surface the pointer
- * hovers (the water or a gallery slab), oriented along the surface normal.
- * Over the sky there is no surface, so the ring stays hidden. Over the
- * opaque DOM stage card the ring would hide behind it, so it hides there
- * too — the stage component shows a matching round DOM ring at the cursor
- * instead (the card is never outlined; the ring stays a circle).
+ * hovers (the water, a gallery slab or the copper sun), oriented along the
+ * surface normal. Over the sky there is no surface, so the ring stays
+ * hidden. Over opaque DOM UI the ring would hide behind it, so it hides
+ * there too — the shell/stage components show a matching round DOM ring at
+ * the cursor instead (the card is never outlined; the ring stays a circle).
  *
  * The ring is a flat `RingGeometry` billboarded by the hit's face normal and
  * nudged a few centimetres off the surface so it never z-fights; its opacity
- * is eased in `updateCursorRing` so appearing/disappearing stays calm.
+ * is eased in `updateCursorRing` so appearing/disappearing stays calm. On
+ * the sun it switches to the bone tone (copper on copper would vanish).
  */
 
 import * as THREE from 'three';
@@ -36,6 +37,12 @@ const RING_RADIUS = 0.6;
 /** Ring band width — thin enough to feel like a drawn circle, thick enough
  *  to survive the water's grazing-angle foreshortening. */
 const RING_WIDTH = 0.07;
+
+/** Ring tone on water and slabs — the copper accent. */
+export const RING_COLOR = 0xb4643c;
+/** Ring tone while it lies on the copper sun: copper on copper would
+ *  vanish, so the ring switches to the bone horizon colour there. */
+export const RING_COLOR_ON_SUN = 0xf2ece2;
 
 /** The ring lies in the xy plane facing +z; surfaces are oriented along it. */
 const RING_NORMAL = new THREE.Vector3(0, 0, 1);

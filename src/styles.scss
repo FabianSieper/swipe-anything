@@ -120,6 +120,26 @@ button {
   transition: opacity 0.25s var(--ease);
 }
 
+.cursor-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 68px;
+  height: 68px;
+  margin: -34px 0 0 -34px;
+  border: 2px solid rgba(180, 100, 60, 0.85);
+  border-radius: 50%;
+  z-index: 1999;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s var(--ease);
+  will-change: transform;
+}
+
+.cursor-ring.on {
+  opacity: 1;
+}
+
 .cursor-dot {
   position: absolute;
   left: -3.5px;
@@ -624,49 +644,6 @@ swipe-stage {
   user-select: none;
   -webkit-user-select: none;
   pointer-events: none;
-}
-
-.card.ghost {
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* Leans with the top card: --rx/--ry ride on .stack, so card and ghosts
-     share one tilt. A ghost that stayed flat while the card tilted peeked
-     out below the receding edge as a white, translucent rim. The transition
-     mirrors .card.top's so both ease in lockstep. */
-  transition: transform 0.15s var(--ease);
-}
-
-/* The faint name of a card still waiting in the pile. */
-.ghost-name {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: 1.05rem;
-  color: var(--ink-soft);
-  text-align: center;
-  padding: 0 1.2rem;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
-.card.ghost.g1 {
-  /* Tilt first (around the stack centre, exactly like the card), then the
-     pose offsets — the deck leans as one rigid body, so the ghosts keep
-     hiding behind the card's silhouette at every tilt angle. */
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(-30px)
-    translateY(22px) scale(0.95) rotate(1.5deg);
-  opacity: 0.6;
-  filter: blur(1px);
-}
-
-.card.ghost.g2 {
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(-60px)
-    translateY(42px) scale(0.9) rotate(-2.5deg);
-  opacity: 0.35;
-  filter: blur(2px);
 }
 
 .card.top {

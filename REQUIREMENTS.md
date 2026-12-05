@@ -42,17 +42,17 @@ emoji + localized name, never by separate colour schemes.
 
 ## 3. Swipe session (all categories)
 
-1. The stack shows one item at a time (ghost cards behind); drag with tilt and
-   direction badges (LIKE/NOPE localized per family). The idle hover tilt
-   turns the card's face towards the cursor: the edge nearest the pointer
-   tips away from the viewer (point up → top edge back, point right → right
-   edge back, …). The tilt eases back to flat when the pointer leaves the
-   card (it never freezes at the last angle), and the ghost deck leans with
-   the card as one rigid body — the tilt variables ride on the stack —
-   because a ghost that stayed flat peeked out below the receding edge as a
-   white, translucent rim. The card art reaches its rounded corners (no
-   white paper ring — it read as a bright rim against dark frames and
-   water), and the pointer-following sheen fades out before the card edge.
+1. The stack shows one item at a time — the cards waiting behind stay hidden
+   while the current card is there; a swipe makes the next one the top card,
+   and its rise out of the pile is the reveal. Drag with tilt and direction
+   badges (LIKE/NOPE localized per family). The idle hover tilt turns the
+   card's face towards the cursor: the edge nearest the pointer tips away
+   from the viewer (point up → top edge back, point right → right edge back,
+   …). The tilt eases back to flat when the pointer leaves the card (it
+   never freezes at the last angle). The card art reaches its rounded
+   corners (no white paper ring — it read as a bright rim against dark
+   frames and water), and the pointer-following sheen fades out before the
+   card edge.
 2. **Decide**: drag right, like-button, `→`; drag left, reject-button, `←`.
    Buttons carry line icons (heart / x), not emojis.
 3. Bookkeeping on decide: item leaves `current`, enters `suggested`; on like it
@@ -122,11 +122,19 @@ emoji + localized name, never by separate colour schemes.
    wash. The stand-in renders on its own layer that the main camera does not
    draw (it used to peek out at the receding edge of a tilted card) and its
    texture loads with CORS (a tainted canvas kills the upload).
-3. **Cursor ring**: a round ring that lies on the 3D surface under the
-   pointer (gallery slab or water, oriented along the surface normal);
-   hidden over sky. Over the opaque DOM stage card the 3D ring hides and a
-   matching round DOM ring rides the cursor inside the card (inheriting the
-   card's tilt); the card is never outlined.
+3. **Cursor ring**: a ring that lies on the 3D surface under the pointer
+   (gallery slab, the copper sun ball or water), oriented along the local
+   surface normal — flat where the surface is flat, tilted/foreshortened
+   where the surface is curved (the sun is a real ball with limb darkening,
+   so the ring leans with its roundness instead of staying a flat circle);
+   hidden only over empty sky. **Rule for every visible object except the
+   topbar**: it is perceived as a ring surface — over it the 3D ring hides
+   and a DOM twin rides the cursor, matched to the object's orientation (on
+   the stage card the twin inherits the card's tilt; every other surface is
+   flat, so its twin stays flat). The topbar (chrome) and pure-layout
+   wrappers keep the water ring. New UI inherits the rule automatically via
+   `isRingSurface` (`src/app/ui/ring-surfaces.ts`); only pure-layout
+   containers are listed there as wrappers. The card is never outlined.
 4. Camera parallax follows the pointer; the scene degrades gracefully (canvas
    hidden, app continues) when WebGL is unavailable.
 5. Mobile layout: the stage and UI adapt to small viewports.
