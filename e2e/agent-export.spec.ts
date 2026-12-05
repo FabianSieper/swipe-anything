@@ -117,6 +117,10 @@ test.describe('Agent export', () => {
 
     const unknownKey = await request.get(exportQuery({ category: 'geschenke', key: 'ghost', list: 'liked' }));
     expect(unknownKey.status()).toBe(404);
+
+    // Prototype-chain names are not data keys — unknown, not an empty list.
+    const protoKey = await request.get(exportQuery({ category: 'geschenke', key: '__proto__', list: 'liked' }));
+    expect(protoKey.status()).toBe(404);
   });
 
   test('malformed data degrades to empty lists instead of 500', async ({ request }) => {

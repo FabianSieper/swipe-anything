@@ -215,7 +215,9 @@ emoji + localized name, never by separate colour schemes.
    wipes every pool — the app returns to the first-visit how-to (§2.5) on
    next load. All operations are idempotent (unknown key → 200, zero
    removed; bad scope → 400), agent-only (no destructive UI exists), and
-   take effect on the next page load.
+   take effect on the next page load. Keys must be URL-encoded in the query
+   (MTG archLinks contain `:` and `/`); `keysRemoved` in the deleteKey
+   response tells "deleted" from "never existed".
 
 ## 7. Non-goals
 

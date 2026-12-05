@@ -257,7 +257,7 @@ async function handleMtgSuggestions(req, res, isCommanders) {
     // SHARED file is the MTG candidate list for both features, so a key POSTed
     // here (even for commanders) must appear there — the picker never needs a
     // script run. An existing deck list is never touched.
-    if (!(archLink in deck)) deck[archLink] = [];
+    if (!Object.hasOwn(deck, archLink)) deck[archLink] = [];
     const next = isShared
       ? { version: data.version || 1, current, deck, meta: data.meta || {} }
       : { version: data.version || 1, current };
@@ -268,7 +268,7 @@ async function handleMtgSuggestions(req, res, isCommanders) {
       await withFileLock(FILES["mtg-suggestions"], async () => {
         const shared = await readJson(FILES["mtg-suggestions"], { version: 1, current: {}, deck: {}, meta: {} });
         const sharedDeck = shared.deck || {};
-        if (!(archLink in sharedDeck)) {
+        if (!Object.hasOwn(sharedDeck, archLink)) {
           sharedDeck[archLink] = [];
           await writeJson(FILES["mtg-suggestions"], { version: shared.version || 1, current: shared.current || {}, deck: sharedDeck, meta: shared.meta || {} });
         }
@@ -475,7 +475,7 @@ async function handleGeschenkeSuggestions(req, res) {
     // Auto-register the person (REQUIREMENTS.md §6.2): the meta section is the
     // Geschenke candidate list; an HTTP-only agent must be able to surface a
     // new person without scripts/add-person.mjs. Existing meta stays untouched.
-    if (!(key in meta)) meta[key] = {};
+    if (!Object.hasOwn(meta, key)) meta[key] = {};
     // Optional meta merge (name/occasion/budget/…) — HTTP-only agents can set
     // it on the same call that fills the pool (REQUIREMENTS.md §6.3).
     if (parsed.meta) meta[key] = { ...meta[key], ...sanitizeMeta(parsed.meta) };
@@ -556,7 +556,9 @@ function readList(container, key) {
 }
 
 function hasKey(container, key) {
-  return !!container && typeof container === "object" && key in container;
+  // Object.hasOwn, not `in`: prototype-chain names (__proto__, toString, …)
+  // are not data keys.
+  return !!container && typeof container === "object" && Object.hasOwn(container, key);
 }
 
 /** The set of normalized names of a list (for exclusion/dedup). */
@@ -776,7 +778,7 @@ async function wipeFamily(family, sections, key) {
       for (const section of used) {
         const container = data[section];
         if (!container || typeof container !== "object") continue;
-        const targets = key === null ? Object.keys(container) : key in container ? [key] : [];
+        const targets = key === null ? Object.keys(container) : Object.hasOwn(container, key) ? [key] : [];
         for (const k of targets) {
           const value = container[k];
           delete container[k];
@@ -811,10 +813,15 @@ async function handleAgentManagement(url, path, res) {
     }
   }
   if (path === "/__agent/key" && !key) return json(res, 400, { error: "key required" });
+  // An explicitly empty key on /progress is bad input too — only an omitted
+  // parameter means "the whole category".
+  if (path === "/__agent/progress" && rawKey !== null && !key) return json(res, 400, { error: "key required (omit it to reset the whole category)" });
 
   if (path === "/__agent/key") {
-    const { removed } = await wipeFamily(CATEGORY_FAMILY[category], null, key);
-    return json(res, 200, { ok: true, category, key, removed });
+    const { removed, keysRemoved } = await wipeFamily(CATEGORY_FAMILY[category], null, key);
+    // keysRemoved distinguishes "deleted" from "never existed" — a key that
+    // only carried the auto-registered deck/meta entry has zero pool items.
+    return json(res, 200, { ok: true, category, key, removed, keysRemoved });
   }
 
   if (path === "/__agent/category") {
@@ -931,12 +938,12 @@ function handleAgentManifest(res) {
       note: 'Lists mirror the swipe state: unswiped = the remaining pool (current minus deck/given minus suggested minus liked), swiped = suggested + liked, liked = liked, disliked = suggested minus liked. CSV columns: name,description,tags,image,icon,price (tags joined with "; "), UTF-8 BOM for Excel.',
     },
     management: {
-      note: 'Clear/delete/reset operations. Destructive, agent-only — there is no UI for them. Idempotent: an unknown key returns 200 with zero removed; a missing/unknown category or key is a 400. After any of these the app picks the change up on the next page load.',
+      note: 'Clear/delete/reset operations. Destructive, agent-only — there is no UI for them. Idempotent: an unknown key returns 200 with zero removed; a missing/unknown category or an empty key is a 400. Keys with special characters (MTG archLinks contain : and /) must be URL-encoded in the query. After any of these the app picks the change up on the next page load.',
       endpoints: {
         deleteKey: {
           delete: 'DELETE /__agent/key?category=<id>&key=<k>',
           note: 'Removes one deck/person from every file of its family: current, suggested, liked and the auto-registered deck/meta/given entries. MTG keys live in both features — one delete covers both.',
-          returns: '{ ok, category, key, removed: { current, suggested, liked } } — pool-item counts',
+          returns: '{ ok, category, key, removed: { current, suggested, liked }, keysRemoved } — pool-item counts; keysRemoved (0/1) tells "deleted" from "never existed"',
         },
         deleteCategory: {
           delete: 'DELETE /__agent/category?category=<id>',

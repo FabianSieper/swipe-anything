@@ -7,6 +7,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { join } from 'node:path';
 import { resetData } from './helpers';
 
 /** MTG keys are Archidekt URLs — they need query encoding. */
@@ -32,6 +33,7 @@ test.describe('Agent management', () => {
     const body = await res.json();
     expect(body.ok).toBe(true);
     expect(body.removed).toEqual({ current: 1, suggested: 1, liked: 1 });
+    expect(body.keysRemoved).toBe(1);
 
     const sugg = await (await request.get('/geschenke/suggestions.json')).json();
     expect(Object.keys(sugg.current)).toContain('keep');
@@ -77,6 +79,28 @@ test.describe('Agent management', () => {
     const body = await res.json();
     expect(body.ok).toBe(true);
     expect(body.removed).toEqual({ current: 0, suggested: 0, liked: 0 });
+    // keysRemoved distinguishes "deleted" from "never existed".
+    expect(body.keysRemoved).toBe(0);
+  });
+
+  test('prototype-chain key names delete nothing and touch no file', async ({ request }) => {
+    // `key=__proto__` must not walk the prototype chain: no false success,
+    // no rewrite of files that carry no such key.
+    const { statSync } = await import('node:fs');
+    const file = join(process.cwd(), 'data', 'geschenke', 'suggestions.json');
+    const before = statSync(file).mtimeMs;
+
+    const res = await request.delete('/__agent/key?category=geschenke&key=__proto__');
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.keysRemoved).toBe(0);
+    expect(body.removed).toEqual({ current: 0, suggested: 0, liked: 0 });
+
+    expect(statSync(file).mtimeMs).toBe(before); // untouched, not rewritten
+  });
+
+  test('an explicitly empty key on /progress is bad input, not "whole category"', async ({ request }) => {
+    expect((await request.delete('/__agent/progress?category=geschenke&key=')).status()).toBe(400);
   });
 
   test('bad requests are rejected', async ({ request }) => {
@@ -164,7 +188,7 @@ test.describe('Agent management', () => {
     await expect(page.locator('.mode-option')).toHaveCount(0);
   });
 
-  test('the manifest documents the management endpoints', async ({ request }) => {
+  test('the manifest documents the management endpoints and its routes behave', async ({ request }) => {
     const manifest = await (await request.get('/__agent')).json();
     const mgmt = manifest.management;
     expect(mgmt, 'management section').toBeTruthy();
@@ -173,5 +197,18 @@ test.describe('Agent management', () => {
       expect(entry?.delete, `${ep} needs a DELETE route`).toMatch(/^DELETE \/__agent\//);
       expect(entry.note, `${ep} needs a note`).toBeTruthy();
     }
+
+    // Round-trip the documented routes: they are the real ones — the three
+    // scoped routes reject a missing scope with 400, deleteAll takes none.
+    const routes: Record<string, string> = {};
+    for (const [ep, entry] of Object.entries(mgmt.endpoints) as Array<[string, { delete: string }]>) {
+      routes[ep] = entry.delete.split(' ')[1].split('?')[0];
+    }
+    for (const ep of ['deleteKey', 'deleteCategory', 'resetProgress'] as const) {
+      const res = await request.delete(routes[ep]);
+      expect(res.status(), `${ep} documented route must exist`).toBe(400);
+    }
+    const all = await request.delete(routes['deleteAll']);
+    expect(all.ok(), 'deleteAll documented route must exist').toBe(true);
   });
 });
