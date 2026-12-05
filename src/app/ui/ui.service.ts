@@ -61,6 +61,14 @@ export class UiService {
     this._pickerMenuOpen.set(open);
   }
 
+  /* ── category menu (in-app category switch) ─────────────────── */
+  private readonly _categoryMenuOpen = signal(false);
+  readonly categoryMenuOpen = this._categoryMenuOpen.asReadonly();
+
+  setCategoryMenuOpen(open: boolean): void {
+    this._categoryMenuOpen.set(open);
+  }
+
   /* ── start-up mode-select screen ────────────────────────────── */
   private readonly _modeSelectDismissed = signal(false);
   readonly modeSelectDismissed = this._modeSelectDismissed.asReadonly();

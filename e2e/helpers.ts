@@ -8,7 +8,8 @@
 
 import { Page, APIRequestContext, expect } from '@playwright/test';
 
-export type Mode = 'mtg' | 'geschenke';
+/** Swipe-category ids (mirror of src/app/data/categories.ts). */
+export type Category = 'mtg-cards' | 'mtg-commanders' | 'geschenke';
 
 /** Restore the server's data files to the seed snapshots. */
 export async function resetData(request: APIRequestContext): Promise<void> {
@@ -17,17 +18,15 @@ export async function resetData(request: APIRequestContext): Promise<void> {
 }
 
 /**
- * Open the app, pick a mode on the start screen and wait until the session
- * has loaded (the progress label shows a non-zero total).
+ * Open the app, pick a swipe category on the start screen and wait until the
+ * session has loaded (the progress label shows a non-zero total).
  */
-export async function openApp(page: Page, mode: Mode = 'mtg'): Promise<void> {
+export async function openApp(page: Page, category: Category = 'mtg-cards'): Promise<void> {
   await page.goto('/');
 
   const select = page.locator('.mode-select');
   await expect(select).toBeVisible();
-  await page
-    .locator(mode === 'geschenke' ? '.mode-option:has-text("Geschenke")' : '.mode-option:has-text("MTG")')
-    .click();
+  await page.locator(`.mode-option[data-category="${category}"]`).click();
   await expect(select).toBeHidden();
 
   // Wait for the data: "0 / 0 …" while loading → "0 / 8 cards" once loaded.

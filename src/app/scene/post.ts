@@ -102,13 +102,15 @@ export function createPostProcessing(
   height: number
 ): PostState {
   const composer = new EffectComposer(renderer);
-  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   composer.setSize(width, height);
 
-  // The renderer's `antialias: true` is a no-op once the scene renders into
-  // the composer's render targets — enable MSAA on them instead (WebGL2).
-  composer.renderTarget1.samples = 4;
-  composer.renderTarget2.samples = 4;
+  // The renderer's `antialias` is a no-op once the scene renders into the
+  // composer's render targets — enable MSAA on them instead (WebGL2). 2× is
+  // the sweet spot: 4× on a capped-dpr buffer costs a lot of resolve
+  // bandwidth for edges the film grain hides anyway.
+  composer.renderTarget1.samples = 2;
+  composer.renderTarget2.samples = 2;
 
   composer.addPass(new RenderPass(scene, camera));
 

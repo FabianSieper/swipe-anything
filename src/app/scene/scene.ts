@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { createGallery } from './gallery';
 import { createCursorWater, updateCursorWater, type CursorWaterState } from './cursor-water';
+import { createCursorRing, updateCursorRing, type CursorRingState } from './cursor-ring';
 import { createSphere, updateSphere, type SphereState } from './sphere';
 import { createSky, type SkyState } from './sky';
 import { createMotes, updateMotes, type MotesState } from './motes';
@@ -38,6 +39,9 @@ export interface SceneState {
   ambient: THREE.AmbientLight;
   hemi: THREE.HemisphereLight;
   moonLight: THREE.DirectionalLight;
+  /** Gallery slab meshes — the raycast surfaces for the cursor ring. */
+  slabs: THREE.Mesh[];
+  ring: CursorRingState;
   water: CursorWaterState;
   sphere: SphereState;
   sky: SkyState;
@@ -59,9 +63,20 @@ const CAMERA_TARGET = new THREE.Vector3(0, 3.1, -10);
 export function createScene(config: SceneConfig): SceneState {
   const { canvas, width, height } = config;
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    // `antialias` is a no-op: the scene renders into the composer's targets
+    // (MSAA lives there). Asking the default framebuffer for samples too just
+    // burns bandwidth on a full-screen quad pass.
+    antialias: false,
+    alpha: true,
+    powerPreference: 'high-performance',
+  });
   renderer.setClearColor(0x000000, 0);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // Cap the device ratio: the frame renders the scene twice (reflection +
+  // main) through a post pipeline — dpr 2 on a retina panel quadruples that
+  // fill cost and makes the water animation stutter.
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(width, height);
 
   const scene = new THREE.Scene();
@@ -84,9 +99,10 @@ export function createScene(config: SceneConfig): SceneState {
   scene.add(moonLight);
 
   // Architecture — the card gallery (monoliths + fill lights)
-  createGallery(scene);
+  const slabs = createGallery(scene);
 
   // Elements
+  const ring = createCursorRing(scene);
   const water = createCursorWater(scene);
   const sphere = createSphere(scene);
   const sky = createSky(scene);
@@ -100,6 +116,8 @@ export function createScene(config: SceneConfig): SceneState {
     ambient,
     hemi,
     moonLight,
+    slabs,
+    ring,
     water,
     sphere,
     sky,
@@ -128,17 +146,20 @@ export function updateScene(state: SceneState, deltaTime: number): void {
   state.time += deltaTime;
 
   updateCursorWater(state.water, deltaTime);
+  updateCursorRing(state.ring, deltaTime);
   updateSphere(state.sphere, state.time);
   updateMotes(state.motes, deltaTime);
   state.post.update(deltaTime);
 
   // Pointer parallax — the camera eases toward the pointer offset and keeps
-  // looking at the focal point (drag instead of scroll).
+  // looking at the focal point (drag instead of scroll). The easing factor is
+  // delta-time based so the motion reads identically at any frame rate.
   const camera = state.camera;
   const targetX = CAMERA_HOME.x + state.pointer.x * 2.4;
   const targetY = CAMERA_HOME.y - state.pointer.y * 1.2;
-  camera.position.x += (targetX - camera.position.x) * 0.045;
-  camera.position.y += (targetY - camera.position.y) * 0.045;
+  const ease = 1 - Math.exp(-deltaTime * 2.7);
+  camera.position.x += (targetX - camera.position.x) * ease;
+  camera.position.y += (targetY - camera.position.y) * ease;
   camera.lookAt(CAMERA_TARGET);
 
   state.post.render();

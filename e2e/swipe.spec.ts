@@ -124,8 +124,8 @@ test.describe('Mode-select gating', () => {
     await expect(page.locator('.zoom')).toBeHidden();
     await expect(page.locator('.progress-label')).toHaveText('0 / 8 cards');
 
-    // …and picking a mode still works afterwards.
-    await page.locator('.mode-option:has-text("MTG")').click();
+    // …and picking a category still works afterwards.
+    await page.locator('.mode-option[data-category="mtg-cards"]').click();
     await expect(select).toBeHidden();
     await expect(page.locator('.progress-label')).toHaveText(/\/ [1-9]/, { timeout: 15_000 });
   });

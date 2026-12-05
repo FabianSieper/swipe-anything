@@ -44,16 +44,23 @@ export interface CursorWaterState {
 }
 
 /**
- * Concurrent ripples the shader simulates at once.
+ * Concurrent ripples the shader simulates at once. A pointer sweep across
+ * the (shallow-angled) water covers many world units per event, so the ring
+ * buffer needs enough slots for a wake of discrete rings to stay visible.
  */
-export const MAX_RIPPLES = 6;
+export const MAX_RIPPLES = 10;
 
 /**
  * Fixed world span of the surface. The visible water band (camera at z=17,
- * fog ending at 110) is ~100 units wide, so 120 covers it with margin while
- * keeping the 128-segment grid at ~1-unit vertex spacing (smooth waves).
+ * fog ending at 110) is ~100 units wide, so 120 covers it with margin.
+ * The grid stays dense enough (144 segments ≈ 0.83 units) to resolve the
+ * cursor ripples' ~4-unit wavelength without aliasing, while keeping the
+ * vertex load (and the per-frame reflection re-render) lean.
  */
 const WATER_SPAN = 120;
+
+/** Grid segments per side of the water plane. */
+const WATER_SEGMENTS = 144;
 
 /**
  * A ripple is considered dead after this many seconds (its envelope is
@@ -62,16 +69,18 @@ const WATER_SPAN = 120;
 export const RIPPLE_LIFE = 8;
 
 /**
- * Wrap for the shader clock: 200π is a multiple of 2π (and of every frequency
- * used below: 1× and 0.7×), so the wrap is phase-continuous. Keeps float32
- * precision high over long sessions.
+ * Wrap for the shader clock: 200π is a multiple of 2π (and of every swell
+ * frequency used below: 0.6×, 0.45× and 0.3×), so the wrap is phase-
+ * continuous. Keeps float32 precision high over long sessions.
  */
 const TIME_WRAP = 200 * Math.PI;
 
 /**
- * Resolution of the planar-reflection render target.
+ * Resolution of the planar-reflection render target. The reflection is
+ * heavily distorted and only mixed in at grazing angles — 512 is visually
+ * indistinguishable from 1024 here and halves the reflection pass cost.
  */
-const REFLECTION_SIZE = 1024;
+const REFLECTION_SIZE = 512;
 
 /**
  * Creates the cursor-reactive water surface (with real planar reflection).
@@ -79,7 +88,7 @@ const REFLECTION_SIZE = 1024;
 export function createCursorWater(scene: THREE.Scene): CursorWaterState {
   const span = WATER_SPAN;
 
-  const geometry = new THREE.PlaneGeometry(span, span, 128, 128);
+  const geometry = new THREE.PlaneGeometry(span, span, WATER_SEGMENTS, WATER_SEGMENTS);
 
   // One slot per concurrent ripple; age < 0 marks an empty slot. The Reflector
   // clones these uniforms onto its own material — we read/write through it.
@@ -176,7 +185,7 @@ export function setWaterPress(water: CursorWaterState, press: number): void {
  * and decays. Concurrent ripples coexist and interfere; the oldest slot is
  * reused when all are busy.
  */
-export function triggerWaterRipple(water: CursorWaterState, x: number, y: number, amplitude = 0.35): void {
+export function triggerWaterRipple(water: CursorWaterState, x: number, y: number, amplitude = 0.2): void {
   const slots = water.uniforms.uRipples.value;
   const slot = slots[water.rippleSlot % slots.length];
   slot.set(x, y, 0, amplitude);
@@ -205,26 +214,32 @@ const CURSOR_WATER_VERTEX_SHADER = `
 
     vec3 pos = position;
 
-    // 1) Base gentle waves (~12-unit wavelength, smooth on the grid)
-    float wave = sin(pos.x * 0.5 + uTime) * 0.05 + sin(pos.y * 0.5 + uTime * 0.7) * 0.05;
+    // 1) Base swell — three slow, low-amplitude directional components with
+    //    long wavelengths. The sum stays under ~5 cm of relief: a barely
+    //    breathing surface rather than visible rolling waves.
+    float wave = sin(pos.x * 0.32 + uTime * 0.6) * 0.022
+               + sin(pos.y * 0.45 - uTime * 0.45) * 0.018
+               + sin((pos.x + pos.y) * 0.21 + uTime * 0.3) * 0.014;
 
     // 2) Ripples: each wavefront moves outward (phase = dist*k - age*speed),
-    //    damped by distance and age so it spreads and settles like real water.
+    //    damped hard by distance and age — real ripples are small, tight and
+    //    fade fast instead of sloshing across the whole pool. Wavelength
+    //    ~4 units: two or three crests inside the visible envelope.
     float ripple = 0.0;
     for (int i = 0; i < ${MAX_RIPPLES}; i++) {
       float age = uRipples[i].z;
       if (age < 0.0) continue;
       float dist = distance(pos.xy, uRipples[i].xy);
-      float phase = dist * 0.55 - age * 9.0;
-      float envelope = exp(-dist * 0.12) * exp(-age * 0.55);
+      float phase = dist * 1.6 - age * 5.0;
+      float envelope = exp(-dist * 0.45) * exp(-age * 1.6);
       ripple += sin(phase) * envelope * uRipples[i].w;
     }
 
-    // 3) Cursor press: holding pushes the surface down locally
+    // 3) Cursor press: holding pushes the surface down in a small local dent
     float cursorDist = distance(pos.xy, uCursor);
-    float press = smoothstep(3.5, 0.4, cursorDist) * uPress;
+    float press = smoothstep(2.8, 0.35, cursorDist) * uPress;
 
-    pos.z += wave + ripple - press * 0.35;
+    pos.z += wave + ripple - press * 0.22;
 
     vElevation = wave + ripple;
 
@@ -252,14 +267,15 @@ const CURSOR_WATER_FRAGMENT_SHADER = `
   varying float vElevation;
 
   void main() {
-    // Base colour shifts with elevation (crests catch the light)
-    vec3 waterColor = mix(uDeepColor, uColor, clamp(0.5 + vElevation * 1.5, 0.0, 1.0));
+    // Base colour shifts with elevation (crests catch the light). The gain
+    // is high because the swell itself is tiny — ripples must still read.
+    vec3 waterColor = mix(uDeepColor, uColor, clamp(0.5 + vElevation * 4.0, 0.0, 1.0));
 
     // Planar reflection, distorted by the local elevation (shimmer). The
     // distortion stays small so the monoliths reflect as architecture,
     // not as melting blobs.
     vec2 refUv = vCoord.xy / max(vCoord.w, 0.0001);
-    refUv += vElevation * 0.12;
+    refUv += vElevation * 0.14;
     vec3 reflection = texture2D(tDiffuse, refUv).rgb;
 
     // Fresnel-ish weight: looking straight down shows mostly water colour,

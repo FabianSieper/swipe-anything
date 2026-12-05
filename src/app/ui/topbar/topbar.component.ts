@@ -2,18 +2,21 @@
  * Topbar — the thin floating bar above the 3D world.
  *
  * Logo (two fonts: "swipe" in Playfair italic + "anything" in Archivo), the
- * mode buttons, the numbered feature tabs (mtg only), the progress bar, the
- * deck/person picker and the panel toggle buttons with their counters. The
- * mode name is cursor-reactive: it blurs, skews and leans away from the
- * pointer like ink in water — eased every frame so the lean flows instead
- * of stepping between pointer updates.
+ * category switch (a glass pill that opens a menu listing every swipe
+ * category from the registry), the progress bar, the deck/person picker and
+ * the panel toggle buttons with their counters.
+ *
+ * The category menu follows the picker's interaction pattern: outside-click
+ * and Escape close it, arrows/Enter navigate, and while it is open the
+ * global swipe shortcuts stand down (`UiService.categoryMenuOpen`).
  */
 
-import { Component, ElementRef, OnDestroy, ViewChild, computed, effect } from '@angular/core';
+import { Component, ElementRef, HostListener, ViewChild, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService } from '../../data/data.service';
 import { UiService } from '../ui.service';
 import { PickerComponent } from '../picker/picker.component';
+import type { CategoryId, SwipeCategory } from '../../data/categories';
 
 @Component({
   selector: 'swipe-topbar',
@@ -25,47 +28,46 @@ import { PickerComponent } from '../picker/picker.component';
         <span class="logo-swipe">swipe</span><span class="logo-anything">anything</span>
       </div>
 
-      <div class="mode-switch" role="group" [attr.aria-label]="strings().pickerTitle">
+      <div class="category-switch" #catWrap>
         <button
-          class="mode-btn"
+          class="category-btn"
           type="button"
-          [class.active]="data.getMode() === 'mtg'"
-          [attr.aria-pressed]="data.getMode() === 'mtg'"
-          (click)="data.setMode('mtg')"
-        >🃏 MTG</button>
-        <button
-          class="mode-btn"
-          type="button"
-          [class.active]="data.getMode() === 'geschenke'"
-          [attr.aria-pressed]="data.getMode() === 'geschenke'"
-          (click)="data.setMode('geschenke')"
-        >🎁 Geschenke</button>
-      </div>
+          #catBtn
+          aria-haspopup="menu"
+          [attr.aria-expanded]="open()"
+          [attr.aria-label]="strings().categoryLabel"
+          [title]="strings().categoryLabel"
+          (click)="setOpen(!open())"
+        >
+          <span class="category-emoji">{{ category().emoji }}</span>
+          <span class="category-name">{{ categoryName() }}</span>
+          <svg class="category-chevron" width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
 
-      <div class="mode-name" #modeName aria-hidden="true">
-        {{ strings().emoji }} {{ strings().logoText }}
-      </div>
-
-      @if (strings().tabs) {
-        <div class="tabs" role="tablist" aria-label="Feature">
-          <button
-            class="tab"
-            type="button"
-            role="tab"
-            [class.active]="data.feature() === 'cards'"
-            [attr.aria-selected]="data.feature() === 'cards'"
-            (click)="data.setFeature('cards')"
-          ><span class="tab-num">01</span> Karten</button>
-          <button
-            class="tab"
-            type="button"
-            role="tab"
-            [class.active]="data.feature() === 'commanders'"
-            [attr.aria-selected]="data.feature() === 'commanders'"
-            (click)="data.setFeature('commanders')"
-          ><span class="tab-num">02</span> Commanders</button>
+        <div class="category-menu" #catMenu [class.open]="open()" role="menu" [attr.aria-label]="strings().categoryLabel">
+          @for (cat of data.categories(); track cat.id) {
+            <button
+              class="category-option"
+              type="button"
+              role="menuitem"
+              [class.active]="cat.id === category().id"
+              [attr.aria-selected]="cat.id === category().id"
+              [attr.data-category]="cat.id"
+              [attr.tabindex]="open() ? 0 : -1"
+              (click)="choose(cat.id)"
+            >
+              <span class="category-option-num">0{{ $index + 1 }}</span>
+              <span class="category-emoji">{{ cat.emoji }}</span>
+              <span class="category-option-name">{{ catName(cat) }}</span>
+              @if (cat.id === category().id) {
+                <span class="category-option-check" aria-hidden="true">✓</span>
+              }
+            </button>
+          }
         </div>
-      }
+      </div>
 
       <div class="progress-wrap">
         <div class="progress-label" aria-hidden="true">{{ progressLabel() }}</div>
@@ -104,88 +106,90 @@ import { PickerComponent } from '../picker/picker.component';
   `,
   styles: [],
 })
-export class TopbarComponent implements OnDestroy {
-  @ViewChild('modeName') modeNameRef?: ElementRef<HTMLElement>;
+export class TopbarComponent {
+  @ViewChild('catWrap') catWrapRef?: ElementRef<HTMLElement>;
+  @ViewChild('catBtn') catBtnRef?: ElementRef<HTMLButtonElement>;
+  @ViewChild('catMenu') catMenuRef?: ElementRef<HTMLElement>;
 
-  /* ── cursor-reactive typography (smoothed lean) ────────────────
-   * The lean eases toward its target every frame (rAF lerp) and is
-   * written straight onto the element: a decorative per-frame effect
-   * must not churn change detection, and direct writes keep it smooth
-   * even while the rest of the app is busy. */
-  /** Target lean strength (0..1) derived from the pointer distance. */
-  private leanTarget = 0;
-  /** Currently applied (smoothed) lean strength (0..1). */
-  private leanValue = 0;
-  private leanRafId: number | null = null;
-  private leanLastTime = 0;
-
+  readonly open = signal(false);
   readonly strings = computed(() => this.data.strings());
+  readonly category = computed(() => this.data.activeCategory());
+  readonly categoryName = computed(() => this.catName(this.category()));
   readonly progressLabel = computed(() => {
     const p = this.data.progress();
     return `${p.done} / ${p.total} ${this.data.strings().progressUnit}`;
   });
   readonly progressPercent = computed(() => this.data.progress().percent);
 
-  private readonly pointerEffect: ReturnType<typeof effect>;
+  constructor(public readonly data: DataService, public readonly ui: UiService) {}
 
-  constructor(public readonly data: DataService, public readonly ui: UiService) {
-    // The mode name leans away from the cursor as it gets close.
-    this.pointerEffect = effect(() => {
-      const pointer = this.ui.pointer();
-      const el = this.modeNameRef?.nativeElement;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const px = pointer.x * window.innerWidth;
-      const py = pointer.y * window.innerHeight;
-      const dist = Math.hypot(px - cx, py - cy);
-      const radius = 220;
-      this.leanTarget = dist < radius ? 1 - dist / radius : 0;
-      this.startLeanLoop();
-    });
+  /** Localized display name of a category entry. */
+  catName(cat: SwipeCategory): string {
+    return cat.name[this.data.strings().lang] ?? cat.name['en'];
   }
 
-  /** Ease the lean toward its target each frame instead of snapping. */
-  private startLeanLoop(): void {
-    if (this.leanRafId !== null) return;
-    this.leanLastTime = performance.now();
-    const step = (now: number): void => {
-      // Clamp dt so a backgrounded tab can't cause a huge jump on return.
-      const dt = Math.min(Math.max((now - this.leanLastTime) / 1000, 0), 0.25);
-      this.leanLastTime = now;
-      const delta = this.leanTarget - this.leanValue;
-      if (Math.abs(delta) < 0.004) {
-        // Converged: settle exactly on the target and stop the loop.
-        this.leanValue = this.leanTarget;
-        this.leanRafId = null;
-        this.applyLean();
-        return;
-      }
-      // Framerate-independent exponential ease (rate 8/s ≈ 125ms time
-      // constant) — the lean flows toward its target at any frame rate.
-      this.leanValue += delta * (1 - Math.exp(-8 * dt));
-      this.applyLean();
-      this.leanRafId = requestAnimationFrame(step);
-    };
-    this.leanRafId = requestAnimationFrame(step);
+  choose(id: CategoryId): void {
+    this.setOpen(false);
+    void this.data.setCategory(id);
   }
 
-  private applyLean(): void {
-    const el = this.modeNameRef?.nativeElement;
-    if (!el) return;
-    const r = this.leanValue;
-    // Invisible at rest (the mode buttons already carry the name) — it fades
-    // in only as the pointer approaches, then blurs/leans away like ink.
-    el.style.opacity = Math.min(1, r * 1.8).toFixed(2);
-    el.style.filter = r > 0.01 ? `blur(${(r * 2.4).toFixed(2)}px)` : '';
-    el.style.transform =
-      r > 0.01 ? `skewX(${(-r * 8).toFixed(2)}deg) translateX(${(r * 4).toFixed(2)}px)` : '';
+  setOpen(open: boolean): void {
+    this.open.set(open);
+    this.ui.setCategoryMenuOpen(open);
+    if (open) {
+      // Move focus to the selected (or first) option.
+      setTimeout(() => {
+        const menu = this.catMenuRef?.nativeElement;
+        if (!menu) return;
+        const target = menu.querySelector<HTMLElement>('.category-option.active') ??
+          menu.querySelector<HTMLElement>('.category-option');
+        target?.focus();
+      });
+    } else if (this.catWrapRef && this.catWrapRef.nativeElement.contains(document.activeElement)) {
+      this.catBtnRef?.nativeElement.focus();
+    }
   }
 
-  ngOnDestroy(): void {
-    this.pointerEffect?.destroy();
-    if (this.leanRafId !== null) cancelAnimationFrame(this.leanRafId);
-    this.leanRafId = null;
+  /* ── keyboard ───────────────────────────────────────────────── */
+  @HostListener('document:keydown', ['$event'])
+  onDocumentKeydown(event: KeyboardEvent): void {
+    if (!this.open()) return;
+    const menu = this.catMenuRef?.nativeElement;
+    if (!menu) return;
+    const items = Array.from(menu.querySelectorAll<HTMLElement>('.category-option'));
+    if (!items.length) return;
+    const currentIndex = items.indexOf(document.activeElement as HTMLElement);
+
+    switch (event.key) {
+      case 'Escape':
+        event.preventDefault();
+        this.setOpen(false);
+        break;
+      case 'ArrowDown':
+        event.preventDefault();
+        items[(currentIndex + 1 + items.length) % items.length].focus();
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        items[(currentIndex - 1 + items.length) % items.length].focus();
+        break;
+      case 'Enter':
+      case ' ':
+        if (currentIndex >= 0) {
+          event.preventDefault();
+          items[currentIndex].click();
+        }
+        break;
+    }
+  }
+
+  /* ── outside click ──────────────────────────────────────────── */
+  @HostListener('document:pointerdown', ['$event'])
+  onDocumentPointerDown(event: PointerEvent): void {
+    if (!this.open()) return;
+    const wrap = this.catWrapRef?.nativeElement;
+    if (wrap && !wrap.contains(event.target as Node)) {
+      this.setOpen(false);
+    }
   }
 }

@@ -105,9 +105,12 @@ function slabGeometry(width: number, height: number, depth: number): THREE.Extru
 
 /**
  * Creates the card gallery: the monolith row plus the two soft fill lights.
+ * Returns the slab meshes — they are the scene's raycast surfaces for the
+ * cursor ring (the sky is intentionally not one of them).
  */
-export function createGallery(scene: THREE.Scene): THREE.Group {
+export function createGallery(scene: THREE.Scene): THREE.Mesh[] {
   const gallery = new THREE.Group();
+  const slabs: THREE.Mesh[] = [];
 
   for (const spec of SLABS) {
     const slab = new THREE.Mesh(slabGeometry(spec.width, spec.height, 0.35), slabMaterial(spec.material));
@@ -115,6 +118,7 @@ export function createGallery(scene: THREE.Scene): THREE.Group {
     slab.position.set(spec.x, WATER_LEVEL + spec.height / 2, spec.z);
     slab.rotation.y = spec.rotY;
     gallery.add(slab);
+    slabs.push(slab);
   }
 
   // Soft even fill from above-left and above-right (no harsh undersides).
@@ -127,5 +131,5 @@ export function createGallery(scene: THREE.Scene): THREE.Group {
   gallery.add(fillRight);
 
   scene.add(gallery);
-  return gallery;
+  return slabs;
 }

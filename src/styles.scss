@@ -207,85 +207,107 @@ button {
   color: var(--ink-soft);
 }
 
-.mode-switch {
+/* ── Category switch (topbar): glass pill + registry menu ───── */
+.category-switch {
+  position: relative;
+}
+
+.category-btn {
   display: flex;
-  gap: 0.25rem;
-  padding: 0.2rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.4);
-}
-
-.mode-btn {
+  align-items: center;
+  gap: 0.5rem;
   border: none;
-  background: transparent;
-  color: var(--ink-soft);
-  font-size: 0.85rem;
-  font-weight: 600;
-  padding: 0.4rem 0.85rem;
+  background: rgba(255, 255, 255, 0.45);
   border-radius: 999px;
-  transition: all 0.2s var(--ease);
-  white-space: nowrap;
-}
-
-.mode-btn:hover {
+  padding: 0.4rem 0.8rem;
   color: var(--ink);
-}
-
-.mode-btn.active {
-  background: var(--ink);
-  color: var(--paper);
-  box-shadow: 0 4px 14px rgba(38, 35, 32, 0.28);
-}
-
-/* Cursor-reactive mode name (blur / skew / lean eased per frame from the
-   topbar component — no CSS transition needed, the component lerps).
-   Invisible at rest so it never doubles the mode buttons; the component
-   fades it in with proximity. */
-.mode-name {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: 1.05rem;
-  color: var(--ink-soft);
-  white-space: nowrap;
-  user-select: none;
-  opacity: 0;
-}
-
-.tabs {
-  display: flex;
-  gap: 0.35rem;
-}
-
-.tab {
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  border: none;
-  background: transparent;
-  color: var(--ink-soft);
   font-size: 0.85rem;
   font-weight: 600;
-  padding: 0.4rem 0.7rem;
-  border-radius: var(--radius-sm);
   transition: all 0.2s var(--ease);
   white-space: nowrap;
 }
 
-.tab-num {
+.category-btn:hover {
+  background: var(--tint);
+}
+
+.category-emoji {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.category-chevron {
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.category-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  min-width: 230px;
+  padding: 0.5rem;
+  border-radius: var(--radius);
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(24px) saturate(1.1);
+  -webkit-backdrop-filter: blur(24px) saturate(1.1);
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  pointer-events: none;
+  transition: opacity 0.18s var(--ease), transform 0.18s var(--ease);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.category-menu.open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.category-option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  padding: 0.55rem 0.7rem;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: left;
+  transition: all 0.18s var(--ease);
+  white-space: nowrap;
+}
+
+.category-option:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.category-option.active {
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.category-option-num {
   font-family: var(--font-serif);
   font-style: italic;
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   color: var(--accent-deep);
 }
 
-.tab:hover {
-  color: var(--ink);
-  background: rgba(255, 255, 255, 0.4);
+.category-option.active .category-option-num {
+  color: var(--paper);
+  opacity: 0.7;
 }
 
-.tab.active {
-  color: var(--paper);
-  background: var(--ink);
+.category-option-check {
+  margin-left: auto;
 }
 
 .progress-wrap {
@@ -539,6 +561,15 @@ button {
 }
 
 /* ── Stage + card stack ─────────────────────────────────────── */
+/* The custom-element host is the actual flex item of `.app-content` — the
+   default `display: inline` would collapse it to content height and the
+   stage could never stretch to the bottom of the viewport. */
+swipe-stage {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
 .stage {
   flex: 1;
   display: flex;
@@ -548,13 +579,18 @@ button {
   gap: 1.6rem;
   position: relative;
   padding: 1rem;
+  /* The stage stretches between topbar and viewport bottom, but the action
+     bar + hint are fixed overlays eating ~120px of that. The heavy bottom
+     padding lifts the deck into the optical middle of the remaining free
+     band (topbar ↔ action bar) instead of the geometric stage centre. */
+  padding-bottom: 8.5rem;
 }
 
 .stack {
   position: relative;
   /* The deck fills most of the viewport height and stays centred —
      width is capped by the viewport so the 5:7 ratio always holds. */
-  width: min(88vw, 440px, calc(66vh * 5 / 7));
+  width: min(88vw, 440px, calc(64vh * 5 / 7));
   aspect-ratio: 5 / 7;
   perspective: 1400px;
 }
@@ -843,8 +879,15 @@ button {
 }
 
 /* ── Actions ────────────────────────────────────────────────── */
+/* The action bar floats fixed above the hint — out of the stage flow, so
+   the deck can centre itself without being pulled upwards. */
 .actions {
   pointer-events: auto;
+  position: fixed;
+  left: 50%;
+  bottom: 3.4rem;
+  transform: translateX(-50%);
+  z-index: 6;
   display: flex;
   gap: 1.1rem;
 }
@@ -1259,6 +1302,9 @@ button {
 }
 
 .mode-select-inner {
+  /* Explicit width so the option row never wraps while categories fit
+     (flex items are shrink-to-fit inside the centered flex parent). */
+  width: min(94vw, 800px);
   text-align: center;
   padding: 2rem;
 }
@@ -1283,7 +1329,9 @@ button {
 
 .mode-option {
   position: relative;
-  width: 210px;
+  /* Scales down gracefully when the registry grows (flex-wrap + shrink). */
+  flex: 0 1 210px;
+  min-width: 150px;
   padding: 2rem 1.5rem 1.6rem;
   border: 1px solid var(--glass-border);
   border-radius: 26px;
@@ -1324,11 +1372,6 @@ button {
   font-style: italic;
   font-weight: 600;
   font-size: 1.5rem;
-}
-
-.mode-option-meta {
-  font-size: 0.85rem;
-  color: var(--ink-soft);
 }
 
 /* ── Toast / hint / overlay ─────────────────────────────────── */
@@ -1431,15 +1474,8 @@ button {
     max-width: none;
     flex-basis: 100%;
   }
-  .mode-name {
-    display: none;
-  }
-  .mode-btn {
+  .category-btn {
     padding: 0.32rem 0.65rem;
-    font-size: 0.8rem;
-  }
-  .tab {
-    padding: 0.32rem 0.55rem;
     font-size: 0.8rem;
   }
   .icon-btn {

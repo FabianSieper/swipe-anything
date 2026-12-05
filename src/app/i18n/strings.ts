@@ -7,6 +7,8 @@
  * data layer (error/save toasts) and the UI layer.
  */
 
+import type { Lang } from '../data/categories';
+
 export type Mode = 'mtg' | 'geschenke';
 
 /**
@@ -15,7 +17,7 @@ export type Mode = 'mtg' | 'geschenke';
  * shows no end-of-pool summary.
  */
 export interface ModeStrings {
-  lang: string;
+  lang: Lang;
   title: string;
   emoji: string;
   logoText: string;
@@ -33,10 +35,8 @@ export interface ModeStrings {
   copyButton: string;
   closeButton: string;
   noArtData: string;
-  modeSwitchLabel: string;
+  categoryLabel: string;
   modeSelectSub: string;
-  modeSelectMtgSub: string;
-  modeSelectGeschenkeSub: string;
   copyToast: (n: number) => string;
   noLikedToast: string;
   noSuggestedToast: string;
@@ -54,7 +54,6 @@ export interface ModeStrings {
   btnLikeTitle: string;
   btnNopeTitle: string;
   btnUndoTitle: string;
-  tabs: boolean;
 }
 
 /**
@@ -68,7 +67,7 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     logoText: 'MTG',
     badgeLike: 'LIKE',
     badgeNope: 'NOPE',
-    hint: '← reject · → like · Space: Zoom',
+    hint: 'Space: Zoom',
     emptyTitle: 'All done',
     emptyHint: 'To load more suggestions, let an LLM agent fill the file, then reload the app.',
     emptySummary: null,
@@ -80,10 +79,8 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     copyButton: 'Copy list',
     closeButton: 'Close',
     noArtData: '(no data)',
-    modeSwitchLabel: 'Mode',
+    categoryLabel: 'Category',
     modeSelectSub: 'What shall we continue with?',
-    modeSelectMtgSub: 'Cards & Commanders',
-    modeSelectGeschenkeSub: 'Gift ideas',
     copyToast: (n) => 'Copied: ' + n + ' cards',
     noLikedToast: 'No liked cards',
     noSuggestedToast: 'No suggested cards',
@@ -101,7 +98,6 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     btnLikeTitle: 'Like (→)',
     btnNopeTitle: 'Reject (←)',
     btnUndoTitle: 'Undo (last swipe)',
-    tabs: true,
   },
 
   geschenke: {
@@ -111,7 +107,7 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     logoText: 'Geschenke',
     badgeLike: 'Gefällt',
     badgeNope: 'Nein',
-    hint: '← ablehnen · → gefallen · Leertaste: Zoom',
+    hint: 'Leertaste: Zoom',
     emptyTitle: 'Alles erledigt',
     emptyHint: 'Neue Ideen: Lass den LLM-Agenten die Datei füllen, dann die App neu laden.',
     emptySummary: (liked, rejected) => '💘 ' + liked + ' gefällt · 🚫 ' + rejected + ' abgelehnt',
@@ -123,10 +119,8 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     copyButton: 'Liste kopieren',
     closeButton: 'Schließen',
     noArtData: '(keine Daten)',
-    modeSwitchLabel: 'Modus',
+    categoryLabel: 'Kategorie',
     modeSelectSub: 'Womit sollen wir weitermachen?',
-    modeSelectMtgSub: 'Karten & Commanders',
-    modeSelectGeschenkeSub: 'Geschenk-Ideen',
     copyToast: (n) => 'Kopiert: ' + n + ' Ideen',
     noLikedToast: 'Keine Wunsch-Ideen',
     noSuggestedToast: 'Keine Vorschläge',
@@ -144,6 +138,5 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     btnLikeTitle: 'Gefallen (→)',
     btnNopeTitle: 'Ablehnen (←)',
     btnUndoTitle: 'Rückgängig (letzter Swipe)',
-    tabs: false,
   },
 };

@@ -1,9 +1,11 @@
 /**
  * Mode-select — the full-screen start screen.
  *
- * Shown on boot over the (already loading) 3D world. The user picks a mode
- * (🃏 MTG / 🎁 Geschenke) with numbered entries; picking one switches the mode
- * and dismisses the screen. The saved mode is pre-highlighted.
+ * Shown on boot over the (already loading) 3D world. The user picks a swipe
+ * category from the registry (numbered entries: 🃏 MTG Cards, 👑 MTG
+ * Commanders, 🎁 Gifts); picking one switches the category and dismisses the
+ * screen. The saved category is pre-highlighted. Because the list is rendered
+ * from `DataService.categories()`, new categories appear here automatically.
  *
  * Accessibility: a real dialog while shown (role/aria-modal, initial focus)
  * that leaves the accessibility tree once dismissed.
@@ -13,6 +15,7 @@ import { AfterViewInit, Component, ElementRef, ViewChild, computed } from '@angu
 import { CommonModule } from '@angular/common';
 import { DataService } from '../../data/data.service';
 import { UiService } from '../ui.service';
+import type { CategoryId, SwipeCategory } from '../../data/categories';
 
 @Component({
   selector: 'swipe-mode-select',
@@ -34,23 +37,19 @@ import { UiService } from '../ui.service';
         <p class="mode-select-sub">{{ strings().modeSelectSub }}</p>
 
         <div class="mode-select-options" #options>
-          <button class="mode-option" type="button" [class.active]="data.getMode() === 'mtg'" (click)="choose('mtg')">
-            <span class="mode-option-num">01</span>
-            <span class="mode-option-emoji">🃏</span>
-            <span class="mode-option-name">MTG</span>
-            <span class="mode-option-meta">{{ strings().modeSelectMtgSub }}</span>
-          </button>
-          <button
-            class="mode-option"
-            type="button"
-            [class.active]="data.getMode() === 'geschenke'"
-            (click)="choose('geschenke')"
-          >
-            <span class="mode-option-num">02</span>
-            <span class="mode-option-emoji">🎁</span>
-            <span class="mode-option-name">Geschenke</span>
-            <span class="mode-option-meta">{{ strings().modeSelectGeschenkeSub }}</span>
-          </button>
+          @for (cat of data.categories(); track cat.id) {
+            <button
+              class="mode-option"
+              type="button"
+              [attr.data-category]="cat.id"
+              [class.active]="cat.id === data.category()"
+              (click)="choose(cat.id)"
+            >
+              <span class="mode-option-num">0{{ $index + 1 }}</span>
+              <span class="mode-option-emoji">{{ cat.emoji }}</span>
+              <span class="mode-option-name">{{ catName(cat) }}</span>
+            </button>
+          }
         </div>
       </div>
     </div>
@@ -71,8 +70,13 @@ export class ModeSelectComponent implements AfterViewInit {
     target?.focus();
   }
 
-  choose(mode: 'mtg' | 'geschenke'): void {
-    void this.data.setMode(mode);
+  /** Localized display name of a category entry. */
+  catName(cat: SwipeCategory): string {
+    return cat.name[this.data.strings().lang] ?? cat.name['en'];
+  }
+
+  choose(id: CategoryId): void {
+    void this.data.setCategory(id);
     this.ui.dismissModeSelect();
   }
 }

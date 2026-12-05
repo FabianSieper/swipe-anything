@@ -46,7 +46,7 @@ export class PreviewComponent implements OnDestroy {
   constructor(private readonly data: DataService, private readonly ui: UiService) {
     this.fetchEffect = effect(() => {
       const t = this.target();
-      if (!t || this.data.getMode() !== 'mtg') {
+      if (!t || this.data.family() !== 'mtg') {
         this.image.set(null);
         return;
       }

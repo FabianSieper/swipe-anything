@@ -44,7 +44,7 @@ import { itemName } from '../../core';
   styles: [],
 })
 export class ZoomComponent {
-  readonly isMtg = computed(() => this.data.getMode() === 'mtg');
+  readonly isMtg = computed(() => this.data.family() === 'mtg');
   readonly name = computed(() => this.data.currentCardName());
 
   /** Card art from the cache the stage populated (not re-fetched here). */

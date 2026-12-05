@@ -125,7 +125,7 @@ export class PanelsComponent implements OnDestroy {
   readonly rowArtMap = signal<Record<string, RowArt>>({});
 
   readonly strings = computed(() => this.data.strings());
-  readonly isMtg = computed(() => this.data.getMode() === 'mtg');
+  readonly isMtg = computed(() => this.data.family() === 'mtg');
 
   readonly likedTitle = computed(() => {
     if (this.isMtg() && this.data.feature() === 'commanders') return '👑 Liked commanders';
@@ -170,7 +170,7 @@ export class PanelsComponent implements OnDestroy {
 
     // Clear the art cache whenever the active mode / feature / key changes.
     this.resetEffect = effect(() => {
-      const scope = this.data.getMode() + '|' + this.data.feature() + '|' + (this.data.currentKey() ?? '');
+      const scope = this.data.family() + '|' + this.data.feature() + '|' + (this.data.currentKey() ?? '');
       if (scope === this.lastScope) return;
       this.lastScope = scope;
       this.fetched.clear();

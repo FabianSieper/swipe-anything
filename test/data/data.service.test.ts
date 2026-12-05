@@ -107,7 +107,8 @@ describe('DataService — MTG', () => {
     const service = createService();
     await service.load();
 
-    expect(service.getMode()).toBe('mtg');
+    expect(service.category()).toBe('mtg-cards');
+    expect(service.family()).toBe('mtg');
     expect(service.state().archLink).toBe(DECK);
     expect(service.state().decks).toEqual([DECK]);
     expect(service.currentCards()).toEqual(['Sol Ring', 'Counterspell', 'Lightning Bolt', 'Birds of Paradise']);
@@ -256,7 +257,7 @@ describe('DataService — commanders feature', () => {
   it('loads commander endpoints and also fetches the shared deck list', async () => {
     const requests = mockFetch(COMMANDER_ROUTES);
     const service = createService();
-    await service.setFeature('commanders');
+    await service.setCategory('mtg-commanders');
 
     expect(service.feature()).toBe('commanders');
     // Pool = commander suggestions minus the shared deck (Sol Ring/Mountain
@@ -275,7 +276,7 @@ describe('DataService — commanders feature', () => {
     vi.restoreAllMocks(); // real adapter saves → real postJSON → fetch mock
     const requests = mockFetch(COMMANDER_ROUTES);
     const service = createService();
-    await service.setFeature('commanders');
+    await service.setCategory('mtg-commanders');
     requests.length = 0;
 
     service.decide('like');
@@ -302,9 +303,9 @@ describe('DataService — Geschenke', () => {
 
   it('loads people and merges suggested (not-liked + liked, deduped)', async () => {
     const service = createService();
-    await service.setMode('geschenke');
+    await service.setCategory('geschenke');
 
-    expect(service.getMode()).toBe('geschenke');
+    expect(service.family()).toBe('geschenke');
     expect(service.state().personKey).toBe('oma');
     expect(service.state().people).toEqual(['oma']);
     expect(service.currentCards()).toEqual([{ name: 'Puzzle', description: '1000 pieces' }]);
@@ -319,7 +320,7 @@ describe('DataService — Geschenke', () => {
 
   it('uses German strings', async () => {
     const service = createService();
-    await service.setMode('geschenke');
+    await service.setCategory('geschenke');
     expect(service.strings().badgeLike).toBe('Gefällt');
     expect(service.strings().emptySummary).not.toBeNull();
   });
@@ -328,7 +329,7 @@ describe('DataService — Geschenke', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     const service = createService();
-    await service.setMode('geschenke');
+    await service.setCategory('geschenke');
 
     await service.copyItem({ name: 'Puzzle', description: '1000 pieces' });
     expect(writeText).toHaveBeenCalledWith('- Puzzle');

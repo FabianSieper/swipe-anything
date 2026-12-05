@@ -6,9 +6,10 @@
  * fetches card art (server proxy → Scryfall fallback → cache), and exposes
  * everything as signals for the UI. UI components delegate all data work here.
  *
- * Data model (see todo.md §5): MTG keyed by Archidekt link, Geschenke keyed by
- * person slug. The two modes share this service; the adapter + string table
- * switch with the mode.
+ * Data model: every swipe category (see `categories.ts`) resolves to a data
+ * family — MTG keyed by Archidekt link, Geschenke keyed by person slug. The
+ * adapter + string table switch with the family; the category is what the UI
+ * selects (start screen, in-app menu).
  *
  * Concurrency: every `load()` bumps a generation counter; a load whose
  * generation is stale (a mode/feature/key switch happened while it was in
@@ -42,9 +43,10 @@ import {
   setStoredGeschenkePerson,
 } from './storage';
 import { Mode, ModeStrings, STRINGS } from '../i18n/strings';
+import { CATEGORIES, CategoryId, categoryById, migrateStoredCategory, type SwipeCategory } from './categories';
 import { UiService } from '../ui/ui.service';
 
-export type { Mode };
+export type { Mode, CategoryId, SwipeCategory };
 
 /**
  * The flowing app state (todo.md §5.3). `session` and `cache` live outside the
@@ -112,8 +114,8 @@ export class DataService implements OnDestroy {
   private readonly _state = signal<AppState>(this.getInitialState());
   readonly state = this._state.asReadonly();
 
-  private readonly _mode = signal<Mode>(this.readStoredMode() ?? 'mtg');
-  readonly mode = this._mode.asReadonly();
+  private readonly _category = signal<CategoryId>(this.readStoredCategory() ?? 'mtg-cards');
+  readonly category = this._category.asReadonly();
 
   private readonly _revision = signal(0);
 
@@ -137,11 +139,17 @@ export class DataService implements OnDestroy {
   };
 
   /* ── derived state ──────────────────────────────────────────── */
-  readonly strings = computed<ModeStrings>(() => STRINGS[this._mode()]);
-  readonly adapter = computed<ModeAdapter>(() => this.adapters[this._mode()]);
+  /** The full registry — start screen + in-app menu render this. */
+  readonly categories = computed<readonly SwipeCategory[]>(() => CATEGORIES);
+  /** The active category. */
+  readonly activeCategory = computed<SwipeCategory>(() => categoryById(this._category())!);
+  /** The data family (adapter + string table) the active category uses. */
+  readonly family = computed<Mode>(() => this.activeCategory().family);
+  readonly strings = computed<ModeStrings>(() => STRINGS[this.family()]);
+  readonly adapter = computed<ModeAdapter>(() => this.adapters[this.family()]);
   readonly feature = computed<'cards' | 'commanders'>(() => this._state().feature);
   readonly currentKey = computed<string | null>(() =>
-    this._mode() === 'mtg' ? this._state().archLink : this._state().personKey
+    this.family() === 'mtg' ? this._state().archLink : this._state().personKey
   );
 
   readonly currentCard = computed<SwipeItem | null>(() => {
@@ -277,14 +285,14 @@ export class DataService implements OnDestroy {
     };
   }
 
-  private readStoredMode(): Mode | null {
+  private readStoredCategory(): CategoryId | null {
     const stored = getStoredMode();
-    return stored === 'mtg' || stored === 'geschenke' ? stored : null;
+    return stored ? migrateStoredCategory(stored) : null;
   }
 
   /**
-   * Builds the plain object view the mode adapters read from. Reads only —
-   * key mutation goes through setMode/setFeature/switchKey.
+   * Builds the plain object view the adapters read from. Reads only —
+   * key mutation goes through setCategory/switchKey.
    */
   private appView(): AppView {
     const s = this._state();
@@ -316,17 +324,17 @@ export class DataService implements OnDestroy {
    */
   async load(): Promise<void> {
     const gen = ++this._loadGen;
-    const mode = this._mode();
+    const family = this.family();
     this._state.update((s) => ({ ...s, loading: true, error: null }));
     try {
-      if (mode === 'mtg') {
+      if (family === 'mtg') {
         await this.loadMtg(gen);
       } else {
         await this.loadGeschenke(gen);
       }
     } catch (err: any) {
       if (gen !== this._loadGen) return; // superseded — a newer load owns the state
-      const strings = STRINGS[this._mode()];
+      const strings = STRINGS[this.family()];
       this._state.update((s) => ({
         ...s,
         error: { title: strings.overlayTitle, message: String((err && err.message) || err) },
@@ -470,10 +478,10 @@ export class DataService implements OnDestroy {
    */
   private buildSession(): void {
     const s = this._state();
-    const mode = this._mode();
+    const family = this.family();
     this._state.update((st) => ({ ...st, undoStack: [] }));
 
-    if (mode === 'mtg') {
+    if (family === 'mtg') {
       const pool = buildPool(
         s.currentCards.map((n) => ({ name: itemName(n) })),
         { deck: s.deckCards, suggested: s.suggested }
@@ -497,7 +505,7 @@ export class DataService implements OnDestroy {
   private persist(): void {
     const adapter = this.adapter();
     const app = this.appView();
-    const strings = STRINGS[this._mode()];
+    const strings = STRINGS[this.family()];
     Promise.allSettled([
       adapter.saveCurrentCards(app),
       adapter.saveSuggested(app),
@@ -523,7 +531,7 @@ export class DataService implements OnDestroy {
     const card = session.current();
     if (!card) return false;
 
-    const mode = this._mode();
+    const family = this.family();
     const wasZoomed = s.wasZoomed;
 
     let result;
@@ -543,7 +551,7 @@ export class DataService implements OnDestroy {
     const resultName = result.card;
     const state = this._state();
     const originalIndex =
-      mode === 'mtg'
+      family === 'mtg'
         ? state.currentCards.indexOf(resultName)
         : state.currentCards.findIndex((g) => itemName(g) === resultName);
 
@@ -552,7 +560,7 @@ export class DataService implements OnDestroy {
       suggested: state.suggested,
       liked: state.liked,
     };
-    const next = MODES[mode].applySwipe(modeState, mode === 'mtg' ? resultName : card, decision);
+    const next = MODES[family].applySwipe(modeState, family === 'mtg' ? resultName : card, decision);
 
     this._state.update((st) => ({
       ...st,
@@ -589,11 +597,11 @@ export class DataService implements OnDestroy {
 
     const card = session.undo();
     if (!card) {
-      this.showToast(STRINGS[this._mode()].undoNothing);
+      this.showToast(STRINGS[this.family()].undoNothing);
       return;
     }
 
-    const mode = this._mode();
+    const family = this.family();
     const cardName = itemName(card);
     const normalized = normalizeName(cardName);
     const state = this._state();
@@ -604,7 +612,7 @@ export class DataService implements OnDestroy {
       entry && normalizeName(entry.name) === normalized
         ? Math.min(entry.index, currentCards.length)
         : currentCards.length;
-    currentCards.splice(insertIndex, 0, mode === 'mtg' ? cardName : card);
+    currentCards.splice(insertIndex, 0, family === 'mtg' ? cardName : card);
 
     // Compare normalized so whitespace variants in hand-edited data cannot
     // leave a ghost entry behind in suggested/liked.
@@ -618,7 +626,7 @@ export class DataService implements OnDestroy {
     this._revision.update((v) => v + 1);
 
     this.persist();
-    this.showToast(STRINGS[mode].undoToast(cardName));
+    this.showToast(STRINGS[family].undoToast(cardName));
   }
 
   private clearSwipeTimer(): void {
@@ -643,24 +651,21 @@ export class DataService implements OnDestroy {
     this._state.update((st) => ({ ...st, zoomed: false }));
   }
 
-  /* ── mode / feature / key switching ────────────────────────── */
-  async setMode(mode: Mode): Promise<void> {
-    if (mode !== 'mtg' && mode !== 'geschenke') mode = 'mtg';
-    if (mode === this._mode()) return;
+  /* ── category / key switching ───────────────────────────────── */
+  /**
+   * Switches the active swipe category. Categories are peers (see
+   * `categories.ts`); the switch resets transient state and reloads the
+   * category's data. Unknown ids are ignored.
+   */
+  async setCategory(id: CategoryId): Promise<void> {
+    const category = categoryById(id);
+    if (!category || id === this._category()) return;
 
-    setStoredMode(mode);
-    this._mode.set(mode);
+    setStoredMode(id);
+    this._category.set(id);
     this.closeOverlays();
     this.resetTransient();
-    this._state.update(() => this.getInitialState());
-    await this.load();
-  }
-
-  async setFeature(feature: 'cards' | 'commanders'): Promise<void> {
-    if (feature === this._state().feature) return;
-    this.closeOverlays();
-    this.resetTransient();
-    this._state.update((s) => ({ ...s, feature, animating: false, zoomed: false, wasZoomed: false }));
+    this._state.update(() => ({ ...this.getInitialState(), feature: category.feature ?? 'cards' }));
     await this.load();
   }
 
@@ -668,7 +673,7 @@ export class DataService implements OnDestroy {
     if (key === this.currentKey()) return;
     this.closeOverlays();
     this.resetTransient();
-    if (this._mode() === 'mtg') {
+    if (this.family() === 'mtg') {
       setStoredMtgDeck(key);
       this._state.update((s) => ({ ...s, archLink: key, animating: false, zoomed: false, wasZoomed: false }));
     } else {
@@ -762,32 +767,32 @@ export class DataService implements OnDestroy {
    * geschenke `- <name>`) — the format the spec requires for row clicks.
    */
   async copyItem(item: SwipeItem): Promise<void> {
-    const strings = STRINGS[this._mode()];
+    const strings = STRINGS[this.family()];
     const name = itemName(item);
-    const ok = await writeClipboard(MODES[this._mode()].formatCopyText([item]));
+    const ok = await writeClipboard(MODES[this.family()].formatCopyText([item]));
     this.showToast(ok ? strings.copiedOne(name) : strings.copyFailed);
   }
 
   async copyLikes(): Promise<void> {
-    const strings = STRINGS[this._mode()];
+    const strings = STRINGS[this.family()];
     const liked = this._state().liked;
     if (!liked.length) {
       this.showToast(strings.noLikedToast);
       return;
     }
-    const text = MODES[this._mode()].formatCopyText(liked);
+    const text = MODES[this.family()].formatCopyText(liked);
     const ok = await writeClipboard(text);
     this.showToast(ok ? strings.copyToast(liked.length) : strings.copyFailed);
   }
 
   async copySuggested(): Promise<void> {
-    const strings = STRINGS[this._mode()];
+    const strings = STRINGS[this.family()];
     const suggested = this._state().suggested;
     if (!suggested.length) {
       this.showToast(strings.noSuggestedToast);
       return;
     }
-    const text = MODES[this._mode()].formatCopyText(suggested);
+    const text = MODES[this.family()].formatCopyText(suggested);
     const ok = await writeClipboard(text);
     this.showToast(ok ? strings.copyToast(suggested.length) : strings.copyFailed);
   }
@@ -810,10 +815,6 @@ export class DataService implements OnDestroy {
   }
 
   /* ── shell shims ─────────────────────────────────────────────── */
-  getMode(): Mode {
-    return this._mode();
-  }
-
   updateState(updater: (state: AppState) => AppState): void {
     this._state.update(updater);
   }

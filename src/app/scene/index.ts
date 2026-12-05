@@ -10,6 +10,7 @@ export * from './scene';
 export * from './scene.service';
 export * from './gallery';
 export * from './cursor-water';
+export * from './cursor-ring';
 export * from './post';
 export * from './sphere';
 export * from './motes';

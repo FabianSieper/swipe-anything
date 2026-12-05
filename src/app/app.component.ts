@@ -43,7 +43,7 @@ import { ModeSelectComponent } from './ui/mode-select/mode-select.component';
     ModeSelectComponent,
   ],
   template: `
-    <div class="app-shell" [attr.data-mode]="data.getMode()">
+    <div class="app-shell" [attr.data-category]="data.category()">
       <canvas #bgCanvas class="bg-canvas" aria-hidden="true"></canvas>
       <div class="vignette" aria-hidden="true"></div>
 
@@ -155,8 +155,8 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   onKeydown(event: KeyboardEvent): void {
     // The start-up mode-select screen owns the keyboard (it is a modal dialog).
     if (!this.ui.modeSelectDismissed()) return;
-    // The picker menu owns its keys while open.
-    if (this.ui.pickerMenuOpen()) return;
+    // The picker / category menus own their keys while open.
+    if (this.ui.pickerMenuOpen() || this.ui.categoryMenuOpen()) return;
 
     if (event.key === ' ' || event.code === 'Space') {
       event.preventDefault();

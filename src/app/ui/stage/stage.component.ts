@@ -169,7 +169,7 @@ export class StageComponent implements OnInit, OnDestroy {
   readonly cardPrice = signal('');
   readonly cardLoaded = signal(false);
 
-  readonly isMtg = computed(() => this.data.getMode() === 'mtg');
+  readonly isMtg = computed(() => this.data.family() === 'mtg');
   readonly strings = computed(() => this.data.strings());
   readonly busy = computed(() => this.data.animating() || this.flying());
   readonly showEmpty = computed(() => !this.data.loading() && this.data.isEmpty());
