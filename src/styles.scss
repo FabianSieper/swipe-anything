@@ -602,9 +602,12 @@ swipe-stage {
 .card {
   position: absolute;
   inset: 0;
-  border-radius: 22px;
+  /* No white paper ring: against dark card frames and the dark water
+     column the 1px border read as a bright rim at the edge whenever the
+     card tilted. The radius matches .card-img so the art reaches the
+     corners without a white sliver. */
+  border-radius: 21px;
   background: linear-gradient(160deg, #fdfcfa 0%, #f1eee9 100%);
-  border: 1px solid rgba(255, 255, 255, 0.8);
   box-shadow: 0 30px 60px rgba(52, 46, 40, 0.24);
   /* Visible so the price tag can hang off the edge; the art itself clips
      its own corners (see .card-img). */
@@ -628,6 +631,11 @@ swipe-stage {
   display: flex;
   align-items: center;
   justify-content: center;
+  /* Leans with the top card: --rx/--ry ride on .stack, so card and ghosts
+     share one tilt. A ghost that stayed flat while the card tilted peeked
+     out below the receding edge as a white, translucent rim. The transition
+     mirrors .card.top's so both ease in lockstep. */
+  transition: transform 0.15s var(--ease);
 }
 
 /* The faint name of a card still waiting in the pile. */
@@ -645,13 +653,18 @@ swipe-stage {
 }
 
 .card.ghost.g1 {
-  transform: translateZ(-30px) translateY(22px) scale(0.95) rotate(1.5deg);
+  /* Tilt first (around the stack centre, exactly like the card), then the
+     pose offsets — the deck leans as one rigid body, so the ghosts keep
+     hiding behind the card's silhouette at every tilt angle. */
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(-30px)
+    translateY(22px) scale(0.95) rotate(1.5deg);
   opacity: 0.6;
   filter: blur(1px);
 }
 
 .card.ghost.g2 {
-  transform: translateZ(-60px) translateY(42px) scale(0.9) rotate(-2.5deg);
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(-60px)
+    translateY(42px) scale(0.9) rotate(-2.5deg);
   opacity: 0.35;
   filter: blur(2px);
 }
@@ -681,7 +694,33 @@ swipe-stage {
     rgba(255, 255, 255, 0.42) 0%,
     rgba(255, 255, 255, 0) 52%
   );
+  /* Fade the sheen out before the card edge: at the edge it clipped against
+     the card's dark frame and read as a white rim whenever the pointer rode
+     the border (the card then tilted towards it, which made it obvious). */
+  -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent 96%);
+  mask-image: radial-gradient(closest-side, #000 55%, transparent 96%);
   pointer-events: none;
+}
+
+/* Hover ring on the card — the round cursor ring's DOM twin: while the
+   pointer is over the card the 3D ring hides behind it, so this copper
+   circle rides the cursor inside the card (inheriting its tilt). Same
+   colour and optical weight as the 3D ring on the water. */
+.card-ring {
+  position: absolute;
+  width: 68px;
+  height: 68px;
+  margin: -34px 0 0 -34px;
+  border: 2px solid rgba(180, 100, 60, 0.85);
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 0.18s var(--ease);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.card-ring.on {
+  opacity: 1;
 }
 
 /* ── Swipe choreography ────────────────────────────────────────
@@ -1363,8 +1402,9 @@ swipe-stage {
   transition: all 0.25s var(--ease);
 }
 
-.mode-option:hover,
-.mode-option.active {
+/* The accent rim is a hover-only affordance: on boot no tile is
+   pre-selected, so no tile carries the rim until the pointer arrives. */
+.mode-option:hover {
   transform: translateY(-6px);
   border-color: var(--accent);
   box-shadow: 0 30px 70px rgba(52, 46, 40, 0.25);

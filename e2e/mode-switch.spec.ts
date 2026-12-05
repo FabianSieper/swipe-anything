@@ -74,10 +74,11 @@ test.describe('Category switching', () => {
 
     await page.reload();
 
-    // The start screen appears again; the persisted category is pre-selected.
+    // The start screen appears again; no tile is pre-selected or ringed —
+    // the accent rim is hover-only. The persisted category still continues.
     const select = page.locator('.mode-select');
     await expect(select).toBeVisible();
-    await expect(page.locator('.mode-option[data-category="geschenke"]')).toHaveClass(/active/);
+    await expect(page.locator('.mode-option.active')).toHaveCount(0);
     await page.locator('.mode-option[data-category="geschenke"]').click();
     await expect(select).toBeHidden();
 

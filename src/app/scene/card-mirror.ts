@@ -8,9 +8,10 @@
  * the card's image appears in the water below it and wobbles with every
  * ripple and press, exactly like the gallery monoliths' reflections.
  *
- * The main camera never really sees the mirror — the opaque DOM card sits
- * exactly on top of it — so the mirror can stay visible the whole time the
- * card is on stage.
+ * The main camera never sees the mirror: it lives on its own render layer
+ * (MIRROR_LAYER) that the main camera does not render, so the stand-in can
+ * never peek out from behind the tilted DOM card. Only the water's
+ * reflection camera enables the layer — the reflection keeps working.
  */
 
 import * as THREE from 'three';
@@ -31,14 +32,25 @@ export interface CardMirrorState {
 const MIRROR_INSET = 0.94;
 
 /**
+ * Render layer of the mirror plane. The main camera renders layer 0 only,
+ * so the stand-in can never be seen directly — not even when the tilted
+ * DOM card no longer covers it exactly (it used to peek out at the receding
+ * edge as a bright/dark rim). Only the water's reflection camera enables
+ * this layer (see cursor-water.ts), so the reflection keeps working.
+ */
+export const MIRROR_LAYER = 1;
+
+/**
  * Creates the (initially hidden) card mirror plane. It is a plain unlit
  * backdrop — never a fog or raycast target.
  */
 export function createCardMirror(scene: THREE.Scene): CardMirrorState {
   const material = new THREE.MeshBasicMaterial({
-    // Dimmed off white: the reflection should sit as a soft colour wash on
-    // the water, never as bright as the DOM card itself.
-    color: 0xcfcac2,
+    // Mid-tone warm grey: the reflection sits as a soft colour wash on the
+    // water, like the monoliths'. A lighter tint made the wash read as a
+    // bright rim at the card's base whenever the card tilted and exposed
+    // the waterline.
+    color: 0x8a847b,
     side: THREE.DoubleSide, // the reflection sees the plane from behind
     fog: false,
   });
@@ -46,6 +58,7 @@ export function createCardMirror(scene: THREE.Scene): CardMirrorState {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
   mesh.userData['cursor'] = false;
   mesh.visible = false;
+  mesh.layers.set(MIRROR_LAYER);
   scene.add(mesh);
 
   return { mesh, material };

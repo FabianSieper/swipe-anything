@@ -8,9 +8,10 @@
  * Interaction:
  *   - pointer move  → camera parallax; the cursor ring is a round ring that
  *     lies on the next 3D surface under the pointer (gallery slab or water,
- *     oriented along the surface normal — hidden over the sky; it never
- *     outlines the DOM stage card). Over the water the cursor follows and
- *     slow ripples trail the pointer even without pressing,
+ *     oriented along the surface normal — hidden over the sky; over the DOM
+ *     stage card it hides and the stage's DOM ring takes over). Over the
+ *     water the cursor follows and slow ripples trail the pointer even
+ *     without pressing,
  *   - pointer down  → press into the water surface (eased),
  *   - pointer up    → release a ripple wave from the pressed point,
  *   - dragging while pressed → small trailing ripples along the path.
@@ -225,11 +226,16 @@ export class SceneService implements OnDestroy {
 
     const ring = this.state.ring;
 
+    // The DOM stage card is opaque and sits above the canvas: the 3D ring
+    // would hide behind it, so over the card the ring hands over to the
+    // stage's own DOM ring (the water keeps reacting underneath).
+    const ringOverCard = this.isOverCard(event);
+
     // 1) Gallery slab under the pointer? The ring lies on its face, oriented
     //    along the world-space normal. Slabs win over water: they stand in it.
     if (this.raycastSlab(event)) {
       placeCursorRing(ring, this.hitPoint, this.hitNormal);
-      setCursorRingVisible(ring, true);
+      setCursorRingVisible(ring, !ringOverCard);
       this.trailValid = false;
       return;
     }
@@ -238,7 +244,7 @@ export class SceneService implements OnDestroy {
     //    `pointerToWaterLocal` leaves the world hit point in `hitPoint`.
     if (this.pointerToWaterLocal(event)) {
       placeCursorRing(ring, this.hitPoint, this.waterNormal);
-      setCursorRingVisible(ring, true);
+      setCursorRingVisible(ring, !ringOverCard);
       setWaterCursor(this.state.water, this.hitX, this.hitY);
 
       // Trail ripples follow the pointer over the water: a new ring every
@@ -352,6 +358,9 @@ export class SceneService implements OnDestroy {
    */
   private loadMirrorTexture(src: string): void {
     const image = new Image();
+    // The canvas below becomes a WebGL texture; without CORS headers the
+    // canvas would be tainted and the texture upload would throw.
+    image.crossOrigin = 'anonymous';
     image.decoding = 'async';
     image.onload = () => {
       if (this.mirrorSrc !== src) return;
@@ -422,6 +431,18 @@ export class SceneService implements OnDestroy {
     this.activePointerId = null;
     setWaterPress(this.state.water, 0);
     if (emit) triggerWaterRipple(this.state.water, this.pressX, this.pressY, 1.0);
+  }
+
+  /** True while the pointer is inside the registered card element's rect. */
+  private isOverCard(event: PointerEvent): boolean {
+    const rect = this.cardElement?.getBoundingClientRect();
+    if (!rect) return false;
+    return (
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom
+    );
   }
 
   /**

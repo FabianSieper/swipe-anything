@@ -28,6 +28,7 @@
 
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { MIRROR_LAYER } from './card-mirror';
 
 /**
  * Water state — mesh, material and the live ripple uniforms.
@@ -142,6 +143,11 @@ export function createCursorWater(scene: THREE.Scene): CursorWaterState {
   water.rotation.x = -Math.PI / 2;
   water.position.y = -2;
   scene.add(water);
+
+  // The card mirror stands on MIRROR_LAYER so the main camera never sees it;
+  // the reflection camera (Reflector.camera) must see it for the card to
+  // appear in the water.
+  water.camera.layers.enable(MIRROR_LAYER);
 
   // Throttle the planar reflection to every second frame (~30Hz). The
   // reflected content (monoliths, sky) moves slower than the water's own

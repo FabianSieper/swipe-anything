@@ -93,6 +93,16 @@ interface CardFace {
             [ngTemplateOutletContext]="{ $implicit: topFace() }"
           ></ng-container>
           <div class="card-glare" aria-hidden="true"></div>
+          <!-- The cursor ring's DOM twin: while the pointer is over the card
+               the 3D ring hides behind it, so this copper circle rides the
+               cursor inside the card (and inherits its tilt). -->
+          <div
+            class="card-ring"
+            aria-hidden="true"
+            [class.on]="cardRing() !== null"
+            [style.left.px]="cardRing()?.x ?? 0"
+            [style.top.px]="cardRing()?.y ?? 0"
+          ></div>
           <div class="badge like" [style.opacity]="badgeLike()">{{ strings().badgeLike }}</div>
           <div class="badge nope" [style.opacity]="badgeNope()">{{ strings().badgeNope }}</div>
         </div>
@@ -167,6 +177,10 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly badgeLike = signal(0);
   readonly badgeNope = signal(0);
 
+  /** Local (card px) position of the hover ring while the pointer is over
+   *  the card; null hides it. */
+  readonly cardRing = signal<{ x: number; y: number } | null>(null);
+
   /* Card art state (mtg) */
   readonly cardImage = signal<string | null>(null);
   readonly cardPrice = signal('');
@@ -239,6 +253,8 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     window.addEventListener('pointermove', this.onWindowPointerMove, { passive: true });
     window.addEventListener('pointerup', this.onWindowPointerUp);
     window.addEventListener('pointercancel', this.onWindowPointerUp);
+    // Leaving the window drops the hover ring (no further pointermove follows).
+    document.addEventListener('pointerleave', this.onWindowPointerLeave);
   }
 
   ngAfterViewInit(): void {
@@ -252,6 +268,7 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     window.removeEventListener('pointermove', this.onWindowPointerMove);
     window.removeEventListener('pointerup', this.onWindowPointerUp);
     window.removeEventListener('pointercancel', this.onWindowPointerUp);
+    document.removeEventListener('pointerleave', this.onWindowPointerLeave);
     if (this.flyTimer) clearTimeout(this.flyTimer);
   }
 
@@ -306,6 +323,7 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     // Freeze the outgoing face, then let the data advance: the top card
     // becomes the next one and rises out of the pile while the snapshot
     // flies off in the decided direction.
+    this.cardRing.set(null);
     this.outgoing.set(this.topFace());
     this.flying.set(true);
     this.entering.set(true);
@@ -333,6 +351,7 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
   /* ── drag + tilt ────────────────────────────────────────────── */
   onPointerDown(event: PointerEvent): void {
     if (this.data.animating() || this.flying() || this.showEmpty()) return;
+    this.cardRing.set(null);
     this.drag = { startX: event.clientX, startY: event.clientY, startT: performance.now(), dx: 0 };
     const el = this.cardTopRef?.nativeElement;
     if (el) {
@@ -362,8 +381,22 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     const over =
       event.clientX >= rect.left && event.clientX <= rect.right &&
       event.clientY >= rect.top && event.clientY <= rect.bottom;
-    if (!over) return;
+    if (!over) {
+      this.cardRing.set(null);
+      // The tilt lives while the pointer is over the card: ease card and
+      // ghost deck back to flat instead of freezing them at the last angle.
+      this.resetStackTilt();
+      return;
+    }
     this.applyTilt(event.clientX, event.clientY, rect);
+    // The card fills the stack exactly (inset: 0), so stack-local coords are
+    // card-local coords — the ring rides the cursor inside the card.
+    this.cardRing.set({ x: event.clientX - rect.left, y: event.clientY - rect.top });
+  };
+
+  private readonly onWindowPointerLeave = (): void => {
+    this.cardRing.set(null);
+    this.resetStackTilt();
   };
 
   private readonly onWindowPointerUp = (): void => {
@@ -396,8 +429,7 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     el.style.transition = 'none';
     el.style.setProperty('--tx', dx + 'px');
     el.style.setProperty('--rot', dx / 18 + 'deg');
-    el.style.setProperty('--rx', '0deg');
-    el.style.setProperty('--ry', '0deg');
+    this.resetStackTilt();
   }
 
   private applyTilt(clientX: number, clientY: number, rect: DOMRect): void {
@@ -411,8 +443,15 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     // top edge back).
     const rx = Math.max(-12, Math.min(12, -dy * 14));
     const ry = Math.max(-16, Math.min(16, dx * 20));
-    el.style.setProperty('--rx', rx.toFixed(2) + 'deg');
-    el.style.setProperty('--ry', ry.toFixed(2) + 'deg');
+    // --rx/--ry ride on the stack, not the card: the ghost deck below
+    // inherits the same tilt and leans with the card. A ghost that stayed
+    // flat while the card tilted peeked out below the receding edge as a
+    // white, translucent "another card behind" rim.
+    const stack = this.stackRef?.nativeElement;
+    if (stack) {
+      stack.style.setProperty('--rx', rx.toFixed(2) + 'deg');
+      stack.style.setProperty('--ry', ry.toFixed(2) + 'deg');
+    }
     const px = ((clientX - rect.left) / rect.width) * 100;
     const py = ((clientY - rect.top) / rect.height) * 100;
     el.style.setProperty('--mx', Math.max(0, Math.min(100, px)).toFixed(1) + '%');
@@ -425,8 +464,15 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     el.style.transition = '';
     el.style.setProperty('--tx', '0px');
     el.style.setProperty('--rot', '0deg');
-    el.style.setProperty('--rx', '0deg');
-    el.style.setProperty('--ry', '0deg');
+    this.resetStackTilt();
     el.style.opacity = '1';
+  }
+
+  /** Eases the stack tilt — card and ghost deck — back to flat. */
+  private resetStackTilt(): void {
+    const stack = this.stackRef?.nativeElement;
+    if (!stack) return;
+    stack.style.setProperty('--rx', '0deg');
+    stack.style.setProperty('--ry', '0deg');
   }
 }

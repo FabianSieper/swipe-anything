@@ -1,9 +1,10 @@
 /**
  * Cursor ring — a thin circle that lies on whatever surface the pointer
  * hovers (the water or a gallery slab), oriented along the surface normal.
- * Over the sky there is no surface, so the ring stays hidden. The stage
- * card is a DOM overlay, never a ring surface: over the card the ring
- * keeps its round shape on the 3D surface behind it.
+ * Over the sky there is no surface, so the ring stays hidden. Over the
+ * opaque DOM stage card the ring would hide behind it, so it hides there
+ * too — the stage component shows a matching round DOM ring at the cursor
+ * instead (the card is never outlined; the ring stays a circle).
  *
  * The ring is a flat `RingGeometry` billboarded by the hit's face normal and
  * nudged a few centimetres off the surface so it never z-fights; its opacity

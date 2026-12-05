@@ -4,8 +4,9 @@
  * Shown on boot over the (already loading) 3D world. The user picks a swipe
  * category from the registry (numbered entries: 🃏 MTG Cards, 👑 MTG
  * Commanders, 🎁 Gifts); picking one switches the category and dismisses the
- * screen. The saved category is pre-highlighted. Because the list is rendered
- * from `DataService.categories()`, new categories appear here automatically.
+ * screen. No tile starts pre-selected or ringed — the accent rim belongs to
+ * hover only. Because the list is rendered from `DataService.categories()`,
+ * new categories appear here automatically.
  *
  * Accessibility: a real dialog while shown (role/aria-modal, initial focus)
  * that leaves the accessibility tree once dismissed.
@@ -24,8 +25,10 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
   template: `
     <div
       class="mode-select"
+      #dialog
       [class.dismissed]="ui.modeSelectDismissed()"
       [attr.aria-hidden]="ui.modeSelectDismissed() ? 'true' : null"
+      [attr.tabindex]="-1"
       role="dialog"
       aria-modal="true"
       aria-label="swipe-anything"
@@ -36,13 +39,12 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
         </div>
         <p class="mode-select-sub">{{ strings().modeSelectSub }}</p>
 
-        <div class="mode-select-options" #options>
+        <div class="mode-select-options">
           @for (cat of data.categories(); track cat.id) {
             <button
               class="mode-option"
               type="button"
               [attr.data-category]="cat.id"
-              [class.active]="cat.id === data.category()"
               (click)="choose(cat.id)"
             >
               <span class="mode-option-num">0{{ $index + 1 }}</span>
@@ -57,17 +59,16 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
   styles: [],
 })
 export class ModeSelectComponent implements AfterViewInit {
-  @ViewChild('options') optionsRef?: ElementRef<HTMLDivElement>;
+  @ViewChild('dialog') dialogRef?: ElementRef<HTMLDivElement>;
 
   readonly strings = computed(() => this.data.strings());
 
   constructor(public readonly data: DataService, public readonly ui: UiService) {}
 
   ngAfterViewInit(): void {
-    // Land keyboard/AT focus on the pre-highlighted option.
-    const buttons = Array.from(this.optionsRef?.nativeElement.querySelectorAll<HTMLButtonElement>('button') ?? []);
-    const target = buttons.find((b) => b.classList.contains('active')) ?? buttons[0];
-    target?.focus();
+    // Land keyboard/AT focus on the dialog itself — no tile starts
+    // highlighted or ringed (the rim belongs to hover only).
+    this.dialogRef?.nativeElement.focus();
   }
 
   /** Localized display name of a category entry. */

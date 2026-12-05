@@ -30,7 +30,9 @@ emoji + localized name, never by separate colour schemes.
 
 ## 2. Session start & category selection
 
-1. Opening the app shows the **category select** (modal, owns the keyboard).
+1. Opening the app shows the **category select** (modal, owns the keyboard;
+   focus lands on the dialog). No tile starts pre-selected or ringed — the
+   accent rim is a hover-only affordance.
 2. The stored category (`localStorage 'swipe-mode'`, legacy `'mtg'` migrated to
    `'mtg-cards'`) preselects/continues the session; the picker menu and topbar
    switch categories mid-session.
@@ -44,7 +46,13 @@ emoji + localized name, never by separate colour schemes.
    direction badges (LIKE/NOPE localized per family). The idle hover tilt
    turns the card's face towards the cursor: the edge nearest the pointer
    tips away from the viewer (point up → top edge back, point right → right
-   edge back, …).
+   edge back, …). The tilt eases back to flat when the pointer leaves the
+   card (it never freezes at the last angle), and the ghost deck leans with
+   the card as one rigid body — the tilt variables ride on the stack —
+   because a ghost that stayed flat peeked out below the receding edge as a
+   white, translucent rim. The card art reaches its rounded corners (no
+   white paper ring — it read as a bright rim against dark frames and
+   water), and the pointer-following sheen fades out before the card edge.
 2. **Decide**: drag right, like-button, `→`; drag left, reject-button, `←`.
    Buttons carry line icons (heart / x), not emojis.
 3. Bookkeeping on decide: item leaves `current`, enters `suggested`; on like it
@@ -74,10 +82,15 @@ emoji + localized name, never by separate colour schemes.
 11. **Keyboard**: `←`/`→` decide, `Space` zoom, `Escape` closes zoom/panels/
     picker/overlay.
 12. **Copy toast** after copying: count of copied items (localized).
-13. **Hover tick**: entering a button or a panel row plays a short, quiet
-    tick (synthesized with Web Audio around ~1.4 kHz — no audio files); the
-    topbar sound button mutes/unmutes it (persisted in localStorage). Silent
-    until the first user gesture, per browser autoplay policy.
+13. **Hover tick**: entering a clickable item — every button, including the
+    start-screen tiles, and the panel rows — plays a short, quiet tick: a
+    synthesized white-noise burst modelled on the reference site's measured
+    hover sound (~10 ms, peak ~0.08), then softened by user feedback (lower
+    peak, rounded attack, 5 kHz low-pass; no audio files). Rate-limited and
+    deduplicated per element; silent while the pointer is held or within
+    150 ms after release (drags never tick). The topbar sound button
+    mutes/unmutes it (persisted in localStorage). Silent until the first user
+    gesture, per browser autoplay policy.
 
 ## 4. Data & pool rules
 
@@ -105,10 +118,15 @@ emoji + localized name, never by separate colour schemes.
 2. **Water**: pointer hover trails slow ripples; press dents the surface;
    release emits a wave; drag while pressed leaves a wake. The reflection
    (planar, wobble-distorted) shows the monoliths, the horizon and — via a
-   hidden 3D stand-in — the **stage card itself** as a soft colour wash.
+   hidden 3D stand-in — the **stage card itself** as a soft mid-tone colour
+   wash. The stand-in renders on its own layer that the main camera does not
+   draw (it used to peek out at the receding edge of a tilted card) and its
+   texture loads with CORS (a tainted canvas kills the upload).
 3. **Cursor ring**: a round ring that lies on the 3D surface under the
-   pointer (gallery slab or water, oriented along the surface normal); it
-   never outlines the DOM stage card; hidden over sky.
+   pointer (gallery slab or water, oriented along the surface normal);
+   hidden over sky. Over the opaque DOM stage card the 3D ring hides and a
+   matching round DOM ring rides the cursor inside the card (inheriting the
+   card's tilt); the card is never outlined.
 4. Camera parallax follows the pointer; the scene degrades gracefully (canvas
    hidden, app continues) when WebGL is unavailable.
 5. Mobile layout: the stage and UI adapt to small viewports.
