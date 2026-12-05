@@ -41,7 +41,10 @@ emoji + localized name, never by separate colour schemes.
 ## 3. Swipe session (all categories)
 
 1. The stack shows one item at a time (ghost cards behind); drag with tilt and
-   direction badges (LIKE/NOPE localized per family).
+   direction badges (LIKE/NOPE localized per family). The idle hover tilt
+   turns the card's face towards the cursor: the edge nearest the pointer
+   tips away from the viewer (point up → top edge back, point right → right
+   edge back, …).
 2. **Decide**: drag right, like-button, `→`; drag left, reject-button, `←`.
    Buttons carry line icons (heart / x), not emojis.
 3. Bookkeeping on decide: item leaves `current`, enters `suggested`; on like it

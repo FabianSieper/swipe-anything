@@ -405,7 +405,11 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!el) return;
     const dx = (clientX - (rect.left + rect.width / 2)) / rect.width;
     const dy = (clientY - (rect.top + rect.height / 2)) / rect.height;
-    const rx = Math.max(-12, Math.min(12, dy * 14));
+    // The card's face turns towards the cursor: the edge nearest the pointer
+    // tips away from the viewer — vertically mirrored so up/down behaves
+    // exactly like left/right (point right → right edge back, point up →
+    // top edge back).
+    const rx = Math.max(-12, Math.min(12, -dy * 14));
     const ry = Math.max(-16, Math.min(16, dx * 20));
     el.style.setProperty('--rx', rx.toFixed(2) + 'deg');
     el.style.setProperty('--ry', ry.toFixed(2) + 'deg');
