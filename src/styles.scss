@@ -38,6 +38,14 @@
   padding: 0;
 }
 
+/* A warm, brand-tinted focus ring instead of the browser-default blue —
+   the mode-select screen auto-focuses its first card, so the ring is
+   visible on first paint and must match the palette. */
+:focus-visible {
+  outline: 2px solid #b98a80;
+  outline-offset: 2px;
+}
+
 /* The UA `[hidden] { display: none }` loses against author `display` rules
    (e.g. .art-loading's flex centering) — keep hidden elements truly hidden. */
 [hidden] {
@@ -103,6 +111,10 @@ button {
   z-index: 2000;
   pointer-events: none;
   will-change: transform;
+  /* Hidden until the first pointermove — otherwise the dot sits stuck in
+     the top-left corner on load. */
+  opacity: 0;
+  transition: opacity 0.25s var(--ease);
 }
 
 .cursor-dot {
@@ -153,6 +165,11 @@ button {
 /* ── Topbar: a thin floating glass bar ──────────────────────── */
 .topbar {
   pointer-events: auto;
+  /* The bar owns a stacking context (backdrop-filter). Without an explicit
+     z-index the later .stage content (cards) would paint OVER the picker
+     dropdown — keep the bar (and its menu) above the stage, below panels. */
+  position: relative;
+  z-index: 10;
   display: flex;
   align-items: center;
   gap: 1.25rem;
@@ -482,6 +499,9 @@ button {
   flex-direction: column;
   gap: 0.1rem;
   min-width: 0;
+  /* Stretch to the tile width so name/meta ellipsis instead of spilling
+     out of the (130px) tile onto the menu background. */
+  width: 100%;
 }
 
 .picker-menu-item-name {
@@ -980,6 +1000,30 @@ button {
   pointer-events: auto;
   visibility: visible;
   transition: opacity 0.25s var(--ease), visibility 0s;
+}
+
+/* Visible exit affordance — keyboard-only close (Space/Esc/backdrop) is
+   invisible to mouse and touch users. */
+.zoom-close {
+  position: absolute;
+  top: 1.2rem;
+  right: 1.4rem;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  background: var(--glass-strong);
+  box-shadow: var(--glass-shadow);
+  color: var(--ink);
+  font-size: 0.95rem;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: background 0.2s var(--ease), transform 0.2s var(--ease);
+}
+
+.zoom-close:hover {
+  background: var(--rose);
+  transform: rotate(90deg);
 }
 
 .zoom-backdrop {

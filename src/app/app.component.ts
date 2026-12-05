@@ -134,6 +134,8 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   onPointerMove(event: PointerEvent): void {
     const cursor = this.cursorRef?.nativeElement;
     if (cursor) {
+      // First real move reveals the thread cursor (it starts hidden).
+      cursor.style.opacity = '1';
       cursor.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
     }
     this.pendingPointer = {

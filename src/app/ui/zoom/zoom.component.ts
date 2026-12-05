@@ -19,6 +19,12 @@ import { itemName } from '../../core';
   template: `
     <div class="zoom" [class.open]="data.zoomed()" (click)="close()">
       <div class="zoom-backdrop"></div>
+      <button
+        class="zoom-close"
+        type="button"
+        [attr.aria-label]="data.strings().closeButton"
+        (click)="close()"
+      >✕</button>
       <div class="zoom-card" (click)="$event.stopPropagation()">
         @if (isMtg()) {
           @if (image(); as img) {
