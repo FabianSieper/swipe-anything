@@ -1480,6 +1480,59 @@ swipe-stage {
   margin-bottom: 2.2rem;
 }
 
+/* ── First-visit how-to card (REQUIREMENTS §2) ─────────────────
+   Wider than a swipe card, centred, app-like paper look — but not
+   swipable: the app is inert until a local agent fills it. It is a
+   ring surface (not a wrapper), so the cursor ring rides on it. */
+.howto-card {
+  width: min(560px, 90vw);
+  margin: 1.6rem auto 0;
+  padding: 2.2rem 2.4rem;
+  border-radius: 21px;
+  background: linear-gradient(160deg, #fdfcfa 0%, #f1eee9 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 30px 60px rgba(52, 46, 40, 0.24);
+  text-align: center;
+}
+
+.howto-card h2 {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 1.5rem;
+  color: var(--ink);
+  margin: 0 0 0.8rem;
+}
+
+.howto-card p {
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  line-height: 1.55;
+  margin: 0 0 1.4rem;
+}
+
+.howto-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(38, 35, 32, 0.05);
+  border: 1px solid rgba(38, 35, 32, 0.08);
+}
+
+.howto-agent code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.78rem;
+  color: var(--ink);
+}
+
 .mode-select-options {
   display: flex;
   gap: 1.4rem;

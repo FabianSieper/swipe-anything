@@ -45,6 +45,7 @@ import {
 import { Mode, ModeStrings, STRINGS } from '../i18n/strings';
 import { CATEGORIES, CategoryId, categoryById, migrateStoredCategory, type SwipeCategory } from './categories';
 import { buildExportUrl, exportFileName, type ExportList, type ExportFormat } from './export';
+import { allPoolsEmpty } from './first-visit';
 import { UiService } from '../ui/ui.service';
 
 export type { Mode, CategoryId, SwipeCategory };
@@ -119,6 +120,14 @@ export class DataService implements OnDestroy {
   readonly category = this._category.asReadonly();
 
   private readonly _revision = signal(0);
+
+  /**
+   * First-visit detection (REQUIREMENTS.md §2): null while checking, true
+   * when no category pool carries a single item (the how-to card shows),
+   * false otherwise. Checked once per page load.
+   */
+  private readonly _firstVisit = signal<boolean | null>(null);
+  readonly firstVisit = this._firstVisit.asReadonly();
 
   private readonly _toasts = signal<Toast[]>([]);
   readonly toasts = this._toasts.asReadonly();
@@ -302,6 +311,27 @@ export class DataService implements OnDestroy {
   }
 
   /* ── loading ────────────────────────────────────────────────── */
+
+  /**
+   * One-shot first-visit check: fetches all three suggestions files and
+   * flags the how-to state when every pool is empty. A failed fetch keeps
+   * the normal start screen (the error overlay owns the unreachable-server
+   * case) — fail open.
+   */
+  async checkFirstVisit(): Promise<void> {
+    if (this._firstVisit() !== null) return; // already checked this page load
+    try {
+      const files = await Promise.all([
+        fetchJSON('/mtg/suggestions.json'),
+        fetchJSON('/mtg/commander-suggestions.json'),
+        fetchJSON('/geschenke/suggestions.json'),
+      ]);
+      this._firstVisit.set(allPoolsEmpty(files));
+    } catch {
+      /* fail open — see doc */
+    }
+  }
+
   /**
    * Loads the data for the active mode. Called on init and after any
    * key/feature/mode switch. Errors surface through the `error` signal.

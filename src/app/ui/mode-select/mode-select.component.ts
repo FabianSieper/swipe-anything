@@ -16,6 +16,7 @@ import { AfterViewInit, Component, ElementRef, ViewChild, computed } from '@angu
 import { CommonModule } from '@angular/common';
 import { DataService } from '../../data/data.service';
 import { UiService } from '../ui.service';
+import { howToForLang } from '../../i18n/strings';
 import type { CategoryId, SwipeCategory } from '../../data/categories';
 
 @Component({
@@ -37,22 +38,37 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
         <div class="mode-select-logo">
           <span class="logo-swipe">swipe</span><span class="logo-anything">anything</span>
         </div>
-        <p class="mode-select-sub">{{ strings().modeSelectSub }}</p>
 
-        <div class="mode-select-options">
-          @for (cat of data.categories(); track cat.id) {
-            <button
-              class="mode-option"
-              type="button"
-              [attr.data-category]="cat.id"
-              (click)="choose(cat.id)"
-            >
-              <span class="mode-option-num">0{{ $index + 1 }}</span>
-              <span class="mode-option-emoji">{{ cat.emoji }}</span>
-              <span class="mode-option-name">{{ catName(cat) }}</span>
-            </button>
-          }
-        </div>
+        @if (data.firstVisit() === true) {
+          <!-- First visit (REQUIREMENTS.md §2): no pool has data yet — a
+               minimalist how-to card replaces the tiles. The app is inert
+               until a local agent fills it; reloading brings the tiles back. -->
+          <div class="howto-card">
+            <h2>{{ howto().title }}</h2>
+            <p>{{ howto().hint }}</p>
+            <div class="howto-agent">
+              <span>{{ howto().agentLabel }}</span>
+              <code>GET /__agent</code>
+            </div>
+          </div>
+        } @else {
+          <p class="mode-select-sub">{{ strings().modeSelectSub }}</p>
+
+          <div class="mode-select-options">
+            @for (cat of data.categories(); track cat.id) {
+              <button
+                class="mode-option"
+                type="button"
+                [attr.data-category]="cat.id"
+                (click)="choose(cat.id)"
+              >
+                <span class="mode-option-num">0{{ $index + 1 }}</span>
+                <span class="mode-option-emoji">{{ cat.emoji }}</span>
+                <span class="mode-option-name">{{ catName(cat) }}</span>
+              </button>
+            }
+          </div>
+        }
       </div>
     </div>
   `,
@@ -62,6 +78,8 @@ export class ModeSelectComponent implements AfterViewInit {
   @ViewChild('dialog') dialogRef?: ElementRef<HTMLDivElement>;
 
   readonly strings = computed(() => this.data.strings());
+  /** The how-to card follows the browser language (it shows pre-category). */
+  readonly howto = computed(() => howToForLang(typeof navigator === 'object' ? navigator.language : undefined));
 
   constructor(public readonly data: DataService, public readonly ui: UiService) {}
 

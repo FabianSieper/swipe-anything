@@ -64,6 +64,35 @@ export interface ModeStrings {
 }
 
 /**
+ * The first-visit how-to card (REQUIREMENTS.md §2). It shows before any
+ * category exists, so it is not part of the per-mode tables — it follows the
+ * browser language instead (de* → German, everything else English).
+ */
+export interface HowToStrings {
+  title: string;
+  hint: string;
+  agentLabel: string;
+}
+
+export const HOWTO: Record<'en' | 'de', HowToStrings> = {
+  en: {
+    title: 'Nothing to swipe yet',
+    hint: 'Ask your local AI agent to fill this app — it discovers everything it needs on its own. After it filled the app, reload this page.',
+    agentLabel: 'Agent entry point',
+  },
+  de: {
+    title: 'Noch nichts zum Swipen',
+    hint: 'Bitte deinen lokalen KI-Agenten, diese App zu füllen — er findet alles selbstständig. Danach diese Seite neu laden.',
+    agentLabel: 'Agent-Einstieg',
+  },
+};
+
+/** Picks the how-to strings from a browser language tag. */
+export function howToForLang(lang: string | undefined | null): HowToStrings {
+  return String(lang || '').toLowerCase().startsWith('de') ? HOWTO.de : HOWTO.en;
+}
+
+/**
  * The string tables, keyed by mode.
  */
 export const STRINGS: Record<Mode, ModeStrings> = {

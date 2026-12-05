@@ -70,13 +70,15 @@ import { isRingSurface } from './ui/ring-surfaces';
       }
 
       @if (error(); as e) {
-        <div class="overlay show" role="alertdialog" aria-modal="true">
-          <div class="overlay-card">
-            <div class="emoji">🔌</div>
-            <h2>{{ e.title }}</h2>
-            <p class="sub">{{ e.message }}</p>
+        @if (data.firstVisit() !== true) {
+          <div class="overlay show" role="alertdialog" aria-modal="true">
+            <div class="overlay-card">
+              <div class="emoji">🔌</div>
+              <h2>{{ e.title }}</h2>
+              <p class="sub">{{ e.message }}</p>
+            </div>
           </div>
-        </div>
+        }
       }
     </div>
   `,
@@ -117,6 +119,8 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnInit(): void {
     // Load the persisted category's data immediately (REQUIREMENTS.md §2).
     void this.data.load();
+    // One-shot: flags the how-to state when no pool has data (§2).
+    void this.data.checkFirstVisit();
   }
 
   ngAfterViewInit(): void {
