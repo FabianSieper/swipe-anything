@@ -10,12 +10,13 @@
 import { Component, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService } from '../../data/data.service';
+import { IconComponent } from '../icons/icon.component';
 import { itemName } from '../../core';
 
 @Component({
   selector: 'swipe-zoom',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, IconComponent],
   template: `
     <div class="zoom" [class.open]="data.zoomed()" (click)="close()">
       <div class="zoom-backdrop"></div>
@@ -24,7 +25,7 @@ import { itemName } from '../../core';
         type="button"
         [attr.aria-label]="data.strings().closeButton"
         (click)="close()"
-      >✕</button>
+      ><swipe-icon name="x" [size]="17" /></button>
       <div class="zoom-card" (click)="$event.stopPropagation()">
         @if (isMtg()) {
           @if (image(); as img) {

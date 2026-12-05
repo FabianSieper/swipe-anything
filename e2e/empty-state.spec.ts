@@ -46,7 +46,7 @@ test.describe('Empty state', () => {
     }
 
     await expect(page.locator('.empty')).toBeVisible();
-    await expect(page.locator('.empty-summary')).toHaveText('💘 4 gefällt · 🚫 0 abgelehnt');
+    await expect(page.locator('.empty-summary')).toHaveText('4 gefällt · 0 abgelehnt');
     await expect(stage.cardStack).toBeHidden();
   });
 });

@@ -16,12 +16,13 @@ import { CommonModule } from '@angular/common';
 import { DataService } from '../../data/data.service';
 import { UiService } from '../ui.service';
 import { PickerComponent } from '../picker/picker.component';
+import { IconComponent } from '../icons/icon.component';
 import type { CategoryId, SwipeCategory } from '../../data/categories';
 
 @Component({
   selector: 'swipe-topbar',
   standalone: true,
-  imports: [CommonModule, PickerComponent],
+  imports: [CommonModule, PickerComponent, IconComponent],
   template: `
     <header class="topbar">
       <div class="logo" aria-label="swipe-anything">
@@ -89,18 +90,20 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
         <button
           class="icon-btn"
           type="button"
+          data-panel="suggested"
           [title]="strings().btnSuggestedTitle"
           [attr.aria-label]="strings().btnSuggestedTitle"
           (click)="ui.toggleSuggestedPanel()"
-        >🚫<span class="badge-count" [hidden]="data.suggestedCount() === 0">{{ data.suggestedCount() }}</span></button>
+        ><swipe-icon name="ban" [size]="19" /><span class="badge-count" [hidden]="data.suggestedCount() === 0">{{ data.suggestedCount() }}</span></button>
 
         <button
           class="icon-btn"
           type="button"
+          data-panel="liked"
           [title]="strings().btnMatchesTitle"
           [attr.aria-label]="strings().btnMatchesTitle"
           (click)="ui.toggleLikedPanel()"
-        >💘<span class="badge-count" [hidden]="data.likedCount() === 0">{{ data.likedCount() }}</span></button>
+        ><swipe-icon name="heart" [size]="19" /><span class="badge-count" [hidden]="data.likedCount() === 0">{{ data.likedCount() }}</span></button>
       </div>
     </header>
   `,

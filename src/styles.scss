@@ -351,7 +351,7 @@ button {
   border: none;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.45);
-  font-size: 1.05rem;
+  color: var(--ink);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -905,7 +905,6 @@ swipe-stage {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   box-shadow: var(--glass-shadow);
-  font-size: 1.3rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1016,6 +1015,13 @@ swipe-stage {
   font-style: italic;
   font-weight: 600;
   font-size: 1.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.panel-head h3 swipe-icon {
+  color: var(--ink-soft);
 }
 
 .panel-head .close {
@@ -1024,7 +1030,10 @@ swipe-stage {
   border: none;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.5);
-  font-size: 1rem;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: background 0.2s var(--ease);
 }
 
@@ -1054,9 +1063,9 @@ swipe-stage {
 }
 
 .panel-empty-icon {
-  font-size: 2.4rem;
+  display: block;
+  color: var(--ink-soft);
   opacity: 0.75;
-  filter: grayscale(0.35);
 }
 
 .match-row {
@@ -1206,7 +1215,9 @@ swipe-stage {
   background: var(--glass-strong);
   box-shadow: var(--glass-shadow);
   color: var(--ink);
-  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   transition: background 0.2s var(--ease), transform 0.2s var(--ease);

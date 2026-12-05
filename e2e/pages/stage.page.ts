@@ -23,8 +23,8 @@ export class StagePage {
     this.nopeButton = page.locator('.act.nope');
     this.undoButton = page.locator('.act.undo');
     this.progressLabel = page.locator('.progress-label');
-    this.likedBadge = page.locator('.icon-btn:has-text("💘") .badge-count');
-    this.suggestedBadge = page.locator('.icon-btn:has-text("🚫") .badge-count');
+    this.likedBadge = page.locator('.icon-btn[data-panel="liked"] .badge-count');
+    this.suggestedBadge = page.locator('.icon-btn[data-panel="suggested"] .badge-count');
   }
 
   async like() {

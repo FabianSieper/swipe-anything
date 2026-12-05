@@ -12,8 +12,10 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { createGallery } from './gallery';
+import { createMountains } from './mountains';
 import { createCursorWater, updateCursorWater, type CursorWaterState } from './cursor-water';
-import { createCursorRing, updateCursorRing, type CursorRingState } from './cursor-ring';
+import { createCursorRing, updateCursorRing, disposeCursorRing, type CursorRingState } from './cursor-ring';
+import { createCardMirror, disposeCardMirror, type CardMirrorState } from './card-mirror';
 import { createSphere, updateSphere, type SphereState } from './sphere';
 import { createSky, type SkyState } from './sky';
 import { createMotes, updateMotes, type MotesState } from './motes';
@@ -42,6 +44,8 @@ export interface SceneState {
   /** Gallery slab meshes — the raycast surfaces for the cursor ring. */
   slabs: THREE.Mesh[];
   ring: CursorRingState;
+  /** Hidden stand-in for the DOM card so the water reflects it (card-mirror). */
+  mirror: CardMirrorState;
   water: CursorWaterState;
   sphere: SphereState;
   sky: SkyState;
@@ -52,10 +56,12 @@ export interface SceneState {
 }
 
 /**
- * The camera's resting position + look-at target (parallax eases around these).
+ * The camera's resting position + look-at target (parallax eases around
+ * these). The target doubles as the focal-plane anchor: the cursor ring's
+ * card frame is placed on the plane through it, facing the camera.
  */
-const CAMERA_HOME = new THREE.Vector3(0, 4.6, 17);
-const CAMERA_TARGET = new THREE.Vector3(0, 3.1, -10);
+export const CAMERA_HOME = new THREE.Vector3(0, 4.6, 17);
+export const CAMERA_TARGET = new THREE.Vector3(0, 3.1, -10);
 
 /**
  * Creates the scene with renderer, camera, lights, gallery and elements.
@@ -82,9 +88,14 @@ export function createScene(config: SceneConfig): SceneState {
   renderer.setSize(width, height);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xe6e1d9, 20, 70);
+  // The fog reaches the horizon: it dissolves the far end of the enlarged
+  // water and the mountain ranges into the sky, so the pool reads as
+  // endless. Its colour matches the sky's horizon band exactly (sky.ts).
+  scene.fog = new THREE.Fog(0xe6e1d9, 20, 240);
 
-  const camera = new THREE.PerspectiveCamera(56, width / height, 0.1, 300);
+  // Far plane covers the water's far corners (~350 units out) and the sky
+  // dome (radius 480) without clipping anything the camera can see.
+  const camera = new THREE.PerspectiveCamera(56, width / height, 0.1, 600);
   camera.position.copy(CAMERA_HOME);
   camera.lookAt(CAMERA_TARGET);
 
@@ -100,11 +111,14 @@ export function createScene(config: SceneConfig): SceneState {
   moonLight.position.set(-12, 18, 10);
   scene.add(moonLight);
 
-  // Architecture — the card gallery (monoliths + fill lights)
+  // Architecture — the card gallery (monoliths + fill lights) and the
+  // horizon's mountain ranges (reflected in the water, dissolved by fog).
   const slabs = createGallery(scene);
+  createMountains(scene);
 
   // Elements
   const ring = createCursorRing(scene);
+  const mirror = createCardMirror(scene);
   const water = createCursorWater(scene);
   const sphere = createSphere(scene);
   const sky = createSky(scene);
@@ -120,6 +134,7 @@ export function createScene(config: SceneConfig): SceneState {
     moonLight,
     slabs,
     ring,
+    mirror,
     water,
     sphere,
     sky,
@@ -172,6 +187,8 @@ export function updateScene(state: SceneState, deltaTime: number): void {
  */
 export function disposeScene(state: SceneState): void {
   state.post.dispose();
+  disposeCursorRing(state.ring);
+  disposeCardMirror(state.mirror);
 
   state.scene.traverse((obj) => {
     // Reflectors own a render target that the generic traverse cannot reach.

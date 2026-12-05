@@ -59,16 +59,17 @@ export interface CursorWaterState {
 export const MAX_RIPPLES = 10;
 
 /**
- * Fixed world span of the surface. The visible water band (camera at z=17,
- * fog ending at 110) is ~100 units wide, so 120 covers it with margin.
- * Cursor ripples are fragment-computed, so the grid only has to resolve the
- * slow swell — 128 segments (≈0.94 units) keep the vertex load and the
- * per-frame reflection re-render lean.
+ * Fixed world span of the surface — larger than the visible band so the
+ * pool never shows a hard edge: the manual fog (below) dissolves it into
+ * the horizon at ~120 units, the rest is invisible margin the mountain
+ * ranges stand in. Cursor ripples are fragment-computed, so the grid only
+ * has to resolve the slow swell and the press dent — 160 segments
+ * (≈1.9 units) keep both clean while the vertex load stays lean.
  */
-const WATER_SPAN = 120;
+const WATER_SPAN = 300;
 
 /** Grid segments per side of the water plane. */
-const WATER_SEGMENTS = 128;
+const WATER_SEGMENTS = 160;
 
 /**
  * A ripple is considered dead after this many seconds (its envelope is
@@ -115,6 +116,15 @@ export function createCursorWater(scene: THREE.Scene): CursorWaterState {
     uPress: { value: 0 },
     uColor: { value: new THREE.Color(0xa39d94) },
     uDeepColor: { value: new THREE.Color(0x55514b) },
+    // Manual fog — the Reflector's ShaderMaterial is outside three's fog
+    // pipeline, so the surface fogs itself with the same colour and a
+    // similar curve as the scene fog. The line sits close (~120 units):
+    // the pool dissolves into a bone horizon exactly like the tight pool
+    // did, and the mountain ranges rise out of that band (scene.ts fog
+    // reaches them further out, leaving them as soft ghosts).
+    uFogColor: { value: new THREE.Color(0xe6e1d9) },
+    uFogNear: { value: 18 },
+    uFogFar: { value: 120 },
   };
 
   const water = new Reflector(geometry, {
@@ -270,6 +280,9 @@ const CURSOR_WATER_FRAGMENT_SHADER = `
   uniform vec3 uColor;
   uniform vec3 uDeepColor;
   uniform vec4 uRipples[${MAX_RIPPLES}];
+  uniform vec3 uFogColor;
+  uniform float uFogNear;
+  uniform float uFogFar;
 
   varying vec2 vUv;
   varying vec4 vCoord;
@@ -301,17 +314,25 @@ const CURSOR_WATER_FRAGMENT_SHADER = `
     slope = clamp(slope, vec2(-1.2), vec2(1.2));
 
     // ── surface colour ─────────────────────────────────────────────────
+    // The gain is high because the swell itself is tiny — the ripple rings
+    // and the press dent must still read as light and shade on the surface.
     float elevation = vElevation + ripple;
-    vec3 waterColor = mix(uDeepColor, uColor, clamp(0.5 + elevation * 2.2, 0.0, 1.0));
+    vec3 waterColor = mix(uDeepColor, uColor, clamp(0.5 + elevation * 4.0, 0.0, 1.0));
 
-    // ── planar reflection, distorted by the ripple slope ───────────────
+    // ── planar reflection, distorted twice over ────────────────────────
+    // 1. the swell's own height (and the press dent, which rides in the
+    //    vertex position) shifts the reflection gently — the calm water
+    //    shimmers instead of sitting still, and pressing the surface
+    //    makes the whole reflection wobble with the dent;
+    // 2. the ripple slope adds the tight concentric distortion of the
+    //    wake, so touching the water bends the reflection visibly.
     vec2 refUv = vCoord.xy / max(vCoord.w, 0.0001);
-    refUv += slope * 0.085;
+    refUv += vElevation * 0.1 + slope * 0.085;
     vec3 reflection = texture2D(tDiffuse, refUv).rgb;
 
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 2.0);
-    float reflectMix = clamp(0.1 + fresnel * 0.5, 0.0, 0.72);
+    float reflectMix = clamp(0.12 + fresnel * 0.55, 0.0, 0.75);
 
     vec3 color = mix(waterColor, reflection, reflectMix);
 
@@ -321,6 +342,12 @@ const CURSOR_WATER_FRAGMENT_SHADER = `
     vec3 halfVec = normalize(lightDir + viewDir);
     float spec = pow(max(dot(normal, halfVec), 0.0), 70.0);
     color += spec * 0.22;
+
+    // ── distance fog (linear, same curve as the scene fog) ─────────────
+    // The pool runs far past the visible band; fogging it by view distance
+    // is what dissolves its far end into the sky instead of a hard edge.
+    float fogFactor = clamp((length(cameraPosition - vWorldPos) - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
+    color = mix(color, uFogColor, fogFactor);
 
     gl_FragColor = vec4(color, 1.0);
   }

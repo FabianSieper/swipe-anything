@@ -25,12 +25,12 @@ export class PanelPage {
   }
 
   async openLiked() {
-    await this.page.locator('.icon-btn', { hasText: '💘' }).click();
+    await this.page.locator('.icon-btn[data-panel="liked"]').click();
     await expect(this.likedPanel).toBeVisible();
   }
 
   async openSuggested() {
-    await this.page.locator('.icon-btn', { hasText: '🚫' }).click();
+    await this.page.locator('.icon-btn[data-panel="suggested"]').click();
     await expect(this.suggestedPanel).toBeVisible();
   }
 

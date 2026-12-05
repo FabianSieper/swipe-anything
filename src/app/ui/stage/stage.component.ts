@@ -18,12 +18,15 @@ import {
   OnDestroy,
   OnInit,
   ViewChild,
+  AfterViewInit,
   effect,
   signal,
   computed,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService, SWIPE_MS } from '../../data/data.service';
+import { SceneService } from '../../scene/scene.service';
+import { IconComponent } from '../icons/icon.component';
 import type { SwipeItem } from '../../core/model/item';
 import { itemName } from '../../core';
 
@@ -46,7 +49,7 @@ interface CardFace {
 @Component({
   selector: 'swipe-stage',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, IconComponent],
   template: `
     <main class="stage">
       @if (showEmpty()) {
@@ -126,7 +129,7 @@ interface CardFace {
           [attr.aria-label]="strings().btnNopeTitle"
           [disabled]="busy()"
           (click)="decide('nope')"
-        >✕</button>
+        ><swipe-icon name="x" [size]="24" /></button>
         <button
           class="act undo"
           type="button"
@@ -134,7 +137,7 @@ interface CardFace {
           [attr.aria-label]="strings().btnUndoTitle"
           [disabled]="busy()"
           (click)="undo()"
-        >↶</button>
+        ><swipe-icon name="undo" [size]="22" /></button>
         <button
           class="act like"
           type="button"
@@ -142,13 +145,13 @@ interface CardFace {
           [attr.aria-label]="strings().btnLikeTitle"
           [disabled]="busy()"
           (click)="decide('like')"
-        >♥</button>
+        ><swipe-icon name="heart" [size]="24" /></button>
       </div>
     </main>
   `,
   styles: [],
 })
-export class StageComponent implements OnInit, OnDestroy {
+export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('stack') stackRef?: ElementRef<HTMLElement>;
   @ViewChild('cardTop') cardTopRef?: ElementRef<HTMLElement>;
 
@@ -211,7 +214,7 @@ export class StageComponent implements OnInit, OnDestroy {
   private drag: { startX: number; startY: number; startT: number; dx: number } | null = null;
   private flyTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(public readonly data: DataService) {
+  constructor(public readonly data: DataService, private readonly scene: SceneService) {
     // The top card always shows the current card — the outgoing card keeps
     // its own frozen snapshot while the old one flies off.
     effect(() => {
@@ -238,7 +241,14 @@ export class StageComponent implements OnInit, OnDestroy {
     window.addEventListener('pointercancel', this.onWindowPointerUp);
   }
 
+  ngAfterViewInit(): void {
+    // Hand the top card to the scene: the cursor ring hugs its silhouette
+    // while the pointer is over it (see SceneService).
+    this.scene.setCardElement(this.cardTopRef?.nativeElement ?? null);
+  }
+
   ngOnDestroy(): void {
+    this.scene.setCardElement(null);
     window.removeEventListener('pointermove', this.onWindowPointerMove);
     window.removeEventListener('pointerup', this.onWindowPointerUp);
     window.removeEventListener('pointercancel', this.onWindowPointerUp);

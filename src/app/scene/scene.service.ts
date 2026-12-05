@@ -6,10 +6,11 @@
  * visibility handling. It disposes everything on `detach` / destroy.
  *
  * Interaction:
- *   - pointer move  → camera parallax; a copper ring lies on whatever 3D
- *     surface is under the pointer (gallery slab or water, oriented along
- *     the surface normal — hidden over the sky), the water cursor follows,
- *     and slow ripples trail the pointer even without pressing,
+ *   - pointer move  → camera parallax; the cursor ring hugs the stage card's
+ *     silhouette while the pointer is over it, otherwise it lies on the next
+ *     3D surface under the pointer (gallery slab or water, oriented along
+ *     the surface normal — hidden over the sky). Over the water the cursor
+ *     follows and slow ripples trail the pointer even without pressing,
  *   - pointer down  → press into the water surface (eased),
  *   - pointer up    → release a ripple wave from the pressed point,
  *   - dragging while pressed → small trailing ripples along the path.
@@ -21,9 +22,10 @@
 
 import { Injectable, OnDestroy } from '@angular/core';
 import * as THREE from 'three';
-import { createScene, updateScene, updateSceneSize, disposeScene, type SceneState } from './scene';
+import { createScene, updateScene, updateSceneSize, disposeScene, CAMERA_TARGET, type SceneState } from './scene';
 import { setWaterCursor, setWaterPress, triggerWaterRipple } from './cursor-water';
-import { placeCursorRing, setCursorRingVisible } from './cursor-ring';
+import { placeCursorRing, placeCursorRingCard, setCursorRingVisible } from './cursor-ring';
+import { placeCardMirror } from './card-mirror';
 
 @Injectable({ providedIn: 'root' })
 export class SceneService implements OnDestroy {
@@ -31,6 +33,27 @@ export class SceneService implements OnDestroy {
   private canvas: HTMLCanvasElement | null = null;
   private rafId: number | null = null;
   private lastTime = 0;
+
+  /**
+   * The stage's top card element (registered by the stage component). While
+   * the pointer is over it, the cursor ring hugs the card's silhouette
+   * instead of lying on the water behind it.
+   */
+  private cardElement: HTMLElement | null = null;
+  /** The card's corner radius (px) — read once per element, cached. */
+  private cardRadiusPx = 0;
+  private cardRadiusSource: HTMLElement | null = null;
+
+  /** Scratch for the card placement: focal plane + hit centre. */
+  private readonly cardPlane = new THREE.Plane();
+  private readonly cardNormal = new THREE.Vector3();
+  private readonly cardCenter = new THREE.Vector3();
+
+  /** The card image source the mirror texture was loaded for (per frame). */
+  private mirrorSrc = '';
+  private mirrorTexture: THREE.Texture | null = null;
+  /** Cached <img> node of the registered card element. */
+  private cardImg: HTMLImageElement | null = null;
 
   /** The pointer id currently pressing the water (null = not pressing). */
   private activePointerId: number | null = null;
@@ -78,6 +101,19 @@ export class SceneService implements OnDestroy {
 
   ngOnDestroy(): void {
     this.detach();
+  }
+
+  /**
+   * Registers (or clears) the stage's top card element. The scene layer
+   * never queries the DOM on its own — the UI hands it the element it wants
+   * the cursor ring to follow.
+   */
+  setCardElement(element: HTMLElement | null): void {
+    this.cardElement = element;
+    if (element !== this.cardRadiusSource) {
+      this.cardRadiusSource = element;
+      this.cardRadiusPx = element ? readBorderRadiusPx(element) : 0;
+    }
   }
 
   /**
@@ -141,6 +177,9 @@ export class SceneService implements OnDestroy {
     }
     this.canvas = null;
     this.activePointerId = null;
+    this.mirrorSrc = '';
+    this.mirrorTexture = null;
+    this.cardImg = null;
   }
 
   /* ── loop ───────────────────────────────────────────────────── */
@@ -153,6 +192,7 @@ export class SceneService implements OnDestroy {
     const deltaTime = Math.min(0.1, (now - this.lastTime) / 1000);
     this.lastTime = now;
 
+    this.syncCardMirror();
     updateScene(this.state, deltaTime);
   };
 
@@ -175,6 +215,15 @@ export class SceneService implements OnDestroy {
     this.state.pointer.y = (event.clientY / window.innerHeight - 0.5) * 2;
 
     const ring = this.state.ring;
+
+    // 0) The stage card? It is a DOM overlay above the canvas, so it wins
+    //    over any 3D surface: the ring hugs the card's silhouette instead of
+    //    lying on the water behind it (and the water stops reacting).
+    if (this.placeRingOnCard(event)) {
+      setCursorRingVisible(ring, true);
+      this.trailValid = false;
+      return;
+    }
 
     // 1) Gallery slab under the pointer? The ring lies on its face, oriented
     //    along the world-space normal. Slabs win over water: they stand in it.
@@ -223,6 +272,136 @@ export class SceneService implements OnDestroy {
     // 3) Sky (or nothing): no surface, no ring.
     setCursorRingVisible(ring, false);
     this.trailValid = false;
+  }
+
+  /**
+   * Places the ring as a frame around the stage card when the pointer is
+   * over it. The card lives in the DOM, so its screen rectangle is mapped
+   * onto a camera-facing plane at the scene's focal depth — the frame then
+   * matches the card's on-screen size and shape exactly.
+   */
+  private placeRingOnCard(event: PointerEvent): boolean {
+    const rect = this.cardElement?.getBoundingClientRect();
+    if (!rect) return false;
+    if (
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom
+    ) {
+      return false;
+    }
+
+    const frame = this.cardWorldFrame();
+    if (!frame || !this.state) return false;
+
+    placeCursorRingCard(
+      this.state.ring,
+      this.cardCenter,
+      this.state.camera.quaternion,
+      frame.width,
+      frame.height,
+      this.cardRadiusPx * frame.worldPerPixel
+    );
+    return true;
+  }
+
+  /**
+   * Maps the registered card's screen rectangle onto the scene's focal
+   * plane (camera-facing, through the look-at target) and writes the world
+   * centre into `cardCenter`. Returns the rectangle's size in world units
+   * (plus the px→world factor), or null when the card is hidden/collapsed
+   * or its centre ray misses the plane. The cursor ring and the card
+   * mirror share this mapping, so both hug the card exactly.
+   */
+  private cardWorldFrame(): { width: number; height: number; worldPerPixel: number } | null {
+    const element = this.cardElement;
+    if (!this.state || !element) return null;
+
+    const rect = element.getBoundingClientRect();
+    // A hidden or collapsed stack has no meaningful rectangle.
+    if (rect.width < 40 || rect.height < 40) return null;
+
+    const camera = this.state.camera;
+
+    // Focal plane: through the camera's look-at target, facing the camera.
+    this.cardNormal.copy(camera.position).sub(CAMERA_TARGET).normalize();
+    this.cardPlane.setFromNormalAndCoplanarPoint(this.cardNormal, CAMERA_TARGET);
+
+    // Ray through the card's screen centre → the frame's world centre.
+    this.ndc.set(
+      ((rect.left + rect.width / 2) / window.innerWidth) * 2 - 1,
+      -(((rect.top + rect.height / 2) / window.innerHeight) * 2 - 1)
+    );
+    this.raycaster.setFromCamera(this.ndc, camera);
+    if (!this.raycaster.ray.intersectPlane(this.cardPlane, this.cardCenter)) return null;
+
+    // World size of one screen pixel at the focal depth → the card's
+    // rectangle in world units (camera-facing, so no perspective skew).
+    const depth = camera.position.distanceTo(CAMERA_TARGET);
+    const worldPerPixel =
+      (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / window.innerHeight;
+
+    return { width: rect.width * worldPerPixel, height: rect.height * worldPerPixel, worldPerPixel };
+  }
+
+  /**
+   * Keeps the water's card reflection in sync with the DOM stage card: the
+   * mirror plane follows the card's on-screen rectangle each frame, and its
+   * texture follows the card's image. The reflection then wobbles with
+   * every ripple and press, exactly like the monoliths'.
+   */
+  private syncCardMirror(): void {
+    const mirror = this.state?.mirror;
+    if (!mirror) return;
+
+    const frame = this.cardWorldFrame();
+    if (!frame || !this.state) {
+      mirror.mesh.visible = false;
+      return;
+    }
+
+    const src = this.cardImageSrc();
+    if (src && src !== this.mirrorSrc) {
+      this.mirrorSrc = src;
+      this.loadMirrorTexture(src);
+    }
+    placeCardMirror(mirror, this.cardCenter, this.state.camera.quaternion, frame.width, frame.height);
+  }
+
+  /** The registered card's image source, cached to a node lookup. */
+  private cardImageSrc(): string {
+    const element = this.cardElement;
+    if (!element) return '';
+    if (!this.cardImg || !element.contains(this.cardImg)) {
+      this.cardImg = element.querySelector('img.card-img');
+    }
+    return this.cardImg?.getAttribute('src') ?? '';
+  }
+
+  /**
+   * Loads the card image as the mirror's texture — downscaled to a few
+   * dozen pixels so the reflection reads as a soft colour wash on the
+   * water instead of a crisp copy of the DOM card. Stale loads (the card
+   * changed while decoding) are dropped; the previous texture is released
+   * once the new one is in place.
+   */
+  private loadMirrorTexture(src: string): void {
+    const image = new Image();
+    image.decoding = 'async';
+    image.onload = () => {
+      if (this.mirrorSrc !== src) return;
+      const texture = new THREE.CanvasTexture(downscaleToSoftCanvas(image));
+      texture.colorSpace = THREE.SRGBColorSpace;
+      this.mirrorTexture?.dispose();
+      this.mirrorTexture = texture;
+      const mirror = this.state?.mirror;
+      if (mirror) {
+        mirror.material.map = texture;
+        mirror.material.needsUpdate = true;
+      }
+    };
+    image.src = src;
   }
 
   /**
@@ -306,4 +485,36 @@ export class SceneService implements OnDestroy {
     this.hitY = y;
     return true;
   }
+}
+
+/**
+ * Width (px) of the mirror's downsampled card texture. The reflection is
+ * already distorted by the ripples and mixed in at grazing angles — a
+ * few dozen pixels keep it a calm colour wash, never a sharp image.
+ */
+const MIRROR_TEXTURE_WIDTH = 48;
+
+/**
+ * Draws the card image into a tiny offscreen canvas — the soft, low-detail
+ * source for the water's card reflection.
+ */
+function downscaleToSoftCanvas(image: HTMLImageElement): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = MIRROR_TEXTURE_WIDTH;
+  canvas.height = Math.max(
+    2,
+    Math.round((MIRROR_TEXTURE_WIDTH * image.naturalHeight) / Math.max(image.naturalWidth, 1))
+  );
+  canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+/**
+ * Reads an element's border radius in px (first corner — the cards use one
+ * radius everywhere). Falls back to 0 when the style is unreadable.
+ */
+function readBorderRadiusPx(element: HTMLElement): number {
+  const value = window.getComputedStyle(element).borderTopLeftRadius;
+  const parsed = parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : 0;
 }

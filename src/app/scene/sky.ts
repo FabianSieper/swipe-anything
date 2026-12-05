@@ -1,8 +1,16 @@
 /**
  * Sky — background gradient (warm stone zenith over a bone horizon).
+ *
+ * The dome is large enough to contain the whole world (the water's far
+ * corners and the mountain ranges), and its horizon band uses the exact
+ * scene-fog colour — so the fogged-out far end of the water melts into the
+ * sky without a visible seam, and the pool reads as endless.
  */
 
 import * as THREE from 'three';
+
+/** Radius of the sky dome — covers every visible world geometry. */
+const SKY_RADIUS = 480;
 
 /**
  * Sky state — holds reference to sky mesh.
@@ -16,12 +24,14 @@ export interface SkyState {
  * Creates the sky background (stone-to-bone gradient).
  */
 export function createSky(scene: THREE.Scene): SkyState {
-  const skyGeometry = new THREE.SphereGeometry(100, 32, 32);
+  const skyGeometry = new THREE.SphereGeometry(SKY_RADIUS, 32, 32);
 
   const skyMaterial = new THREE.ShaderMaterial({
     uniforms: {
       uColorTop: { value: new THREE.Color(0xd9d3c9) },
-      uColorBottom: { value: new THREE.Color(0xf2efe9) },
+      // Exactly the scene-fog colour (scene.ts) — the horizon must be
+      // seamless where the fogged water ends.
+      uColorBottom: { value: new THREE.Color(0xe6e1d9) },
     },
     vertexShader: SKY_VERTEX_SHADER,
     fragmentShader: SKY_FRAGMENT_SHADER,

@@ -10,6 +10,7 @@ import { Component, OnDestroy, computed, effect, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService } from '../../data/data.service';
 import { UiService } from '../ui.service';
+import { IconComponent } from '../icons/icon.component';
 import type { SwipeItem } from '../../core/model/item';
 import { itemName } from '../../core';
 
@@ -22,18 +23,18 @@ interface RowArt {
 @Component({
   selector: 'swipe-panels',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, IconComponent],
   template: `
     <!-- Liked panel (right) -->
     <aside class="panel" [class.open]="ui.likedPanelOpen()" [attr.aria-hidden]="!ui.likedPanelOpen()">
       <div class="panel-head">
-        <h3>{{ likedTitle() }}</h3>
-        <button class="close" type="button" [attr.aria-label]="strings().closeButton" (click)="ui.closePanels()">✕</button>
+        <h3><swipe-icon [name]="likedTitleIcon()" [size]="17" /> {{ likedTitle() }}</h3>
+        <button class="close" type="button" [attr.aria-label]="strings().closeButton" (click)="ui.closePanels()"><swipe-icon name="x" [size]="15" /></button>
       </div>
       <div class="panel-body">
         @if (data.liked().length === 0) {
           <div class="panel-empty">
-            <span class="panel-empty-icon" aria-hidden="true">💘</span>
+            <span class="panel-empty-icon" aria-hidden="true"><swipe-icon name="heart" [size]="42" [strokeWidth]="1.4" /></span>
             <span [innerHTML]="strings().panelEmptyLiked"></span>
           </div>
         } @else {
@@ -74,13 +75,13 @@ interface RowArt {
     <!-- Suggested panel (left) -->
     <aside class="panel left" [class.open]="ui.suggestedPanelOpen()" [attr.aria-hidden]="!ui.suggestedPanelOpen()">
       <div class="panel-head">
-        <h3>{{ suggestedTitle() }}</h3>
-        <button class="close" type="button" [attr.aria-label]="strings().closeButton" (click)="ui.closePanels()">✕</button>
+        <h3><swipe-icon [name]="suggestedTitleIcon()" [size]="17" /> {{ suggestedTitle() }}</h3>
+        <button class="close" type="button" [attr.aria-label]="strings().closeButton" (click)="ui.closePanels()"><swipe-icon name="x" [size]="15" /></button>
       </div>
       <div class="panel-body">
         @if (data.suggested().length === 0) {
           <div class="panel-empty">
-            <span class="panel-empty-icon" aria-hidden="true">🚫</span>
+            <span class="panel-empty-icon" aria-hidden="true"><swipe-icon name="ban" [size]="42" [strokeWidth]="1.4" /></span>
             <span [innerHTML]="strings().panelEmptySuggested"></span>
           </div>
         } @else {
@@ -128,13 +129,20 @@ export class PanelsComponent implements OnDestroy {
   readonly isMtg = computed(() => this.data.family() === 'mtg');
 
   readonly likedTitle = computed(() => {
-    if (this.isMtg() && this.data.feature() === 'commanders') return '👑 Liked commanders';
+    if (this.isMtg() && this.data.feature() === 'commanders') return 'Liked commanders';
     return this.data.strings().panelLikedTitle;
   });
   readonly suggestedTitle = computed(() => {
-    if (this.isMtg() && this.data.feature() === 'commanders') return '👑 Processed commanders';
+    if (this.isMtg() && this.data.feature() === 'commanders') return 'Processed commanders';
     return this.data.strings().panelSuggestedTitle;
   });
+  /** Icon in front of each panel title: crown marks the commanders feature. */
+  readonly likedTitleIcon = computed(() =>
+    this.isMtg() && this.data.feature() === 'commanders' ? 'crown' : 'heart'
+  );
+  readonly suggestedTitleIcon = computed(() =>
+    this.isMtg() && this.data.feature() === 'commanders' ? 'crown' : 'ban'
+  );
 
   /** Names already requested (plain set — not read by the effect, no cycle). */
   private readonly fetched = new Set<string>();
