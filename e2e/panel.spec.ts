@@ -52,6 +52,36 @@ test.describe('Panel interactions', () => {
     await expect(panel.likedPanel).toBeHidden();
   });
 
+  test('the foot close button reads dark-on-light without and with hover', async ({ page }) => {
+    await openApp(page);
+
+    const panel = new PanelPage(page);
+    await panel.openLiked();
+
+    // Readable = light surface + dark text, in the idle state AND on hover
+    // (a ghost button must not invert into invisible white-on-white idle or
+    // dark-on-dark hover).
+    const luminance = () =>
+      panel.footCloseButton.evaluate((el) => {
+        const lum = (value: string): number => {
+          const m = value.match(/rgba?\((\d+), (\d+), (\d+)/);
+          if (!m) return -1;
+          return (0.2126 * +m[1] + 0.7152 * +m[2] + 0.0722 * +m[3]) / 255;
+        };
+        const cs = getComputedStyle(el);
+        return { bg: lum(cs.backgroundColor), fg: lum(cs.color) };
+      });
+
+    const idle = await luminance();
+    expect(idle.bg, 'button surface must stay light').toBeGreaterThan(0.55);
+    expect(idle.fg, 'button text must be dark on the light surface').toBeLessThan(0.45);
+
+    await panel.footCloseButton.hover();
+    const hovered = await luminance();
+    expect(hovered.bg, 'hover must keep the light surface').toBeGreaterThan(0.55);
+    expect(hovered.fg, 'hover must keep the text dark').toBeLessThan(0.45);
+  });
+
   test('hovering a liked row shows the card preview (mtg)', async ({ page }) => {
     await openApp(page);
 

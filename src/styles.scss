@@ -1173,9 +1173,18 @@ swipe-stage {
   opacity: 0.45;
 }
 
+/* Ghost variant: light glass surface — and it must carry dark text, else the
+   white-on-white label reads as an empty button until hover (and hover used
+   to invert it into white-on-dark). */
 .btn.ghost {
   background: rgba(255, 255, 255, 0.5);
   border: 1px solid var(--glass-border);
+  color: var(--ink);
+}
+
+.btn.ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.78);
+  transform: translateY(-1px);
 }
 
 /* ── Preview (hover, mtg only) ──────────────────────────────── */

@@ -14,6 +14,7 @@ export class PanelPage {
   readonly openPanel: Locator;
   readonly copyButton: Locator;
   readonly closeButton: Locator;
+  readonly footCloseButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -22,6 +23,8 @@ export class PanelPage {
     this.openPanel = page.locator('.panel.open');
     this.copyButton = page.locator('.panel.open .panel-foot .btn:not(.ghost)');
     this.closeButton = page.locator('.panel.open .close');
+    /** The light "Close" button in the panel foot (ghost variant). */
+    this.footCloseButton = page.locator('.panel.open .panel-foot .btn.ghost');
   }
 
   async openLiked() {
