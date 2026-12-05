@@ -2,7 +2,7 @@
  * Geschenke mode — gift ideas ({ name, description? }, keyed by person slug).
  */
 
-import type { SwipeItem, ModeDefinition, ModeState, SwipeDecision } from '../model/item';
+import type { SwipeItem, SwipeItemObject, ModeDefinition, ModeState, SwipeDecision } from '../model/item';
 import { itemName, normalizeName } from '../names';
 
 /**
@@ -13,14 +13,25 @@ export const geschenkeMode: ModeDefinition = {
    * A gift item is { name, description? }.
    */
   normalizeItem(entry: SwipeItem): SwipeItem | null {
-    const obj = typeof entry === 'string' ? { name: entry } : entry;
+    const obj = (typeof entry === 'string' ? { name: entry } : entry) as SwipeItemObject;
     const name = String((obj && obj.name) || '').trim();
 
     if (!name) return null;
 
-    const gift: { name: string; description?: string } = { name };
+    const gift: SwipeItemObject = { name };
     const desc = String((obj && obj.description) || '').trim();
     if (desc) gift.description = desc;
+
+    // Optional rich fields (REQUIREMENTS.md §6) survive normalisation, so
+    // agent-attached tags/image/icon/price ride through swipes into liked.
+    if (Array.isArray(obj['tags'])) {
+      const tags = (obj['tags'] as unknown[]).map((t) => String(t).trim()).filter(Boolean);
+      if (tags.length) gift['tags'] = tags;
+    }
+    for (const key of ['image', 'icon', 'price'] as const) {
+      const value = obj[key];
+      if (typeof value === 'string' && value.trim()) gift[key] = value.trim();
+    }
 
     return gift;
   },

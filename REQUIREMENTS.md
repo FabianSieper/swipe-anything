@@ -156,11 +156,23 @@ emoji + localized name, never by separate colour schemes.
    the shared suggestions file, Geschenke an empty `meta` entry — so it shows
    up in the picker without any script run (labels fall back to the key until
    meta supplies a name); existing deck lists/meta are never touched.
-3. **Persistence**: pools and swipe results live in `data/<family>/*.json`
+3. **Rich items & media**: geschenke items are objects with optional
+   `description`, `tags`, `image`, `icon` and `price` (everything besides
+   `name` optional); the fields survive normalisation on the way into
+   `suggested`/`liked`, so agent-attached data persists across swipes and
+   reloads. Geschenke suggestions POSTs accept an optional `meta` object
+   (name/occasion/budget/…) merged into the person meta. Images upload as
+   raw bytes (`POST /__agent/image`, content-type decides the extension,
+   4 MB cap) and are served from `/__agent/image/<file>`; items reference
+   the returned URL so the JSON stays small. The card face renders what is
+   present — `icon` replaces the fallback medallion emoji, `image` shows a
+   framed cover image, `tags` render as pills under the description — and
+   degrades gracefully to the plain medallion/text card when absent.
+4. **Persistence**: pools and swipe results live in `data/<family>/*.json`
    (atomic writes), shared by browser and agent; they survive browser
    sessions and server restarts. The app picks a filled pool up on the next
    page load.
-4. **Invisible to the user**: no agent machinery in the UI — the contract is
+5. **Invisible to the user**: no agent machinery in the UI — the contract is
    the only agent-facing surface.
 
 ## 7. Non-goals

@@ -834,6 +834,38 @@ swipe-stage {
     inset 0 -8px 16px rgba(52, 46, 40, 0.06);
 }
 
+/* Agent-supplied image for a gift item (REQUIREMENTS §6.3): a framed cover
+   image where the MTG branch shows its art; the medallion stays the fallback. */
+.gift-img {
+  width: 100%;
+  height: 168px;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 14px 30px rgba(52, 46, 40, 0.18);
+}
+
+/* Optional agent tags, shown as small pills under the description. */
+.tag-chips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+}
+
+.tag-chips li {
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(38, 35, 32, 0.06);
+  border: 1px solid rgba(38, 35, 32, 0.08);
+}
+
 .gift-meta {
   font-size: 0.7rem;
   letter-spacing: 0.08em;

@@ -46,6 +46,10 @@ interface CardFace {
   price: string;
   desc: string;
   loaded: boolean;
+  /** Rich item fields (REQUIREMENTS §6.3) — all optional. */
+  icon: string;
+  giftImage: string | null;
+  tags: string[];
 }
 
 @Component({
@@ -114,10 +118,21 @@ interface CardFace {
             <div class="art-fallback" [hidden]="!!face.image || !face.loaded">🃏</div>
             <div class="card-price" [hidden]="!face.price">{{ face.price }}</div>
           } @else {
-            <div class="gift-medallion" aria-hidden="true">🎁</div>
+            @if (face.giftImage; as img) {
+              <img class="gift-img" [src]="img" [alt]="face.name" draggable="false" />
+            } @else {
+              <div class="gift-medallion" aria-hidden="true">{{ face.icon || '🎁' }}</div>
+            }
             <div class="card-text">
               <h2 class="card-name">{{ face.name }}</h2>
               <p class="card-desc" [hidden]="!face.desc">{{ face.desc }}</p>
+              @if (face.tags.length) {
+                <ul class="tag-chips" aria-hidden="true">
+                  @for (tag of face.tags; track tag) {
+                    <li>{{ tag }}</li>
+                  }
+                </ul>
+              }
             </div>
             @if (personLine(); as line) {
               <div class="gift-meta">{{ line }}</div>
@@ -208,12 +223,20 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
   /** The face the top card renders right now. */
   readonly topFace = computed<CardFace>(() => {
     const card = this.displayed();
+    const rich = card && typeof card === 'object' ? card : null;
     return {
       name: card ? itemName(card) : '',
       image: this.cardImage(),
       price: this.cardPrice(),
-      desc: card && typeof card === 'object' ? (card.description ?? '') : '',
+      desc: rich ? String(rich.description ?? '') : '',
       loaded: this.cardLoaded(),
+      // Rich item fields (REQUIREMENTS §6.3) — optional, degrade gracefully.
+      icon: rich && typeof rich['icon'] === 'string' ? rich['icon'] : '',
+      giftImage: rich && typeof rich['image'] === 'string' ? rich['image'] : null,
+      tags:
+        rich && Array.isArray(rich['tags'])
+          ? (rich['tags'] as unknown[]).filter((t): t is string => typeof t === 'string')
+          : [],
     };
   });
 

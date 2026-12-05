@@ -22,6 +22,7 @@ coverage/
 # Runtime data (mutated by the app + e2e tests); data/seed/ holds the fixtures
 data/mtg/
 data/geschenke/
+data/assets/
 
 # Playwright artifacts
 test-results/

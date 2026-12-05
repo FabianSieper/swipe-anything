@@ -350,7 +350,91 @@ function normalizeGift(entry) {
   const gift = { name };
   const desc = String((obj && obj.description) || "").trim();
   if (desc) gift.description = desc;
+  // Optional rich fields (REQUIREMENTS.md §6): tags/image/icon/price survive
+  // normalisation so agent-attached data rides through swipes into liked.
+  if (Array.isArray(obj.tags)) {
+    const tags = obj.tags.map((t) => String(t).trim()).filter(Boolean);
+    if (tags.length) gift.tags = tags;
+  }
+  for (const key of ["image", "icon", "price"]) {
+    const value = obj[key];
+    if (typeof value === "string" && value.trim()) gift[key] = value.trim();
+  }
   return gift;
+}
+
+/** Keeps only JSON-safe scalar values (and string arrays) from an agent meta object. */
+function sanitizeMeta(value) {
+  const out = {};
+  if (!value || typeof value !== "object") return out;
+  for (const [key, raw] of Object.entries(value)) {
+    if (typeof raw === "string" || typeof raw === "number") out[key] = raw;
+    else if (Array.isArray(raw)) {
+      const list = raw.map((x) => String(x).trim()).filter(Boolean);
+      if (list.length) out[key] = list;
+    }
+  }
+  return out;
+}
+
+/* ---------- Agent image uploads ---------- */
+
+const ASSETS_DIR = join(dataDir, "assets");
+const IMAGE_EXTENSIONS = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "image/svg+xml": "svg",
+};
+const IMAGE_ASSET_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml" };
+const IMAGE_MAX_BYTES = 4 * 1024 * 1024;
+
+/**
+ * POST /__agent/image — raw image bytes, the content-type picks the extension.
+ * Stored under data/assets so item payloads stay small (the item only
+ * references the returned URL).
+ */
+async function handleAgentImage(req, res) {
+  // Content-type first: an unsupported type must 415 without buffering the body.
+  const type = String(req.headers["content-type"] || "").split(";")[0].trim();
+  const ext = IMAGE_EXTENSIONS[type];
+  if (!ext) return json(res, 415, { error: "unsupported content-type; use image/png|jpeg|webp|gif|svg+xml" });
+
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > IMAGE_MAX_BYTES) return json(res, 413, { error: "image too large (max 4 MB)" });
+    chunks.push(chunk);
+  }
+
+  const name = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+  await mkdir(ASSETS_DIR, { recursive: true });
+  await writeFile(join(ASSETS_DIR, name), Buffer.concat(chunks));
+  return json(res, 200, { ok: true, url: `/__agent/image/${name}` });
+}
+
+/** GET /__agent/image/<file> — serves an uploaded asset (traversal-safe). */
+async function serveAgentImage(name, res) {
+  const match = /^([a-z0-9-]+)\.(png|jpg|webp|gif|svg)$/i.exec(name);
+  if (!match) {
+    res.writeHead(404);
+    return res.end("Not found");
+  }
+  try {
+    const content = await readFile(join(ASSETS_DIR, name));
+    const ext = match[2].toLowerCase();
+    const headers = { "Content-Type": IMAGE_ASSET_TYPES[ext], "Cache-Control": "no-store" };
+    // SVGs can carry scripts; served inert so opening the URL directly never
+    // executes anything in the app's origin.
+    if (ext === "svg") headers["Content-Security-Policy"] = "default-src 'none'";
+    res.writeHead(200, headers);
+    return res.end(content);
+  } catch {
+    res.writeHead(404);
+    return res.end("Not found");
+  }
 }
 
 function normalizeGifts(list) {
@@ -392,6 +476,9 @@ async function handleGeschenkeSuggestions(req, res) {
     // Geschenke candidate list; an HTTP-only agent must be able to surface a
     // new person without scripts/add-person.mjs. Existing meta stays untouched.
     if (!(key in meta)) meta[key] = {};
+    // Optional meta merge (name/occasion/budget/…) — HTTP-only agents can set
+    // it on the same call that fills the pool (REQUIREMENTS.md §6.3).
+    if (parsed.meta) meta[key] = { ...meta[key], ...sanitizeMeta(parsed.meta) };
     const next = { version: data.version || 1, current, given: data.given || {}, meta };
     await writeJson(file, next);
     return json(res, 200, { ok: true, cards: next.current[key].length });
@@ -501,7 +588,7 @@ function handleAgentManifest(res) {
         emoji: '🎁',
         keyField: 'key',
         keyHint: 'person slug, e.g. "anna"',
-        itemForm: 'string or object (the object form carries description and, from the rich-item API on, tags/image/icon/price)',
+        itemForm: 'string or object (the object form carries description, tags, image, icon and price — all optional)',
         endpoints: {
           suggestions: { get: 'GET /geschenke/suggestions', post: 'POST /geschenke/suggestions', body: '{ key, cards: (string|object)[] }' },
           suggested: { get: 'GET /geschenke/suggested', post: 'POST /geschenke/suggested', body: '{ key, suggested: (string|object)[] }' },
@@ -510,11 +597,23 @@ function handleAgentManifest(res) {
       },
     ],
     itemSchema: {
-      note: 'An item is a plain string (the name) or an object. Only name is required; every other field is optional. Items without a name are dropped silently — the response count reflects the survivors.',
+      note: 'An item is a plain string (the name) or an object. Only name is required; every other field is optional and survives swipes (suggested/liked). Items without a name are dropped silently — the response count reflects the survivors. The object form applies to geschenke; MTG items are plain names (art/prices resolve via /mtg/card).',
       fields: {
         name: { type: 'string', required: true },
-        description: { type: 'string', optional: true, families: ['geschenke'] },
+        description: { type: 'string', optional: true },
+        tags: { type: 'string[]', optional: true },
+        image: { type: 'string', optional: true, note: 'URL, data URL, or the url returned by POST /__agent/image' },
+        icon: { type: 'string', optional: true, note: 'emoji shown instead of the category fallback' },
+        price: { type: 'string', optional: true },
       },
+    },
+    imageUpload: {
+      post: 'POST /__agent/image',
+      body: 'raw image bytes; content-type image/png|jpeg|webp|gif|svg+xml (max 4 MB)',
+      returns: '{ url } — reference it from item.image to keep payloads small',
+    },
+    keyMeta: {
+      note: 'geschenke suggestions POSTs accept an optional meta object (name/occasion/budget/…) merged into the person meta; MTG deck meta stays script-driven.',
     },
     pool: 'swipe pool = current[key] minus deck[key] (MTG, exclusion list) / given[key] (Geschenke) / minus suggested[key].',
     workflow: [
@@ -539,6 +638,8 @@ function handleAgentManifest(res) {
 async function handleTestReset(res) {
   await rm(MTG_DIR, { recursive: true, force: true });
   await rm(GESCHENKE_DIR, { recursive: true, force: true });
+  // Uploaded agent images belong to a test run too — never let them pile up.
+  await rm(ASSETS_DIR, { recursive: true, force: true });
   await cp(join(dataDir, "seed", "mtg"), MTG_DIR, { recursive: true });
   await cp(join(dataDir, "seed", "geschenke"), GESCHENKE_DIR, { recursive: true });
   return json(res, 200, { ok: true });
@@ -571,6 +672,14 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "GET" && path === "/__agent") {
       return handleAgentManifest(res);
+    }
+
+    if (req.method === "POST" && path === "/__agent/image") {
+      return await handleAgentImage(req, res);
+    }
+
+    if (req.method === "GET" && path.startsWith("/__agent/image/")) {
+      return await serveAgentImage(path.slice("/__agent/image/".length), res);
     }
 
     if (req.method === "POST" && path === "/mtg/deck") {

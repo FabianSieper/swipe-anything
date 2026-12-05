@@ -25,6 +25,26 @@ describe('MODES registry', () => {
     expect((normalized as SwipeItemObject).description).toBe('Ein spannender Roman');
   });
 
+  it('geschenke mode preserves optional rich item fields', () => {
+    const geschenke = MODES.geschenke;
+    const item: SwipeItem = {
+      name: 'Kerze',
+      description: 'Duftend',
+      tags: ['wohnen', '  duft ', ''],
+      image: '/__agent/image/x.png',
+      icon: '🕯️',
+      price: '12 €',
+      junk: { deep: true },
+    };
+    const normalized = geschenke.normalizeItem(item) as SwipeItemObject;
+    expect(normalized.description).toBe('Duftend');
+    expect(normalized['tags']).toEqual(['wohnen', 'duft']);
+    expect(normalized['image']).toBe('/__agent/image/x.png');
+    expect(normalized['icon']).toBe('🕯️');
+    expect(normalized['price']).toBe('12 €');
+    expect(normalized['junk']).toBeUndefined();
+  });
+
   it('mtg mode formats copy text correctly', () => {
     const mtg = MODES.mtg;
     const items: SwipeItem[] = ['Sol Ring', 'Command Tower'];
