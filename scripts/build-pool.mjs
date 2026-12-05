@@ -5,7 +5,7 @@
  * suggestion file — the app itself does not read it.
  *
  * Usage: node scripts/build-pool.mjs [--arch-link <url>]
- *        (default: all decks present in dist/mtg/suggestions.json)
+ *        (default: all decks present in data/mtg/suggestions.json)
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -55,9 +55,9 @@ function readJson(path, hint) {
 
 const args = parseArgs(process.argv.slice(2));
 
-const suggestionsPath = join(root, "dist", "mtg", "suggestions.json");
+const suggestionsPath = join(root, "data", "mtg", "suggestions.json");
 const suggestions = readJson(suggestionsPath,
-  "Please provide the deck in dist/mtg/suggestions.json (see README: deck data) — run scripts/load-deck.mjs first.");
+  "Please provide the deck in data/mtg/suggestions.json (see README: deck data) — run scripts/load-deck.mjs first.");
 
 const decks = suggestions.deck || {};
 const metas = suggestions.meta || {};
@@ -71,12 +71,12 @@ if (args.archLink) {
   }
 }
 if (!archLinks.length) {
-  console.error("ERROR: no decks in dist/mtg/suggestions.json — run scripts/load-deck.mjs <archidekt-url> first.");
+  console.error("ERROR: no decks in data/mtg/suggestions.json — run scripts/load-deck.mjs <archidekt-url> first.");
   process.exit(1);
 }
 
-const suggestedFile = readJson(join(root, "dist", "mtg", "suggested.json"),
-  "Please provide dist/mtg/suggested.json (see README: state files).");
+const suggestedFile = readJson(join(root, "data", "mtg", "suggested.json"),
+  "Please provide data/mtg/suggested.json (see README: state files).");
 
 async function fetchAllCandidates(query) {
   const candidates = [];

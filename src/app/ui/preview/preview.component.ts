@@ -17,8 +17,10 @@ import { UiService } from '../ui.service';
   imports: [CommonModule],
   template: `
     @if (target(); as t) {
-      <div class="preview show" [style.left.px]="left()" [style.top.px]="top()">
-        <img [src]="image() ?? ''" [hidden]="!image()" [alt]="t.name" />
+      <div class="preview show" [style.left.px]="left()" [style.top.px]="top()" aria-hidden="true">
+        @if (image(); as img) {
+          <img [src]="img" alt="" />
+        }
       </div>
     }
   `,

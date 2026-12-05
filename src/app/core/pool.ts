@@ -3,21 +3,7 @@
  */
 
 import type { SwipeItem, ExclusionSets } from './model/item';
-
-/**
- * Extracts the name from an item (works with both string and object forms).
- */
-function itemName(entry: SwipeItem): string {
-  if (entry == null) return '';
-  return typeof entry === 'string' ? entry : (entry.name || '');
-}
-
-/**
- * Normalizes a name for comparison (trim + lowercase).
- */
-function normalizeName(s: string): string {
-  return String(s == null ? '' : s).trim().toLowerCase();
-}
+import { itemName, normalizeName } from './names';
 
 /**
  * Builds the suggestion pool: removes every item in the exclusion sets
@@ -44,6 +30,6 @@ export function buildPool(candidates: SwipeItem[], exclusions: ExclusionSets): S
   const list = Array.isArray(candidates) ? candidates : [];
   return list.filter((item) => {
     const name = itemName(item);
-    return name && !blocked.has(normalizeName(name));
+    return !!name && !blocked.has(normalizeName(name));
   });
 }

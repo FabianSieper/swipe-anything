@@ -6,9 +6,9 @@
  * Usage: node serve.mjs  →  http://localhost:4173
  */
 import { createServer } from "node:http";
-import { readFile, writeFile, mkdir, cp } from "node:fs/promises";
+import { readFile, writeFile, mkdir, cp, rm, rename } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { dirname, join, normalize, extname } from "node:path";
+import { dirname, join, normalize, extname, resolve, sep } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)));
 const dist = join(root, "dist");
@@ -80,9 +80,33 @@ async function readJson(path, fallback) {
   }
 }
 
+/**
+ * Writes JSON atomically: write to a temp file, then rename over the target.
+ * A crash mid-write can never leave a half-written (and thus corrupt) data
+ * file behind — rename is atomic on POSIX.
+ */
 async function writeJson(path, data) {
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, JSON.stringify(data, null, 2));
+  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(data, null, 2));
+    await rename(tmp, path);
+  } catch (error) {
+    await rm(tmp, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+/**
+ * Per-file write queue — serializes read-modify-write cycles so two
+ * concurrent POSTs to the same file cannot interleave and lose an update.
+ */
+const writeQueues = new Map();
+function withFileLock(file, fn) {
+  const prev = writeQueues.get(file) || Promise.resolve();
+  const run = prev.then(fn, fn); // run even if the previous write failed
+  writeQueues.set(file, run.then(() => {}, () => {}));
+  return run;
 }
 
 async function readBody(req) {
@@ -122,8 +146,30 @@ function normalizeList(value) {
   return out;
 }
 
-/* Server-side cache for Scryfall responses (avoids rate limits + CORS issues). */
-const cardCache = new Map();
+/* Server-side cache for Scryfall responses (avoids rate limits + CORS issues).
+ * Bounded (max entries, oldest evicted first) and time-limited so a long-running
+ * server cannot grow without limit or serve stale data forever. */
+const CARD_CACHE_MAX = 500;
+const CARD_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const cardCache = new Map(); // key → { payload, at }
+
+function cacheGet(key) {
+  const hit = cardCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > CARD_CACHE_TTL_MS) {
+    cardCache.delete(key);
+    return null;
+  }
+  return hit.payload;
+}
+
+function cacheSet(key, payload) {
+  if (cardCache.size >= CARD_CACHE_MAX) {
+    const oldest = cardCache.keys().next().value;
+    if (oldest !== undefined) cardCache.delete(oldest);
+  }
+  cardCache.set(key, { payload, at: Date.now() });
+}
 
 function mapCard(card, name) {
   return {
@@ -141,26 +187,42 @@ function mapCard(card, name) {
 async function handleCardProxy(url, res) {
   // proxy for the Scryfall API — the server caches responses so the browser
   // doesn't hammer the API directly (rate limit / CORS)
-  const name = url.searchParams.get("name") || "";
+  const name = (url.searchParams.get("name") || "").trim();
   if (!name) return json(res, 400, { error: "name query param required" });
   const cacheKey = "card:" + name.toLowerCase();
-  if (cardCache.has(cacheKey)) return json(res, 200, cardCache.get(cacheKey));
+  const hit = cacheGet(cacheKey);
+  if (hit) return json(res, 200, hit);
+
+  const headers = { "User-Agent": "swipe-anything (local project)" };
+
+  /** Exact-name lookup via the /cards/named endpoint. */
+  async function fetchExact() {
+    const res2 = await fetch("https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(name), { headers });
+    if (!res2.ok) return null;
+    return res2.json();
+  }
+
   try {
-    const upstream = await fetch("https://api.scryfall.com/cards/search?q=" + encodeURIComponent("lang:en " + name), { headers: { "User-Agent": "swipe-anything (local project)" } });
-    if (!upstream.ok) {
-      // fallback: exact name search
-      const upstream2 = await fetch("https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(name), { headers: { "User-Agent": "swipe-anything (local project)" } });
-      if (!upstream2.ok) return json(res, 502, { error: "scryfall upstream error", status: upstream.status });
-      const card = await upstream2.json();
-      const payload = mapCard(card, name);
-      cardCache.set(cacheKey, payload);
-      return json(res, 200, payload);
+    let card = null;
+    const upstream = await fetch("https://api.scryfall.com/cards/search?q=" + encodeURIComponent("lang:en " + name), { headers });
+    if (upstream.ok) {
+      const data = await upstream.json();
+      const found = (data && data.data && data.data[0]) || null;
+      // The search endpoint is fuzzy — only accept the hit when it really is
+      // the requested card, otherwise fall back to the exact lookup.
+      if (found && String(found.name || "").trim().toLowerCase() === name.toLowerCase()) {
+        card = found;
+      }
     }
-    const data = await upstream.json();
-    const card = (data && data.data && data.data[0]) || null;
-    if (!card) return json(res, 404, { error: "card not found" });
+    if (!card) {
+      card = await fetchExact();
+      if (!card) {
+        const status = upstream.ok ? 404 : 502;
+        return json(res, status, { error: upstream.ok ? "card not found" : "scryfall upstream error", status: upstream.status });
+      }
+    }
     const payload = mapCard(card, name);
-    cardCache.set(cacheKey, payload);
+    cacheSet(cacheKey, payload);
     return json(res, 200, payload);
   } catch (error) {
     return json(res, 502, { error: "scryfall unreachable: " + String(error && error.message || error) });
@@ -185,14 +247,17 @@ async function handleMtgSuggestions(req, res, isCommanders) {
   if (!parsed) return;
   const archLink = normalizeArchLink(parsed && parsed.archLink);
   if (!archLink) return json(res, 400, { error: "archLink required" });
-  const data = await readJson(file, isShared ? { version: 1, current: {}, deck: {}, meta: {} } : { version: 1, current: {} });
-  const current = data.current || {};
-  current[archLink] = normalizeList(parsed.cards);
-  const next = isShared
-    ? { version: data.version || 1, current, deck: data.deck || {}, meta: data.meta || {} }
-    : { version: data.version || 1, current };
-  await writeJson(file, next);
-  return json(res, 200, { ok: true, cards: next.current[archLink].length });
+  if (!Array.isArray(parsed.cards)) return json(res, 400, { error: "cards must be an array" });
+  return withFileLock(file, async () => {
+    const data = await readJson(file, isShared ? { version: 1, current: {}, deck: {}, meta: {} } : { version: 1, current: {} });
+    const current = data.current || {};
+    current[archLink] = normalizeList(parsed.cards);
+    const next = isShared
+      ? { version: data.version || 1, current, deck: data.deck || {}, meta: data.meta || {} }
+      : { version: data.version || 1, current };
+    await writeJson(file, next);
+    return json(res, 200, { ok: true, cards: next.current[archLink].length });
+  });
 }
 
 async function handleMtgSuggested(req, res, isCommanders) {
@@ -205,12 +270,15 @@ async function handleMtgSuggested(req, res, isCommanders) {
   if (!parsed) return;
   const archLink = normalizeArchLink(parsed && parsed.archLink);
   if (!archLink) return json(res, 400, { error: "archLink required" });
-  const data = await readJson(file, { version: 1, suggested: {} });
-  const suggested = data.suggested || {};
-  suggested[archLink] = normalizeList(parsed.suggested);
-  const next = { version: data.version || 1, suggested };
-  await writeJson(file, next);
-  return json(res, 200, { ok: true, suggested: next.suggested[archLink].length });
+  if (!Array.isArray(parsed.suggested)) return json(res, 400, { error: "suggested must be an array" });
+  return withFileLock(file, async () => {
+    const data = await readJson(file, { version: 1, suggested: {} });
+    const suggested = data.suggested || {};
+    suggested[archLink] = normalizeList(parsed.suggested);
+    const next = { version: data.version || 1, suggested };
+    await writeJson(file, next);
+    return json(res, 200, { ok: true, suggested: next.suggested[archLink].length });
+  });
 }
 
 async function handleMtgLiked(req, res, isCommanders) {
@@ -223,12 +291,15 @@ async function handleMtgLiked(req, res, isCommanders) {
   if (!parsed) return;
   const archLink = normalizeArchLink(parsed && parsed.archLink);
   if (!archLink) return json(res, 400, { error: "archLink required" });
-  const data = await readJson(file, { version: 1, liked: {} });
-  const liked = data.liked || {};
-  liked[archLink] = normalizeList(parsed.liked);
-  const next = { version: data.version || 1, liked };
-  await writeJson(file, next);
-  return json(res, 200, { ok: true, liked: next.liked[archLink].length });
+  if (!Array.isArray(parsed.liked)) return json(res, 400, { error: "liked must be an array" });
+  return withFileLock(file, async () => {
+    const data = await readJson(file, { version: 1, liked: {} });
+    const liked = data.liked || {};
+    liked[archLink] = normalizeList(parsed.liked);
+    const next = { version: data.version || 1, liked };
+    await writeJson(file, next);
+    return json(res, 200, { ok: true, liked: next.liked[archLink].length });
+  });
 }
 
 async function handleMtgDeck(req, res) {
@@ -236,12 +307,16 @@ async function handleMtgDeck(req, res) {
   if (!parsed) return;
   const archLink = normalizeArchLink(parsed && parsed.archLink);
   if (!archLink) return json(res, 400, { error: "archLink required" });
-  const data = await readJson(FILES["mtg-suggestions"], { version: 1, current: {}, deck: {}, meta: {} });
-  const deck = data.deck || {};
-  deck[archLink] = normalizeList(parsed.deck);
-  const next = { version: data.version || 1, current: data.current || {}, deck, meta: data.meta || {} };
-  await writeJson(FILES["mtg-suggestions"], next);
-  return json(res, 200, { ok: true, deck: next.deck[archLink].length });
+  if (!Array.isArray(parsed.deck)) return json(res, 400, { error: "deck must be an array" });
+  const file = FILES["mtg-suggestions"];
+  return withFileLock(file, async () => {
+    const data = await readJson(file, { version: 1, current: {}, deck: {}, meta: {} });
+    const deck = data.deck || {};
+    deck[archLink] = normalizeList(parsed.deck);
+    const next = { version: data.version || 1, current: data.current || {}, deck, meta: data.meta || {} };
+    await writeJson(file, next);
+    return json(res, 200, { ok: true, deck: next.deck[archLink].length });
+  });
 }
 
 /* ---------- Geschenke helpers + handlers ---------- */
@@ -289,12 +364,15 @@ async function handleGeschenkeSuggestions(req, res) {
   if (!parsed) return;
   const key = normalizeKey(parsed.key);
   if (!key) return json(res, 400, { error: "key required" });
-  const data = await readJson(file, { version: 1, current: {}, given: {}, meta: {} });
-  const current = data.current || {};
-  current[key] = normalizeGifts(parsed.cards);
-  const next = { version: data.version || 1, current, given: data.given || {}, meta: data.meta || {} };
-  await writeJson(file, next);
-  return json(res, 200, { ok: true, cards: next.current[key].length });
+  if (!Array.isArray(parsed.cards)) return json(res, 400, { error: "cards must be an array" });
+  return withFileLock(file, async () => {
+    const data = await readJson(file, { version: 1, current: {}, given: {}, meta: {} });
+    const current = data.current || {};
+    current[key] = normalizeGifts(parsed.cards);
+    const next = { version: data.version || 1, current, given: data.given || {}, meta: data.meta || {} };
+    await writeJson(file, next);
+    return json(res, 200, { ok: true, cards: next.current[key].length });
+  });
 }
 
 async function handleGeschenkeSuggested(req, res) {
@@ -307,16 +385,19 @@ async function handleGeschenkeSuggested(req, res) {
   if (!parsed) return;
   const key = normalizeKey(parsed.key);
   if (!key) return json(res, 400, { error: "key required" });
-  const data = await readJson(file, { version: 1, suggested: {} });
-  const suggested = data.suggested || {};
-  // suggested.json holds only not-liked gifts (disjoint from liked.json):
-  // drop any entry that is already in the liked list
-  const likedFile = await readJson(FILES["geschenke-liked"], { version: 1, liked: {} });
-  const likedNames = new Set(((likedFile.liked || {})[key] || []).map((g) => String(g.name || "").trim().toLowerCase()));
-  suggested[key] = normalizeGifts(parsed.suggested).filter((g) => !likedNames.has(g.name.toLowerCase()));
-  const next = { version: data.version || 1, suggested };
-  await writeJson(file, next);
-  return json(res, 200, { ok: true, suggested: next.suggested[key].length });
+  if (!Array.isArray(parsed.suggested)) return json(res, 400, { error: "suggested must be an array" });
+  return withFileLock(file, async () => {
+    const data = await readJson(file, { version: 1, suggested: {} });
+    const suggested = data.suggested || {};
+    // suggested.json holds only not-liked gifts (disjoint from liked.json):
+    // drop any entry that is already in the liked list
+    const likedFile = await readJson(FILES["geschenke-liked"], { version: 1, liked: {} });
+    const likedNames = new Set(((likedFile.liked || {})[key] || []).map((g) => String(g.name || "").trim().toLowerCase()));
+    suggested[key] = normalizeGifts(parsed.suggested).filter((g) => !likedNames.has(g.name.toLowerCase()));
+    const next = { version: data.version || 1, suggested };
+    await writeJson(file, next);
+    return json(res, 200, { ok: true, suggested: next.suggested[key].length });
+  });
 }
 
 async function handleGeschenkeLiked(req, res) {
@@ -329,16 +410,19 @@ async function handleGeschenkeLiked(req, res) {
   if (!parsed) return;
   const key = normalizeKey(parsed.key);
   if (!key) return json(res, 400, { error: "key required" });
-  const data = await readJson(file, { version: 1, liked: {} });
-  const liked = data.liked || {};
-  // liked.json holds only liked gifts (disjoint from suggested.json):
-  // drop any entry that is already in the not-liked list
-  const suggestedFile = await readJson(FILES["geschenke-suggested"], { version: 1, suggested: {} });
-  const notLikedNames = new Set(((suggestedFile.suggested || {})[key] || []).map((g) => String(g.name || "").trim().toLowerCase()));
-  liked[key] = normalizeGifts(parsed.liked).filter((g) => !notLikedNames.has(g.name.toLowerCase()));
-  const next = { version: data.version || 1, liked };
-  await writeJson(file, next);
-  return json(res, 200, { ok: true, liked: next.liked[key].length });
+  if (!Array.isArray(parsed.liked)) return json(res, 400, { error: "liked must be an array" });
+  return withFileLock(file, async () => {
+    const data = await readJson(file, { version: 1, liked: {} });
+    const liked = data.liked || {};
+    // liked.json holds only liked gifts (disjoint from suggested.json):
+    // drop any entry that is already in the not-liked list
+    const suggestedFile = await readJson(FILES["geschenke-suggested"], { version: 1, suggested: {} });
+    const notLikedNames = new Set(((suggestedFile.suggested || {})[key] || []).map((g) => String(g.name || "").trim().toLowerCase()));
+    liked[key] = normalizeGifts(parsed.liked).filter((g) => !notLikedNames.has(g.name.toLowerCase()));
+    const next = { version: data.version || 1, liked };
+    await writeJson(file, next);
+    return json(res, 200, { ok: true, liked: next.liked[key].length });
+  });
 }
 
 /* ---------- Test helper: restore the seed snapshots ---------- */
@@ -346,9 +430,13 @@ async function handleGeschenkeLiked(req, res) {
 /**
  * E2E tests mutate the data files (swipes persist liked/suggested lists).
  * This restores data/mtg + data/geschenke from the immutable data/seed/
- * snapshots so every test starts from a known state.
+ * snapshots so every test starts from a known state. The directories are
+ * removed first, so files that exist at runtime but not in the seed are
+ * really gone (a plain `cp` would only merge and leave stale files behind).
  */
 async function handleTestReset(res) {
+  await rm(MTG_DIR, { recursive: true, force: true });
+  await rm(GESCHENKE_DIR, { recursive: true, force: true });
   await cp(join(dataDir, "seed", "mtg"), MTG_DIR, { recursive: true });
   await cp(join(dataDir, "seed", "geschenke"), GESCHENKE_DIR, { recursive: true });
   return json(res, 200, { ok: true });
@@ -362,8 +450,13 @@ const server = createServer(async (req, res) => {
     const path = url.pathname;
 
     if (req.method === "GET" && (path === "/" || path === "/index.html")) {
-      const body = await readFile(join(dist, "index.html"), "utf8");
-      return html(res, body);
+      try {
+        const body = await readFile(join(dist, "index.html"), "utf8");
+        return html(res, body);
+      } catch {
+        res.writeHead(500, { "Content-Type": "text/html; charset=utf-8" });
+        return res.end("<h1>swipe-anything</h1><p>No build found — run <code>npm run build</code> first.</p>");
+      }
     }
 
     if (req.method === "GET" && path === "/mtg/card") {
@@ -409,9 +502,16 @@ const server = createServer(async (req, res) => {
 
     // Static assets from dist/ (the built Angular app: main.js, styles.css, …).
     if (req.method === "GET") {
-      const safePath = normalize(path).replace(/^([/\\])+/, "");
-      const filePath = join(dist, safePath);
-      if (filePath.startsWith(dist)) {
+      let decoded = path;
+      try {
+        decoded = decodeURIComponent(path);
+      } catch {
+        /* keep the raw path — it will simply 404 */
+      }
+      const safePath = normalize(decoded).replace(/^([/\\])+/, "");
+      const filePath = resolve(dist, safePath);
+      // Strict containment: the resolved path must be dist/ itself or below.
+      if (filePath.startsWith(dist + sep)) {
         try {
           const content = await readFile(filePath);
           res.writeHead(200, { "Content-Type": contentType(filePath), "Cache-Control": "no-cache" });

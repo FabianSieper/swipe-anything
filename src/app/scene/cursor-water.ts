@@ -1,151 +1,203 @@
 /**
- * Cursor-reactive water — a still surface with a real fluid-ripple simulation.
+ * Cursor-reactive water — a still surface with planar reflection and a
+ * fluid-like ripple system.
  *
- * The surface is displaced in the vertex shader by three layers:
+ * The surface is a `Reflector` (real planar reflection: the scene is rendered
+ * from a mirrored camera into a render target and sampled here with
+ * wave-distorted coordinates), displaced in the vertex shader by three layers:
  *   1. base gentle waves (always animating),
- *   2. a ripple that spreads outward from the trigger point and decays in both
- *      distance and time (physics-like damping),
- *   3. a cursor "press" — holding the pointer pushes the surface down locally.
+ *   2. up to MAX_RIPPLES concurrent ripples — each spreads outward from its
+ *      trigger point and decays in both distance and age (physics-like
+ *      damping), so releases accumulate and interfere,
+ *   3. a cursor "press" — holding the pointer pushes the surface down locally
+ *      (the press strength is eased, not snapped).
  *
- * `uRippleTime` counts up from a trigger; a large value means "inactive" so no
- * stray ripple shows before the first interaction.
+ * Coordinates: all interaction points are in the water's LOCAL plane
+ * coordinates (world units): local x = world x, local y = -world z. The span
+ * is a fixed world size (independent of the viewport) so wave/ripple
+ * frequencies stay in a visually meaningful range at any resolution.
  */
 
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
 /**
  * Water state — mesh, material and the live ripple uniforms.
  */
 export interface CursorWaterState {
-  mesh: THREE.Mesh;
+  /** The water surface (a Reflector — disposes its own render target). */
+  mesh: Reflector;
   material: THREE.ShaderMaterial;
-  reflectionMesh: THREE.Mesh;
-  /** World size of the surface (used to convert a hit point to uv). */
+  /** World size of the square surface (used to map hit points to local xy). */
   span: number;
-  rippleUniforms: {
+  uniforms: {
     uTime: { value: number };
-    uRippleCenter: { value: THREE.Vector2 };
-    uRippleTime: { value: number };
+    /** (localX, localY, age, amplitude) per slot; age < 0 marks an empty slot. */
+    uRipples: { value: THREE.Vector4[] };
     uCursor: { value: THREE.Vector2 };
     uPress: { value: number };
   };
+  /** Press target — `updateCursorWater` eases `uPress` toward it. */
+  pressTarget: number;
+  /** Ring-buffer index for the next ripple slot. */
+  rippleSlot: number;
 }
 
 /**
- * Ripples are inactive until triggered; start far in the "future" so the
- * decay term is ~0 and no stray wave is visible.
+ * Concurrent ripples the shader simulates at once.
  */
-const RIPPLE_INACTIVE = 1000;
+export const MAX_RIPPLES = 6;
 
 /**
- * Creates the cursor-reactive water surface plus a soft reflection plane
- * underneath it.
+ * Fixed world span of the surface. The visible water band (camera at z=17,
+ * fog ending at 110) is ~100 units wide, so 120 covers it with margin while
+ * keeping the 128-segment grid at ~1-unit vertex spacing (smooth waves).
  */
-export function createCursorWater(scene: THREE.Scene, width: number, height: number): CursorWaterState {
-  const span = Math.max(width, height) * 2.2;
+const WATER_SPAN = 120;
 
-  // Water surface (horizontal, below the card)
-  const waterGeometry = new THREE.PlaneGeometry(span, span, 128, 128);
-  const waterMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0 },
-      uRippleCenter: { value: new THREE.Vector2(0.5, 0.5) },
-      uRippleTime: { value: RIPPLE_INACTIVE },
-      uCursor: { value: new THREE.Vector2(0.5, 0.5) },
-      uPress: { value: 0 },
-      uColor: { value: new THREE.Color(0xe9bdb7) },
-      uDeepColor: { value: new THREE.Color(0xd8c7c9) },
+/**
+ * A ripple is considered dead after this many seconds (its envelope is
+ * ~1% by then); the JS side retires the slot at this age.
+ */
+export const RIPPLE_LIFE = 8;
+
+/**
+ * Wrap for the shader clock: 200π is a multiple of 2π (and of every frequency
+ * used below: 1× and 0.7×), so the wrap is phase-continuous. Keeps float32
+ * precision high over long sessions.
+ */
+const TIME_WRAP = 200 * Math.PI;
+
+/**
+ * Resolution of the planar-reflection render target.
+ */
+const REFLECTION_SIZE = 1024;
+
+/**
+ * Creates the cursor-reactive water surface (with real planar reflection).
+ */
+export function createCursorWater(scene: THREE.Scene): CursorWaterState {
+  const span = WATER_SPAN;
+
+  const geometry = new THREE.PlaneGeometry(span, span, 128, 128);
+
+  // One slot per concurrent ripple; age < 0 marks an empty slot. The Reflector
+  // clones these uniforms onto its own material — we read/write through it.
+  const ripples: THREE.Vector4[] = [];
+  for (let i = 0; i < MAX_RIPPLES; i++) ripples.push(new THREE.Vector4(0, 0, -1, 0));
+
+  const uniforms = {
+    // Overwritten by the Reflector (reflection texture + projection matrix).
+    tDiffuse: { value: null },
+    color: { value: new THREE.Color(0xffffff) },
+    textureMatrix: { value: new THREE.Matrix4() },
+    // Water simulation.
+    uTime: { value: 0 },
+    uRipples: { value: ripples },
+    uCursor: { value: new THREE.Vector2(0, 0) },
+    uPress: { value: 0 },
+    uColor: { value: new THREE.Color(0xe9bdb7) },
+    uDeepColor: { value: new THREE.Color(0xd8c7c9) },
+  };
+
+  const water = new Reflector(geometry, {
+    shader: {
+      name: 'CursorWater',
+      uniforms,
+      vertexShader: CURSOR_WATER_VERTEX_SHADER,
+      fragmentShader: CURSOR_WATER_FRAGMENT_SHADER,
     },
-    vertexShader: CURSOR_WATER_VERTEX_SHADER,
-    fragmentShader: CURSOR_WATER_FRAGMENT_SHADER,
-    transparent: true,
-    depthWrite: false,
+    color: 0xffffff,
+    textureWidth: REFLECTION_SIZE,
+    textureHeight: REFLECTION_SIZE,
+    clipBias: 0.002,
   });
-
-  const water = new THREE.Mesh(waterGeometry, waterMaterial);
   water.rotation.x = -Math.PI / 2;
   water.position.y = -2;
   scene.add(water);
 
-  // Soft reflection plane just below the surface (suggests planar reflection
-  // without the cost/fragility of a full reflector render target).
-  const reflectionGeometry = new THREE.PlaneGeometry(span, span);
-  const reflectionMaterial = new THREE.MeshBasicMaterial({
-    color: 0xe9bdb7,
-    transparent: true,
-    opacity: 0.18,
-    depthWrite: false,
-  });
-  const reflection = new THREE.Mesh(reflectionGeometry, reflectionMaterial);
-  reflection.rotation.x = -Math.PI / 2;
-  reflection.position.y = -2.05;
-  scene.add(reflection);
+  // Reflector types its material as the base Material — it is always the
+  // ShaderMaterial built from the shader object above.
+  const reflectorMaterial = water.material as THREE.ShaderMaterial;
 
   return {
     mesh: water,
-    material: waterMaterial,
-    reflectionMesh: reflection,
+    material: reflectorMaterial,
     span,
-    rippleUniforms: {
-      uTime: waterMaterial.uniforms['uTime'],
-      uRippleCenter: waterMaterial.uniforms['uRippleCenter'],
-      uRippleTime: waterMaterial.uniforms['uRippleTime'],
-      uCursor: waterMaterial.uniforms['uCursor'],
-      uPress: waterMaterial.uniforms['uPress'],
+    uniforms: {
+      uTime: reflectorMaterial.uniforms['uTime'] as { value: number },
+      uRipples: reflectorMaterial.uniforms['uRipples'] as { value: THREE.Vector4[] },
+      uCursor: reflectorMaterial.uniforms['uCursor'] as { value: THREE.Vector2 },
+      uPress: reflectorMaterial.uniforms['uPress'] as { value: number },
     },
+    pressTarget: 0,
+    rippleSlot: 0,
   };
 }
 
 /**
- * Advances the water simulation: base waves, ripple clock, cursor + press.
+ * Advances the water simulation: clock, ripple ages and the eased press.
  */
-export function updateCursorWater(water: CursorWaterState, deltaTime: number, cursor?: THREE.Vector2, press?: number): void {
-  water.rippleUniforms.uTime.value += deltaTime;
-  // Count the ripple clock up so the wave spreads and decays; clamp at the
-  // "inactive" value so it stops consuming precision once fully damped.
-  if (water.rippleUniforms.uRippleTime.value < RIPPLE_INACTIVE) {
-    water.rippleUniforms.uRippleTime.value = Math.min(
-      RIPPLE_INACTIVE,
-      water.rippleUniforms.uRippleTime.value + deltaTime
-    );
+export function updateCursorWater(water: CursorWaterState, deltaTime: number): void {
+  water.uniforms.uTime.value = (water.uniforms.uTime.value + deltaTime) % TIME_WRAP;
+
+  // Age the live ripples; retire dead ones so their slots can be reused.
+  const slots = water.uniforms.uRipples.value;
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i];
+    if (slot.z < 0) continue;
+    const age = slot.z + deltaTime;
+    if (age > RIPPLE_LIFE) slot.z = -1;
+    else slot.z = age;
   }
-  if (cursor) water.rippleUniforms.uCursor.value.copy(cursor);
-  if (press !== undefined) water.rippleUniforms.uPress.value = press;
+
+  // Ease the press toward its target (no instant snaps).
+  const press = water.uniforms.uPress;
+  press.value += (water.pressTarget - press.value) * Math.min(1, deltaTime * 12);
 }
 
 /**
- * Moves the cursor influence point (uv on the water surface).
+ * Moves the cursor influence point (local plane coordinates, world units).
  */
 export function setWaterCursor(water: CursorWaterState, x: number, y: number): void {
-  water.rippleUniforms.uCursor.value.set(x, y);
+  water.uniforms.uCursor.value.set(x, y);
 }
 
 /**
- * Sets the press strength (0 = idle, 1 = held down).
+ * Sets the press target (0 = idle, 1 = held down). The shader value eases
+ * toward it in `updateCursorWater`.
  */
 export function setWaterPress(water: CursorWaterState, press: number): void {
-  water.rippleUniforms.uPress.value = press;
+  water.pressTarget = press;
 }
 
 /**
- * Triggers a ripple wave at the given uv — it spreads outward and decays.
+ * Triggers a ripple wave at the given local coordinates — it spreads outward
+ * and decays. Concurrent ripples coexist and interfere; the oldest slot is
+ * reused when all are busy.
  */
-export function triggerWaterRipple(water: CursorWaterState, x: number, y: number): void {
-  water.rippleUniforms.uRippleCenter.value.set(x, y);
-  water.rippleUniforms.uRippleTime.value = 0;
+export function triggerWaterRipple(water: CursorWaterState, x: number, y: number, amplitude = 0.35): void {
+  const slots = water.uniforms.uRipples.value;
+  const slot = slots[water.rippleSlot % slots.length];
+  slot.set(x, y, 0, amplitude);
+  water.rippleSlot = (water.rippleSlot + 1) % slots.length;
 }
 
 /**
- * Water vertex shader — base waves + spreading/decaying ripple + cursor press.
+ * Water vertex shader — base waves + superposed spreading/decaying ripples +
+ * cursor press. Local plane coordinates (world units) drive the distances so
+ * the frequencies are resolution-independent.
  */
 const CURSOR_WATER_VERTEX_SHADER = `
   uniform float uTime;
-  uniform vec2 uRippleCenter;
-  uniform float uRippleTime;
+  uniform vec4 uRipples[${MAX_RIPPLES}];
   uniform vec2 uCursor;
   uniform float uPress;
+  uniform mat4 textureMatrix;
 
   varying vec2 vUv;
+  varying vec4 vCoord;
+  varying vec3 vWorldPos;
   varying float vElevation;
 
   void main() {
@@ -153,50 +205,69 @@ const CURSOR_WATER_VERTEX_SHADER = `
 
     vec3 pos = position;
 
-    // 1) Base gentle waves
+    // 1) Base gentle waves (~12-unit wavelength, smooth on the grid)
     float wave = sin(pos.x * 0.5 + uTime) * 0.05 + sin(pos.y * 0.5 + uTime * 0.7) * 0.05;
 
-    // 2) Ripple: wavefront moves outward (phase = dist - t*speed), damped by
-    //    distance and time so it spreads and settles like real water.
-    float dist = distance(uv, uRippleCenter);
-    float phase = dist * 22.0 - uRippleTime * 6.0;
-    float envelope = exp(-dist * 3.5) * exp(-uRippleTime * 1.2);
-    float ripple = sin(phase) * envelope * 0.6;
+    // 2) Ripples: each wavefront moves outward (phase = dist*k - age*speed),
+    //    damped by distance and age so it spreads and settles like real water.
+    float ripple = 0.0;
+    for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+      float age = uRipples[i].z;
+      if (age < 0.0) continue;
+      float dist = distance(pos.xy, uRipples[i].xy);
+      float phase = dist * 0.55 - age * 9.0;
+      float envelope = exp(-dist * 0.12) * exp(-age * 0.55);
+      ripple += sin(phase) * envelope * uRipples[i].w;
+    }
 
     // 3) Cursor press: holding pushes the surface down locally
-    float cursorDist = distance(uv, uCursor);
-    float press = smoothstep(0.25, 0.0, cursorDist) * uPress;
+    float cursorDist = distance(pos.xy, uCursor);
+    float press = smoothstep(3.5, 0.4, cursorDist) * uPress;
 
     pos.z += wave + ripple - press * 0.35;
 
     vElevation = wave + ripple;
 
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+    vec4 worldPos = modelMatrix * vec4(pos, 1.0);
+    vWorldPos = worldPos.xyz;
+    vCoord = textureMatrix * vec4(pos, 1.0);
+
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
   }
 `;
 
 /**
- * Water fragment shader — pastel tint with elevation shading + a soft
- * reflection-ish vertical gradient.
+ * Water fragment shader — pastel tint with elevation shading, composited with
+ * the wave-distorted planar reflection (Fresnel-weighted: grazing angles
+ * reflect more).
  */
 const CURSOR_WATER_FRAGMENT_SHADER = `
+  uniform sampler2D tDiffuse;
   uniform vec3 uColor;
   uniform vec3 uDeepColor;
-  uniform float uTime;
 
   varying vec2 vUv;
+  varying vec4 vCoord;
+  varying vec3 vWorldPos;
   varying float vElevation;
 
   void main() {
     // Base colour shifts with elevation (crests catch the light)
-    vec3 color = mix(uDeepColor, uColor, clamp(0.5 + vElevation * 1.5, 0.0, 1.0));
+    vec3 waterColor = mix(uDeepColor, uColor, clamp(0.5 + vElevation * 1.5, 0.0, 1.0));
 
-    // Soft vertical gradient suggesting a reflection of the sky
-    float grad = smoothstep(0.0, 1.0, vUv.y);
-    color = mix(color, vec3(0.96, 0.94, 0.93), grad * 0.25);
+    // Planar reflection, distorted by the local elevation (shimmer)
+    vec2 refUv = vCoord.xy / max(vCoord.w, 0.0001);
+    refUv += vElevation * 0.25;
+    vec3 reflection = texture2D(tDiffuse, refUv).rgb;
 
-    float alpha = 0.72 + vElevation * 0.3;
+    // Fresnel-ish weight: looking straight down shows mostly water colour,
+    // grazing angles show mostly reflection.
+    vec3 viewDir = normalize(cameraPosition - vWorldPos);
+    float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 2.0);
+    float reflectMix = clamp(0.22 + fresnel * 0.6, 0.0, 0.85);
 
-    gl_FragColor = vec4(color, alpha);
+    vec3 color = mix(waterColor, reflection, reflectMix);
+
+    gl_FragColor = vec4(color, 1.0);
   }
 `;

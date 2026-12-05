@@ -29,12 +29,10 @@ export class UiService {
   readonly anyPanelOpen = computed(() => this._likedPanelOpen() || this._suggestedPanelOpen());
 
   toggleLikedPanel(): void {
-    this._suggestedPanelOpen.set(false);
     this._likedPanelOpen.update((v) => !v);
   }
 
   toggleSuggestedPanel(): void {
-    this._likedPanelOpen.set(false);
     this._suggestedPanelOpen.update((v) => !v);
   }
 

@@ -2,7 +2,7 @@
  * MTG mode adapter — card suggestions (keyed by Archidekt link).
  */
 
-import type { ModeAdapter, ModeEndpoints } from './adapter';
+import type { AppView, ModeAdapter, ModeEndpoints } from './adapter';
 import { postJSON } from './fetch';
 
 /**
@@ -10,8 +10,6 @@ import { postJSON } from './fetch';
  */
 export const mtgAdapter: ModeAdapter = {
   id: 'mtg',
-
-  storageKey: 'swipe-mtg-deck',
 
   endpoints(feature?: string): ModeEndpoints {
     const prefix = feature === 'commanders' ? 'commander-' : '';
@@ -25,15 +23,7 @@ export const mtgAdapter: ModeAdapter = {
     };
   },
 
-  currentKey(app: any): string | null {
-    return app.archLink;
-  },
-
-  pickerKeys(app: any): string[] {
-    return app.decks;
-  },
-
-  pickerLabel(app: any, key: string): string {
+  pickerLabel(app: AppView, key: string): string {
     const slug = String(key).replace(/\/+$/, '').split('/').pop() || String(key);
     const label = slug
       .split(/[^a-zA-Z0-9]+/)
@@ -43,7 +33,7 @@ export const mtgAdapter: ModeAdapter = {
     return (app.deckMeta[key] && app.deckMeta[key].name) || label;
   },
 
-  pickerMeta(app: any, key: string): string {
+  pickerMeta(app: AppView, key: string): string {
     const meta = app.deckMeta[key];
     if (!meta) return '';
     const parts: string[] = [];
@@ -52,7 +42,7 @@ export const mtgAdapter: ModeAdapter = {
     return parts.join(' · ');
   },
 
-  pickerInitials(app: any, key: string): string {
+  pickerInitials(app: AppView, key: string): string {
     const name = String(mtgAdapter.pickerLabel(app, key)).trim();
     const words = name.split(/\s+/).filter(Boolean);
     if (!words.length) return '?';
@@ -60,8 +50,8 @@ export const mtgAdapter: ModeAdapter = {
     return (words[0][0] + words[words.length - 1][0]).toUpperCase();
   },
 
-  pickerCandidates(app: any): string[] {
-    const out = app.decks.filter((link: string) => {
+  pickerCandidates(app: AppView): string[] {
+    const out = app.decks.filter((link) => {
       const current = app.currentMap[link] || [];
       const suggested = app.suggestedMap[link] || [];
       return current.length > 0 || suggested.length > 0;
@@ -70,26 +60,22 @@ export const mtgAdapter: ModeAdapter = {
     return out;
   },
 
-  saveCurrentCards(app: any): Promise<any> {
+  saveCurrentCards(app: AppView): Promise<unknown> {
     const ep = mtgAdapter.endpoints(app.feature);
     return postJSON(ep.postSuggestions, { archLink: app.archLink, cards: app.currentCards }, '/mtg/suggestions');
   },
 
-  saveSuggested(app: any): Promise<any> {
+  saveSuggested(app: AppView): Promise<unknown> {
     const ep = mtgAdapter.endpoints(app.feature);
     return postJSON(ep.postSuggested, { archLink: app.archLink, suggested: app.suggested }, '/mtg/suggested');
   },
 
-  saveLiked(app: any): Promise<any> {
+  saveLiked(app: AppView): Promise<unknown> {
     const ep = mtgAdapter.endpoints(app.feature);
     return postJSON(ep.postLiked, { archLink: app.archLink, liked: app.liked }, '/mtg/liked');
   },
 
-  isKeyActive(app: any, key: string): boolean {
+  isKeyActive(app: AppView, key: string): boolean {
     return key === app.archLink;
-  },
-
-  setKey(app: any, key: string): void {
-    app.archLink = key;
   },
 };

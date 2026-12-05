@@ -57,25 +57,21 @@ export function createGrass(scene: THREE.Scene, count: number = 500): GrassState
 
   // Instance matrix for random positioning and rotation
   const matrix = new THREE.Matrix4();
-  const positions: number[] = [];
-  const rotations: number[] = [];
-  const scales: number[] = [];
+  const position = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  const axis = new THREE.Vector3(0, 1, 0);
 
   for (let i = 0; i < count; i++) {
     const x = (Math.random() - 0.5) * 40;
     const z = (Math.random() - 0.5) * 40 - 10;
     const rotation = Math.random() * Math.PI * 2;
-    const scale = 0.8 + Math.random() * 0.4;
+    const bladeScale = 0.8 + Math.random() * 0.4;
 
-    positions.push(x, 0, z);
-    rotations.push(rotation);
-    scales.push(scale);
-
-    matrix.compose(
-      new THREE.Vector3(x, 0, z),
-      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotation),
-      new THREE.Vector3(1, scale, 1)
-    );
+    position.set(x, 0, z);
+    quaternion.setFromAxisAngle(axis, rotation);
+    scale.set(1, bladeScale, 1);
+    matrix.compose(position, quaternion, scale);
 
     grass.setMatrixAt(i, matrix);
   }
@@ -93,7 +89,10 @@ export function createGrass(scene: THREE.Scene, count: number = 500): GrassState
  * Updates the grass (wind animation).
  */
 export function updateGrass(grass: GrassState, deltaTime: number): void {
-  grass.material.uniforms['uTime'].value += deltaTime;
+  // Wrap at a multiple of 2π so the wind phase stays continuous and the
+  // float32 uniform keeps precision over long sessions.
+  grass.material.uniforms['uTime'].value =
+    (grass.material.uniforms['uTime'].value + deltaTime) % (200 * Math.PI);
 }
 
 /**

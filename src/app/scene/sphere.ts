@@ -1,5 +1,9 @@
 /**
- * Sphere — floating iridescent sphere (calm anchor).
+ * Sphere — floating pastel sphere (calm anchor).
+ *
+ * Low metalness on purpose: without an environment map a metallic surface
+ * has nothing to reflect and would render as a dark ball — the soft emissive
+ * pastel reads as the intended calm anchor instead.
  */
 
 import * as THREE from 'three';
@@ -13,17 +17,17 @@ export interface SphereState {
 }
 
 /**
- * Creates the floating iridescent sphere.
+ * Creates the floating pastel sphere.
  */
 export function createSphere(scene: THREE.Scene): SphereState {
   const sphereGeometry = new THREE.SphereGeometry(1.2, 32, 32);
 
   const sphereMaterial = new THREE.MeshStandardMaterial({
     color: 0xf6c8c3,
-    roughness: 0.1,
-    metalness: 0.8,
+    roughness: 0.35,
+    metalness: 0.15,
     emissive: 0xe9bdb7,
-    emissiveIntensity: 0.3,
+    emissiveIntensity: 0.4,
   });
 
   const sphere = new THREE.Mesh(sphereGeometry, sphereMaterial);

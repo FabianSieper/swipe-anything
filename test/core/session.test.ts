@@ -1,18 +1,25 @@
 import { describe, it, expect } from 'vitest';
 import { createSession } from '../../src/app/core/session';
+import { itemName } from '../../src/app/core/names';
+import type { SwipeItem, SwipeItemObject } from '../../src/app/core/model/item';
 
-const solRing = { name: 'Sol Ring', manaCost: '{1}{G}' };
-const bloodghast = { name: 'Bloodghast', manaCost: '{2}{B}{B}' };
-const commandTower = { name: 'Command Tower', manaCost: '' };
+const solRing: SwipeItemObject = { name: 'Sol Ring', manaCost: '{1}{G}' };
+const bloodghast: SwipeItemObject = { name: 'Bloodghast', manaCost: '{2}{B}{B}' };
+const commandTower: SwipeItemObject = { name: 'Command Tower', manaCost: '' };
 
-const pool = [solRing, bloodghast, commandTower];
+const pool: SwipeItem[] = [solRing, bloodghast, commandTower];
+
+/** Maps a list of items to their names. */
+function names(items: SwipeItem[]): string[] {
+  return items.map((item) => itemName(item));
+}
 
 describe('createSession', () => {
   it('current() returns the first card and peek() returns the next', () => {
     const session = createSession(pool);
-    expect(session.current()!.name).toBe('Sol Ring');
-    expect(session.peek()!.name).toBe('Bloodghast');
-    expect(session.peek(1)!.name).toBe('Bloodghast');
+    expect(itemName(session.current()!)).toBe('Sol Ring');
+    expect(itemName(session.peek()!)).toBe('Bloodghast');
+    expect(itemName(session.peek(1)!)).toBe('Bloodghast');
   });
 
   it('swipe("like") moves to the next card and records the like', () => {
@@ -22,8 +29,8 @@ describe('createSession', () => {
     expect(result!.decision).toBe('like');
     expect(result!.remaining).toBe(2);
     expect(result!.liked).toBe(true);
-    expect(session.current()!.name).toBe('Bloodghast');
-    expect(session.likes().map((c: any) => c.name)).toEqual(['Sol Ring']);
+    expect(itemName(session.current()!)).toBe('Bloodghast');
+    expect(names(session.likes())).toEqual(['Sol Ring']);
     expect(session.disliked()).toEqual([]);
   });
 
@@ -35,7 +42,7 @@ describe('createSession', () => {
     expect(result!.remaining).toBe(2);
     expect(result!.liked).toBe(false);
     expect(session.likes()).toEqual([]);
-    expect(session.disliked().map((c: any) => c.name)).toEqual(['Sol Ring']);
+    expect(names(session.disliked())).toEqual(['Sol Ring']);
   });
 
   it('swipes accumulate likes and dislikes in order', () => {
@@ -43,8 +50,8 @@ describe('createSession', () => {
     session.swipe('like');
     session.swipe('nope');
     session.swipe('like');
-    expect(session.likes().map((c: any) => c.name)).toEqual(['Sol Ring', 'Command Tower']);
-    expect(session.disliked().map((c: any) => c.name)).toEqual(['Bloodghast']);
+    expect(names(session.likes())).toEqual(['Sol Ring', 'Command Tower']);
+    expect(names(session.disliked())).toEqual(['Bloodghast']);
     expect(session.remaining()).toBe(0);
     expect(session.isEmpty()).toBe(true);
     expect(session.current()).toBeNull();
@@ -55,13 +62,16 @@ describe('createSession', () => {
     session.swipe('like');
     const result = session.swipe('nope');
     expect(result).toBeNull();
-    expect(session.likes().map((c: any) => c.name)).toEqual(['Sol Ring']);
+    expect(names(session.likes())).toEqual(['Sol Ring']);
     expect(session.remaining()).toBe(0);
   });
 
   it('swipe with an invalid decision throws', () => {
     const session = createSession(pool);
-    expect(() => session.swipe('maybe' as any)).toThrow(TypeError);
+    // Deliberately pass a decision outside the union — the session must
+    // reject it at runtime (this test pins the guard, not the types).
+    // @ts-expect-error invalid decision on purpose
+    expect(() => session.swipe('maybe')).toThrow(TypeError);
   });
 
   it('peek past the end returns null', () => {
@@ -70,10 +80,10 @@ describe('createSession', () => {
   });
 
   it('initial liked list is carried into the session', () => {
-    const previous = [{ name: 'Vampire Hexmage', manaCost: '{2}{B}' }];
+    const previous: SwipeItem[] = [{ name: 'Vampire Hexmage', manaCost: '{2}{B}' }];
     const session = createSession(pool, { initialLiked: previous });
-    expect(session.likes().map((c: any) => c.name)).toEqual(['Vampire Hexmage']);
-    expect(session.current()!.name).toBe('Sol Ring');
+    expect(names(session.likes())).toEqual(['Vampire Hexmage']);
+    expect(itemName(session.current()!)).toBe('Sol Ring');
     expect(session.remaining()).toBe(3);
   });
 
@@ -90,10 +100,11 @@ describe('undo', () => {
   it('restores the most recently swiped card to the pool', () => {
     const session = createSession(pool);
     session.swipe('like');
-    expect(session.current()!.name).toBe('Bloodghast');
+    expect(itemName(session.current()!)).toBe('Bloodghast');
     const card = session.undo();
-    expect(card!.name).toBe('Sol Ring');
-    expect(session.current()!.name).toBe('Sol Ring');
+    expect(card).not.toBeNull();
+    expect(itemName(card!)).toBe('Sol Ring');
+    expect(itemName(session.current()!)).toBe('Sol Ring');
     expect(session.remaining()).toBe(3);
   });
 
@@ -121,8 +132,8 @@ describe('undo', () => {
     session.swipe('like');
     session.swipe('nope');
     session.undo();
-    expect(session.current()!.name).toBe('Bloodghast');
-    expect(session.likes().map((c: any) => c.name)).toEqual(['Sol Ring']);
+    expect(itemName(session.current()!)).toBe('Bloodghast');
+    expect(names(session.likes())).toEqual(['Sol Ring']);
     expect(session.disliked()).toEqual([]);
   });
 });

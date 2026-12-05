@@ -21,11 +21,12 @@ import { itemName } from '../../core';
       <div class="zoom-backdrop"></div>
       <div class="zoom-card" (click)="$event.stopPropagation()">
         @if (isMtg()) {
-          <img class="zoom-img" [src]="image() ?? ''" [hidden]="!image()" [alt]="name()" />
-          <div class="zoom-price" [hidden]="!price()">{{ price() }}</div>
-          @if (!image()) {
+          @if (image(); as img) {
+            <img class="zoom-img" [src]="img" [alt]="name()" />
+          } @else {
             <div class="art-fallback">🃏</div>
           }
+          <div class="zoom-price" [hidden]="!price()">{{ price() }}</div>
         } @else {
           <div class="zoom-emoji">🎁</div>
           <h2 class="zoom-name">{{ name() }}</h2>

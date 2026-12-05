@@ -6,7 +6,7 @@ describe('Storage', () => {
 
   beforeEach(() => {
     mockStorage = {};
-    global.window = {
+    globalThis.window = {
       localStorage: {
         getItem: vi.fn((key: string) => mockStorage[key] || null),
         setItem: vi.fn((key: string, value: string) => {
@@ -16,7 +16,7 @@ describe('Storage', () => {
           delete mockStorage[key];
         }),
       },
-    } as any;
+    } as unknown as Window & typeof globalThis;
   });
 
   it('getStoredMode returns null when no mode is stored', () => {

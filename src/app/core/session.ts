@@ -3,6 +3,7 @@
  */
 
 import type { SwipeItem, SwipeDecision, SwipeResult, SwipeSession } from './model/item';
+import { itemName } from './names';
 
 /**
  * Options for creating a session.
@@ -61,7 +62,7 @@ export function createSession(pool: SwipeItem[], options: SessionOptions = {}): 
     }
 
     return {
-      card: getItemName(card),
+      card: itemName(card),
       decision,
       remaining: remaining(),
       liked: decision === 'like',
@@ -98,12 +99,4 @@ export function createSession(pool: SwipeItem[], options: SessionOptions = {}): 
     likes: () => likes.slice(),
     disliked: () => disliked.slice(),
   };
-}
-
-/**
- * Extracts the name from an item (works with both string and object forms).
- */
-function getItemName(item: SwipeItem): string {
-  if (item == null) return '';
-  return typeof item === 'string' ? item : (item.name || '');
 }

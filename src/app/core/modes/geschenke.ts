@@ -3,21 +3,7 @@
  */
 
 import type { SwipeItem, ModeDefinition, ModeState, SwipeDecision } from '../model/item';
-
-/**
- * Extracts the name from an item.
- */
-function itemName(entry: SwipeItem): string {
-  if (entry == null) return '';
-  return typeof entry === 'string' ? entry : (entry.name || '');
-}
-
-/**
- * Normalizes a name for comparison (trim + lowercase).
- */
-function normalizeName(s: string): string {
-  return String(s == null ? '' : s).trim().toLowerCase();
-}
+import { itemName, normalizeName } from '../names';
 
 /**
  * Geschenke mode definition.
@@ -28,7 +14,7 @@ export const geschenkeMode: ModeDefinition = {
   /**
    * A gift item is { name, description? }.
    */
-  normalizeItem(entry: SwipeItem): any {
+  normalizeItem(entry: SwipeItem): SwipeItem | null {
     const obj = typeof entry === 'string' ? { name: entry } : entry;
     const name = String((obj && obj.name) || '').trim();
 
@@ -44,16 +30,16 @@ export const geschenkeMode: ModeDefinition = {
   /**
    * Dedups a list of gifts case-insensitively by name, keeping the first.
    */
-  normalizeItems(list: SwipeItem[]): any[] {
+  normalizeItems(list: SwipeItem[]): SwipeItem[] {
     const seen = new Set<string>();
-    const out: any[] = [];
+    const out: SwipeItem[] = [];
     const items = Array.isArray(list) ? list : [];
 
     for (let i = 0; i < items.length; i++) {
       const gift = geschenkeMode.normalizeItem(items[i]);
       if (!gift) continue;
 
-      const key = normalizeName(gift.name);
+      const key = normalizeName(itemName(gift));
       if (seen.has(key)) continue;
 
       seen.add(key);
@@ -86,13 +72,14 @@ export const geschenkeMode: ModeDefinition = {
 
     const suggested = Array.isArray(state && state.suggested) ? state.suggested.slice() : [];
     const liked = Array.isArray(state && state.liked) ? state.liked.slice() : [];
+    const giftName = normalizeName(itemName(gift));
 
-    const hasSuggested = suggested.some((g) => normalizeName(itemName(g)) === normalizeName(gift.name));
+    const hasSuggested = suggested.some((g) => normalizeName(itemName(g)) === giftName);
     if (!hasSuggested) {
       suggested.push(gift);
     }
 
-    const hasLiked = liked.some((g) => normalizeName(itemName(g)) === normalizeName(gift.name));
+    const hasLiked = liked.some((g) => normalizeName(itemName(g)) === giftName);
     if (decision === 'like' && !hasLiked) {
       liked.push(gift);
     }

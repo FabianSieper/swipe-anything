@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:core": "vitest run test/core",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "lint": "ng lint"
@@ -33,15 +34,8 @@
     "@angular/cli": "^19.0.0",
     "@angular/compiler-cli": "^19.0.0",
     "@playwright/test": "^1.65.2",
-    "@types/jasmine": "~5.1.0",
     "@types/node": "^26.6.11",
     "@types/three": "^0.170.0",
-    "jasmine-core": "~5.4.0",
-    "karma": "~6.4.0",
-    "karma-chrome-launcher": "~3.2.0",
-    "karma-coverage": "~2.2.0",
-    "karma-jasmine": "~5.1.0",
-    "karma-jasmine-html-reporter": "~2.1.0",
     "typescript": "~5.6.0",
     "vitest": "^5.1.2"
   }

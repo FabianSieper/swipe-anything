@@ -32,6 +32,11 @@ export interface ModeStrings {
   panelEmptySuggested: string;
   copyButton: string;
   closeButton: string;
+  noArtData: string;
+  modeSwitchLabel: string;
+  modeSelectSub: string;
+  modeSelectMtgSub: string;
+  modeSelectGeschenkeSub: string;
   copyToast: (n: number) => string;
   noLikedToast: string;
   noSuggestedToast: string;
@@ -74,6 +79,11 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     panelEmptySuggested: 'No suggested cards yet.',
     copyButton: 'Copy list',
     closeButton: 'Close',
+    noArtData: '(no data)',
+    modeSwitchLabel: 'Mode',
+    modeSelectSub: 'What shall we continue with?',
+    modeSelectMtgSub: 'Cards & Commanders',
+    modeSelectGeschenkeSub: 'Gift ideas',
     copyToast: (n) => 'Copied: ' + n + ' cards',
     noLikedToast: 'No liked cards',
     noSuggestedToast: 'No suggested cards',
@@ -112,6 +122,11 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     panelEmptySuggested: 'Noch keine Vorschläge.',
     copyButton: 'Liste kopieren',
     closeButton: 'Schließen',
+    noArtData: '(keine Daten)',
+    modeSwitchLabel: 'Modus',
+    modeSelectSub: 'Womit sollen wir weitermachen?',
+    modeSelectMtgSub: 'Karten & Commanders',
+    modeSelectGeschenkeSub: 'Geschenk-Ideen',
     copyToast: (n) => 'Kopiert: ' + n + ' Ideen',
     noLikedToast: 'Keine Wunsch-Ideen',
     noSuggestedToast: 'Keine Vorschläge',

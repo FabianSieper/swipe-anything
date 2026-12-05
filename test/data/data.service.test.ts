@@ -1,16 +1,43 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { Injector, runInInjectionContext } from '@angular/core';
 import { DataService } from '../../src/app/data/data.service';
+import { UiService } from '../../src/app/ui/ui.service';
 import { mtgAdapter } from '../../src/app/data/mtg-adapter';
 import { geschenkeAdapter } from '../../src/app/data/geschenke-adapter';
 
 /**
- * Minimal fetch mock: routes a request URL to a JSON fixture. Only the GET
- * JSON endpoints used by load() are routed; adapter saves are spied on
- * separately so no POSTs reach the mock.
+ * Builds a DataService inside an injection context (it injects UiService).
+ * UiService has no dependencies, so a plain instance is enough — no JIT
+ * compilation needed for the test injector.
  */
-function mockFetch(routes: Record<string, any>): void {
-  globalThis.fetch = (async (input: any) => {
+function createService(): DataService {
+  const injector = Injector.create({
+    providers: [{ provide: UiService, useValue: new UiService() }],
+  });
+  return runInInjectionContext(injector, () => new DataService());
+}
+
+/** One recorded fetch (GET or POST). */
+interface RecordedRequest {
+  method: string;
+  url: string;
+  body: unknown;
+}
+
+/**
+ * Minimal fetch mock: routes a request URL to a JSON fixture and records
+ * every request (method + url + parsed body).
+ */
+function mockFetch(routes: Record<string, any>): RecordedRequest[] {
+  const requests: RecordedRequest[] = [];
+  globalThis.fetch = (async (input: any, init: any) => {
     const url = String(input);
+    const method = (init && init.method) || 'GET';
+    requests.push({
+      method,
+      url,
+      body: init && init.body != null ? JSON.parse(String(init.body)) : null,
+    });
     for (const key of Object.keys(routes)) {
       if (url === key || url.startsWith(key)) {
         const body = routes[key];
@@ -18,7 +45,8 @@ function mockFetch(routes: Record<string, any>): void {
       }
     }
     return { ok: false, status: 404, json: async () => ({ error: 'not found' }) };
-  }) as any;
+  }) as unknown as typeof fetch;
+  return requests;
 }
 
 const DECK = 'https://archidekt.com/decks/1';
@@ -32,6 +60,22 @@ const MTG_ROUTES = {
   },
   '/mtg/suggested.json': { version: 1, suggested: { [DECK]: ['Counterspell'] } },
   '/mtg/liked.json': { version: 1, liked: { [DECK]: [] } },
+};
+
+/**
+ * Commander files mirror production: their `deck` sections stay empty — the
+ * deck list always comes from the shared suggestions.json (the 4th fetch).
+ */
+const COMMANDER_ROUTES = {
+  ...MTG_ROUTES,
+  '/mtg/commander-suggestions.json': {
+    version: 1,
+    current: { [DECK]: ['Atraxa', 'Urza'] },
+    deck: {},
+    meta: {},
+  },
+  '/mtg/commander-suggested.json': { version: 1, suggested: { [DECK]: [] } },
+  '/mtg/commander-liked.json': { version: 1, liked: { [DECK]: [] } },
 };
 
 const GESCHENKE_ROUTES = {
@@ -60,7 +104,7 @@ describe('DataService — MTG', () => {
   });
 
   it('loads decks, maps and derives the session (excluding deck + suggested)', async () => {
-    const service = new DataService();
+    const service = createService();
     await service.load();
 
     expect(service.getMode()).toBe('mtg');
@@ -75,8 +119,17 @@ describe('DataService — MTG', () => {
     expect(service.error()).toBeNull();
   });
 
+  it('fetches the shared deck list only once in the cards feature', async () => {
+    const requests = mockFetch(MTG_ROUTES);
+    const service = createService();
+    await service.load();
+
+    const shared = requests.filter((r) => r.url === '/mtg/suggestions.json');
+    expect(shared).toHaveLength(1);
+  });
+
   it('decide("like") advances the session and updates liked/suggested/currentCards', async () => {
-    const service = new DataService();
+    const service = createService();
     await service.load();
 
     service.decide('like');
@@ -92,8 +145,53 @@ describe('DataService — MTG', () => {
     expect(service.animating()).toBe(false);
   });
 
+  it('persists every decision via POST with the mode bodies', async () => {
+    // Drop the beforeEach adapter spies — the real postJSON path must run
+    // against the fetch mock so the wire bodies are pinned.
+    vi.restoreAllMocks();
+    const requests = mockFetch(MTG_ROUTES);
+    const service = createService();
+    await service.load();
+    requests.length = 0; // ignore the load GETs
+
+    service.decide('like');
+    await vi.advanceTimersByTimeAsync(0); // flush the persist microtasks
+
+    const posts = requests.filter((r) => r.method === 'POST');
+    expect(posts).toEqual(
+      expect.arrayContaining([
+        {
+          method: 'POST',
+          url: '/mtg/suggestions',
+          body: { archLink: DECK, cards: ['Sol Ring', 'Counterspell', 'Birds of Paradise'] },
+        },
+        {
+          method: 'POST',
+          url: '/mtg/suggested',
+          body: { archLink: DECK, suggested: ['Counterspell', 'Lightning Bolt'] },
+        },
+        {
+          method: 'POST',
+          url: '/mtg/liked',
+          body: { archLink: DECK, liked: ['Lightning Bolt'] },
+        },
+      ])
+    );
+  });
+
+  it('surfaces a save failure as a toast', async () => {
+    vi.spyOn(mtgAdapter, 'saveLiked').mockRejectedValue(new Error('boom'));
+    const service = createService();
+    await service.load();
+
+    service.decide('like');
+    await vi.advanceTimersByTimeAsync(0); // flush the persist microtasks
+    expect(service.toast()).not.toBeNull();
+    expect(service.toast()!.message).toContain('boom');
+  });
+
   it('undo() restores the card to its original position', async () => {
-    const service = new DataService();
+    const service = createService();
     await service.load();
 
     service.decide('like');
@@ -108,7 +206,7 @@ describe('DataService — MTG', () => {
   });
 
   it('exposes picker items with label/meta/initials', async () => {
-    const service = new DataService();
+    const service = createService();
     await service.load();
 
     const items = service.pickerItems();
@@ -121,12 +219,70 @@ describe('DataService — MTG', () => {
 
   it('surfaces a load error through the error signal', async () => {
     mockFetch({}); // everything 404s
-    const service = new DataService();
+    const service = createService();
     await service.load();
 
     expect(service.error()).not.toBeNull();
     expect(service.error()!.title).toBe('App unreachable');
     expect(service.loading()).toBe(false);
+  });
+
+  it('copies a card in the mtg format (1x <name>)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const service = createService();
+    await service.load();
+
+    await service.copyItem('Sol Ring');
+    expect(writeText).toHaveBeenCalledWith('1x Sol Ring');
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('DataService — commanders feature', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mockFetch(COMMANDER_ROUTES);
+    vi.spyOn(mtgAdapter, 'saveCurrentCards').mockResolvedValue({ ok: true });
+    vi.spyOn(mtgAdapter, 'saveSuggested').mockResolvedValue({ ok: true });
+    vi.spyOn(mtgAdapter, 'saveLiked').mockResolvedValue({ ok: true });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('loads commander endpoints and also fetches the shared deck list', async () => {
+    const requests = mockFetch(COMMANDER_ROUTES);
+    const service = createService();
+    await service.setFeature('commanders');
+
+    expect(service.feature()).toBe('commanders');
+    // Pool = commander suggestions minus the shared deck (Sol Ring/Mountain
+    // are not commanders, so nothing is excluded here).
+    expect(service.currentCardName()).toBe('Atraxa');
+
+    const urls = requests.map((r) => r.url);
+    expect(urls).toContain('/mtg/commander-suggestions.json');
+    expect(urls).toContain('/mtg/commander-suggested.json');
+    expect(urls).toContain('/mtg/commander-liked.json');
+    // The 4th fetch: the shared deck file still provides the deck list/meta.
+    expect(urls).toContain('/mtg/suggestions.json');
+  });
+
+  it('posts to the commander endpoints after a feature switch', async () => {
+    vi.restoreAllMocks(); // real adapter saves → real postJSON → fetch mock
+    const requests = mockFetch(COMMANDER_ROUTES);
+    const service = createService();
+    await service.setFeature('commanders');
+    requests.length = 0;
+
+    service.decide('like');
+    await vi.advanceTimersByTimeAsync(0); // flush the persist microtasks
+
+    const urls = requests.filter((r) => r.method === 'POST').map((r) => r.url);
+    expect(urls).toEqual(['/mtg/commander-suggestions', '/mtg/commander-suggested', '/mtg/commander-liked']);
   });
 });
 
@@ -145,7 +301,7 @@ describe('DataService — Geschenke', () => {
   });
 
   it('loads people and merges suggested (not-liked + liked, deduped)', async () => {
-    const service = new DataService();
+    const service = createService();
     await service.setMode('geschenke');
 
     expect(service.getMode()).toBe('geschenke');
@@ -162,9 +318,20 @@ describe('DataService — Geschenke', () => {
   });
 
   it('uses German strings', async () => {
-    const service = new DataService();
+    const service = createService();
     await service.setMode('geschenke');
     expect(service.strings().badgeLike).toBe('Gefällt');
     expect(service.strings().emptySummary).not.toBeNull();
+  });
+
+  it('copies a gift in the geschenke format (- <name>)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const service = createService();
+    await service.setMode('geschenke');
+
+    await service.copyItem({ name: 'Puzzle', description: '1000 pieces' });
+    expect(writeText).toHaveBeenCalledWith('- Puzzle');
+    vi.unstubAllGlobals();
   });
 });

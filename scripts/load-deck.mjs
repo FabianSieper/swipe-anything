@@ -1,5 +1,5 @@
 /* Loads a deck's card list for an Archidekt URL and writes it into the deck
- * section of dist/mtg/suggestions.json (keyed by Archidekt link).
+ * section of data/mtg/suggestions.json (keyed by Archidekt link).
  *
  * The deck section is the block-list for suggestions: every card in the deck
  * (including the Removed and To Be Removed sections) must not be suggested.
@@ -67,7 +67,7 @@ const commander = Object.values(deck.cardMap).find(
   (card) => card && Array.isArray(card.categories) && card.categories.includes("Commander")
 ) || null;
 
-const outPath = join(root, "dist", "mtg", "suggestions.json");
+const outPath = join(root, "data", "mtg", "suggestions.json");
 let file = { version: 1, current: {}, deck: {}, meta: {} };
 try {
   file = JSON.parse(await readFile(outPath, "utf8"));

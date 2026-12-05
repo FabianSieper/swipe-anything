@@ -33,3 +33,32 @@ export async function openApp(page: Page, mode: Mode = 'mtg'): Promise<void> {
   // Wait for the data: "0 / 0 …" while loading → "0 / 8 cards" once loaded.
   await expect(page.locator('.progress-label')).toHaveText(/\/ [1-9]/, { timeout: 15_000 });
 }
+
+/**
+ * Reads the clipboard. Callers must have granted `clipboard-read` (see
+ * context.grantPermissions) and the page must be focused.
+ */
+export async function readClipboard(page: Page): Promise<string> {
+  await page.bringToFront();
+  return page.evaluate(() => navigator.clipboard.readText());
+}
+
+/**
+ * Drags the top card horizontally by `dx` pixels (positive = right/like) and
+ * releases — the drag-swipe gesture.
+ */
+export async function dragCard(page: Page, dx: number): Promise<void> {
+  const card = page.locator('.card.top');
+  const box = await card.boundingBox();
+  if (!box) throw new Error('top card has no bounding box');
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  // Step in small increments so the drag registers as a real gesture.
+  const steps = 8;
+  for (let i = 1; i <= steps; i++) {
+    await page.mouse.move(cx + (dx * i) / steps, cy, { steps: 2 });
+  }
+  await page.mouse.up();
+}

@@ -54,4 +54,30 @@ test.describe('Mode switching', () => {
     // …and the geschenke data really loaded (4 gift ideas).
     await expect(page.locator('.progress-label')).toHaveText('0 / 4 Ideen');
   });
+
+  test('mtg mode shows the english strings', async ({ page }) => {
+    await openApp(page);
+
+    await expect(page.locator('.hint')).toHaveText('← reject · → like · Space: Zoom');
+    await expect(page.locator('.progress-label')).toHaveText(/cards$/);
+    await expect(page.locator('.mode-name')).toContainText('🃏');
+  });
+
+  test('geschenke mode shows the german strings', async ({ page }) => {
+    await openApp(page, 'geschenke');
+
+    await expect(page.locator('.hint')).toHaveText('← ablehnen · → gefallen · Leertaste: Zoom');
+    await expect(page.locator('.progress-label')).toHaveText(/Ideen$/);
+    await expect(page.locator('.mode-name')).toContainText('🎁');
+  });
+
+  test('the feature tabs only show in mtg mode', async ({ page }) => {
+    await openApp(page);
+    await expect(page.locator('.tabs')).toBeVisible();
+    await expect(page.locator('.tab', { hasText: 'Karten' })).toHaveClass(/active/);
+
+    const topbar = new TopbarPage(page);
+    await topbar.switchToGeschenke();
+    await expect(page.locator('.tabs')).toHaveCount(0);
+  });
 });

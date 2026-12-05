@@ -1,11 +1,20 @@
 /**
  * Architektonische Elemente — Bögen, Treppen, Fenster.
+ *
+ * Everything stands on the water surface (y = -2): the arch feet rest in the
+ * water, the staircase descends into it, and the bright "sky windows" are
+ * real emissive geometry (not just lights).
  */
 
 import * as THREE from 'three';
 
 /**
- * Creates a pair of arches (torus halves).
+ * The water surface level — architecture stands on it.
+ */
+const WATER_LEVEL = -2;
+
+/**
+ * Creates a pair of arches (torus halves) whose feet rest at water level.
  */
 export function createArches(scene: THREE.Scene): THREE.Group {
   const arches = new THREE.Group();
@@ -18,13 +27,14 @@ export function createArches(scene: THREE.Scene): THREE.Group {
     metalness: 0.1,
   });
 
+  // A half torus has both feet at local y = 0 → place at the water level.
   const arch1 = new THREE.Mesh(archGeometry, archMaterial);
-  arch1.position.set(-6, 4, -8);
+  arch1.position.set(-6, WATER_LEVEL, -8);
   arch1.rotation.y = Math.PI / 4;
   arches.add(arch1);
 
   const arch2 = new THREE.Mesh(archGeometry, archMaterial);
-  arch2.position.set(6, 4, -8);
+  arch2.position.set(6, WATER_LEVEL, -8);
   arch2.rotation.y = -Math.PI / 4;
   arches.add(arch2);
 
@@ -33,7 +43,8 @@ export function createArches(scene: THREE.Scene): THREE.Group {
 }
 
 /**
- * Creates steps leading down into water.
+ * Creates steps leading down into the water (the lowest step dips below the
+ * surface).
  */
 export function createSteps(scene: THREE.Scene): THREE.Group {
   const steps = new THREE.Group();
@@ -46,9 +57,10 @@ export function createSteps(scene: THREE.Scene): THREE.Group {
     metalness: 0.05,
   });
 
-  for (let i = 0; i < 5; i++) {
+  // Six steps from y = 0.5 down to the water level (y = -2)
+  for (let i = 0; i < 6; i++) {
     const step = new THREE.Mesh(stepGeometry, stepMaterial);
-    step.position.set(0, 2 - i * 0.5, -4 - i * 2);
+    step.position.set(0, 0.5 - i * 0.5, -4 - i * 1.6);
     steps.add(step);
   }
 
@@ -57,10 +69,24 @@ export function createSteps(scene: THREE.Scene): THREE.Group {
 }
 
 /**
- * Creates bright "sky windows" — hard light sources flooding the space.
+ * Creates the "sky windows" — bright emissive panels flanking the arches,
+ * backed by the hard directional lights they suggest.
  */
 export function createSkyWindows(scene: THREE.Scene): void {
-  // Hard light sources (directional lights from above)
+  const windowGeometry = new THREE.PlaneGeometry(3, 7);
+  const windowMaterial = new THREE.MeshBasicMaterial({ color: 0xfdfaf4 });
+
+  const left = new THREE.Mesh(windowGeometry, windowMaterial);
+  left.position.set(-15, 6, -16);
+  left.rotation.y = Math.PI / 5;
+  scene.add(left);
+
+  const right = new THREE.Mesh(windowGeometry, windowMaterial);
+  right.position.set(15, 6, -16);
+  right.rotation.y = -Math.PI / 5;
+  scene.add(right);
+
+  // Hard light sources flooding the space from above
   const skyLight1 = new THREE.DirectionalLight(0xffffff, 0.8);
   skyLight1.position.set(-10, 20, 5);
   scene.add(skyLight1);

@@ -9,9 +9,14 @@
  * Data model (see todo.md §5): MTG keyed by Archidekt link, Geschenke keyed by
  * person slug. The two modes share this service; the adapter + string table
  * switch with the mode.
+ *
+ * Concurrency: every `load()` bumps a generation counter; a load whose
+ * generation is stale (a mode/feature/key switch happened while it was in
+ * flight) bails before touching state — so a slow load can never overwrite a
+ * newer mode's data (or persist the wrong feature's lists).
  */
 
-import { Injectable, OnDestroy, signal, computed } from '@angular/core';
+import { Injectable, OnDestroy, signal, computed, inject } from '@angular/core';
 import {
   SwipeItem,
   SwipeSession,
@@ -21,9 +26,10 @@ import {
   createSession,
   MODES,
   itemName,
+  normalizeName,
 } from '../core';
 import type { CardData } from '../core/model/item';
-import { ModeAdapter } from './adapter';
+import type { AppView, DeckMeta, ModeAdapter, PersonMeta } from './adapter';
 import { mtgAdapter } from './mtg-adapter';
 import { geschenkeAdapter } from './geschenke-adapter';
 import { fetchJSON } from './fetch';
@@ -36,6 +42,7 @@ import {
   setStoredGeschenkePerson,
 } from './storage';
 import { Mode, ModeStrings, STRINGS } from '../i18n/strings';
+import { UiService } from '../ui/ui.service';
 
 export type { Mode };
 
@@ -50,10 +57,10 @@ export interface AppState {
   personKey: string | null;
   decks: string[];
   people: string[];
-  meta: Record<string, any>;
-  deckMeta: Record<string, any>;
-  currentMap: Record<string, any[]>;
-  suggestedMap: Record<string, any[]>;
+  meta: Record<string, PersonMeta>;
+  deckMeta: Record<string, DeckMeta>;
+  currentMap: Record<string, SwipeItem[]>;
+  suggestedMap: Record<string, SwipeItem[]>;
   currentCards: SwipeItem[];
   deckCards: SwipeItem[];
   givenCards: SwipeItem[];
@@ -63,7 +70,6 @@ export interface AppState {
   animating: boolean;
   zoomed: boolean;
   wasZoomed: boolean;
-  lastOverCard: { x: number; y: number } | null;
   loading: boolean;
   error: { title: string; message: string } | null;
 }
@@ -80,17 +86,28 @@ export interface PickerItem {
 }
 
 /**
- * The swipe delay (ms) — matches the reference fly-off transition (0.34s).
+ * The swipe delay (ms) — matches the stage fly-off transition (0.34s).
  */
-const SWIPE_MS = 330;
+export const SWIPE_MS = 340;
 
 /**
  * Toast lifetime (ms) — matches the reference (2400ms).
  */
 const TOAST_MS = 2400;
 
+/**
+ * A toast entry — the list is replaced (not appended), so `@for … track id`
+ * re-creates the DOM node and the enter animation replays on every message.
+ */
+export interface Toast {
+  message: string;
+  id: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class DataService implements OnDestroy {
+  private readonly ui = inject(UiService);
+
   /* ── reactive state ─────────────────────────────────────────── */
   private readonly _state = signal<AppState>(this.getInitialState());
   readonly state = this._state.asReadonly();
@@ -100,18 +117,19 @@ export class DataService implements OnDestroy {
 
   private readonly _revision = signal(0);
 
-  private readonly _swipeDirection = signal<SwipeDecision | null>(null);
-  readonly swipeDirection = this._swipeDirection.asReadonly();
-
-  private readonly _toast = signal<{ message: string; id: number } | null>(null);
-  readonly toast = this._toast.asReadonly();
+  private readonly _toasts = signal<Toast[]>([]);
+  readonly toasts = this._toasts.asReadonly();
+  readonly toast = computed<Toast | null>(() => this._toasts()[0] ?? null);
 
   /* ── non-signal internals ───────────────────────────────────── */
   private _session: SwipeSession | null = null;
   private readonly _cache = new Map<string, CardData>();
+  private readonly _cardInflight = new Map<string, Promise<CardData | null>>();
   private _swipeTimer: ReturnType<typeof setTimeout> | null = null;
   private _toastTimer: ReturnType<typeof setTimeout> | null = null;
   private _toastCounter = 0;
+  /** Bumped on every load(); stale loads bail out of their continuations. */
+  private _loadGen = 0;
 
   private readonly adapters: Record<Mode, ModeAdapter> = {
     mtg: mtgAdapter,
@@ -147,12 +165,6 @@ export class DataService implements OnDestroy {
       out.push(next);
     }
     return out;
-  });
-
-  /** True once a session exists (i.e. data has loaded at least once). */
-  readonly hasSession = computed<boolean>(() => {
-    this._revision();
-    return !!this._session;
   });
 
   /**
@@ -260,7 +272,6 @@ export class DataService implements OnDestroy {
       animating: false,
       zoomed: false,
       wasZoomed: false,
-      lastOverCard: null,
       loading: false,
       error: null,
     };
@@ -272,11 +283,10 @@ export class DataService implements OnDestroy {
   }
 
   /**
-   * Builds the plain object view the mode adapters read from (they are written
-   * against the reference `app` shape). Only used for reads — key mutation goes
-   * through setMode/setFeature/switchKey.
+   * Builds the plain object view the mode adapters read from. Reads only —
+   * key mutation goes through setMode/setFeature/switchKey.
    */
-  private appView(): any {
+  private appView(): AppView {
     const s = this._state();
     return {
       feature: s.feature,
@@ -300,58 +310,66 @@ export class DataService implements OnDestroy {
   /**
    * Loads the data for the active mode. Called on init and after any
    * key/feature/mode switch. Errors surface through the `error` signal.
+   *
+   * Concurrent calls are serialized by generation: only the newest load may
+   * write state (an in-flight older load bails as soon as it notices).
    */
   async load(): Promise<void> {
+    const gen = ++this._loadGen;
     const mode = this._mode();
     this._state.update((s) => ({ ...s, loading: true, error: null }));
     try {
       if (mode === 'mtg') {
-        await this.loadMtg();
+        await this.loadMtg(gen);
       } else {
-        await this.loadGeschenke();
+        await this.loadGeschenke(gen);
       }
     } catch (err: any) {
-      const strings = STRINGS[mode];
+      if (gen !== this._loadGen) return; // superseded — a newer load owns the state
+      const strings = STRINGS[this._mode()];
       this._state.update((s) => ({
         ...s,
         error: { title: strings.overlayTitle, message: String((err && err.message) || err) },
       }));
     } finally {
-      this._state.update((s) => ({ ...s, loading: false }));
+      if (gen === this._loadGen) {
+        this._state.update((s) => ({ ...s, loading: false }));
+      }
     }
   }
 
-  private async loadMtg(): Promise<void> {
+  private async loadMtg(gen: number): Promise<void> {
     const adapter = mtgAdapter;
     const ep = adapter.endpoints(this._state().feature);
+    const sharedDeckList = '/mtg/suggestions.json'; // always the base file
     const results = await Promise.all([
       fetchJSON(ep.suggestions),
       fetchJSON(ep.suggested),
       fetchJSON(ep.liked),
-      fetchJSON('/mtg/suggestions.json'), // shared deck list (always)
+      // When the feature endpoints ARE the shared file, reuse the first fetch.
+      ep.suggestions === sharedDeckList ? null : fetchJSON(sharedDeckList),
     ]);
-    const [suggestionsFile, suggestedFile, likedFile, deckFile] = results;
+    if (gen !== this._loadGen) return; // superseded mid-flight
+    const [suggestionsFile, suggestedFile, likedFile, deckResult] = results;
+    const deckFile = deckResult ?? suggestionsFile;
 
     const deckSection = (deckFile && deckFile.deck) || {};
-    const deckMeta = (deckFile && deckFile.meta) || {};
+    const deckMeta: Record<string, DeckMeta> = (deckFile && deckFile.meta) || {};
     const decks = Object.keys(deckSection).sort();
     if (!decks.length) {
       throw new Error('No deck loaded yet — run scripts/load-deck.mjs with an Archidekt URL');
     }
 
-    const current = (suggestionsFile && suggestionsFile.current) || {};
-    const suggested = (suggestedFile && suggestedFile.suggested) || {};
-    const liked = (likedFile && likedFile.liked) || {};
+    const current: Record<string, SwipeItem[]> = (suggestionsFile && suggestionsFile.current) || {};
+    const suggested: Record<string, SwipeItem[]> = (suggestedFile && suggestedFile.suggested) || {};
+    const liked: Record<string, SwipeItem[]> = (likedFile && likedFile.liked) || {};
 
     let archLink = this._state().archLink;
     if (!archLink || decks.indexOf(archLink) === -1) {
       const stored = getStoredMtgDeck();
-      const view = {
-        decks,
-        currentMap: current,
-        suggestedMap: suggested,
-        archLink: this._state().archLink,
-      };
+      // The stale key is excluded from the candidate view (archLink: null), so
+      // the fallback can never re-select a key without data.
+      const view: AppView = { ...this.appView(), decks, currentMap: current, suggestedMap: suggested, deckMeta, archLink: null };
       const candidates = adapter.pickerCandidates(view);
       const fallback = candidates[0] || decks[0];
       archLink = stored && decks.indexOf(stored) !== -1 ? stored : fallback;
@@ -379,16 +397,17 @@ export class DataService implements OnDestroy {
     this.buildSession();
   }
 
-  private async loadGeschenke(): Promise<void> {
+  private async loadGeschenke(gen: number): Promise<void> {
     const results = await Promise.all([
       fetchJSON('/geschenke/suggestions.json'),
       fetchJSON('/geschenke/suggested.json'),
       fetchJSON('/geschenke/liked.json'),
     ]);
+    if (gen !== this._loadGen) return; // superseded mid-flight
     const [suggestionsFile, suggestedFile, likedFile] = results;
 
-    const meta = (suggestionsFile && suggestionsFile.meta) || {};
-    const given = (suggestionsFile && suggestionsFile.given) || {};
+    const meta: Record<string, PersonMeta> = (suggestionsFile && suggestionsFile.meta) || {};
+    const given: Record<string, SwipeItem[]> = (suggestionsFile && suggestionsFile.given) || {};
     const people = Object.keys(meta).sort((a, b) => {
       const an = (meta[a] && meta[a].name) || a;
       const bn = (meta[b] && meta[b].name) || b;
@@ -398,19 +417,15 @@ export class DataService implements OnDestroy {
       throw new Error('Keine Person geladen — führe "node scripts/add-person.mjs --name …" aus');
     }
 
-    const current = (suggestionsFile && suggestionsFile.current) || {};
-    const suggested = (suggestedFile && suggestedFile.suggested) || {};
-    const liked = (likedFile && likedFile.liked) || {};
+    const current: Record<string, SwipeItem[]> = (suggestionsFile && suggestionsFile.current) || {};
+    const suggested: Record<string, SwipeItem[]> = (suggestedFile && suggestedFile.suggested) || {};
+    const liked: Record<string, SwipeItem[]> = (likedFile && likedFile.liked) || {};
 
     let personKey = this._state().personKey;
     if (!personKey || people.indexOf(personKey) === -1) {
       const stored = getStoredGeschenkePerson();
-      const view = {
-        people,
-        currentMap: current,
-        suggestedMap: suggested,
-        personKey: this._state().personKey,
-      };
+      // The stale key is excluded from the candidate view (personKey: null).
+      const view: AppView = { ...this.appView(), people, currentMap: current, suggestedMap: suggested, meta, personKey: null };
       const candidates = geschenkeAdapter.pickerCandidates(view);
       const fallback = candidates[0] || people[0];
       personKey = stored && people.indexOf(stored) !== -1 ? stored : fallback;
@@ -425,8 +440,8 @@ export class DataService implements OnDestroy {
     // The frontend keeps a merged view (deduped case-insensitively by name).
     const mergedSeen = new Set<string>();
     const suggestedMerged: SwipeItem[] = [];
-    notLiked.concat(likedList).forEach((gift: any) => {
-      const key = String((gift && gift.name) || '').trim().toLowerCase();
+    notLiked.concat(likedList).forEach((gift) => {
+      const key = normalizeName(itemName(gift));
       if (!key || mergedSeen.has(key)) return;
       mergedSeen.add(key);
       suggestedMerged.push(gift);
@@ -477,48 +492,52 @@ export class DataService implements OnDestroy {
   /* ── persistence ────────────────────────────────────────────── */
   /**
    * Saves currentCards / suggested / liked through the adapter. Failures
-   * surface as toasts (never block the UI), mirroring the reference.
+   * surface as a single toast (never block the UI), mirroring the reference.
    */
   private persist(): void {
     const adapter = this.adapter();
     const app = this.appView();
     const strings = STRINGS[this._mode()];
-    adapter
-      .saveCurrentCards(app)
-      .catch((err) => this.showToast(strings.saveFailed(String((err && err.message) || err))));
-    adapter
-      .saveSuggested(app)
-      .catch((err) => this.showToast(strings.saveFailed(String((err && err.message) || err))));
-    adapter
-      .saveLiked(app)
-      .catch((err) => this.showToast(strings.saveFailed(String((err && err.message) || err))));
+    Promise.allSettled([
+      adapter.saveCurrentCards(app),
+      adapter.saveSuggested(app),
+      adapter.saveLiked(app),
+    ]).then((results) => {
+      const failed = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+      if (failed) this.showToast(strings.saveFailed(String((failed.reason && failed.reason.message) || failed.reason)));
+    });
   }
 
   /* ── swipe ──────────────────────────────────────────────────── */
   /**
    * Decides the current card (like / nope): advances the session, prunes the
    * current list, updates suggested/liked, persists, and renders the next card
-   * after the fly-off animation.
+   * after the fly-off animation. Returns false when the decision was not
+   * consumed (busy / empty pool) so callers can undo side effects.
    */
-  decide(decision: SwipeDecision): void {
+  decide(decision: SwipeDecision): boolean {
     const s = this._state();
-    if (s.animating) return;
+    if (s.animating) return false;
     const session = this._session;
-    if (!session) return;
+    if (!session) return false;
     const card = session.current();
-    if (!card) return;
+    if (!card) return false;
 
     const mode = this._mode();
     const wasZoomed = s.wasZoomed;
 
+    let result;
     this._state.update((st) => ({ ...st, animating: true, wasZoomed: false }));
-    this._swipeDirection.set(decision);
-
-    const result = session.swipe(decision);
+    try {
+      result = session.swipe(decision);
+    } catch (err) {
+      // e.g. a non like/nope decision — never leave the app wedged.
+      this._state.update((st) => ({ ...st, animating: false, wasZoomed }));
+      return false;
+    }
     if (!result) {
-      this._state.update((st) => ({ ...st, animating: false }));
-      this._swipeDirection.set(null);
-      return;
+      this._state.update((st) => ({ ...st, animating: false, wasZoomed }));
+      return false;
     }
 
     const resultName = result.card;
@@ -550,12 +569,12 @@ export class DataService implements OnDestroy {
     this._swipeTimer = setTimeout(() => {
       this._swipeTimer = null;
       this._state.update((st) => ({ ...st, animating: false }));
-      this._swipeDirection.set(null);
       this._revision.update((v) => v + 1);
       if (wasZoomed && this._session && !this._session.isEmpty()) {
         this.toggleZoom();
       }
     }, SWIPE_MS);
+    return true;
   }
 
   /**
@@ -576,22 +595,25 @@ export class DataService implements OnDestroy {
 
     const mode = this._mode();
     const cardName = itemName(card);
+    const normalized = normalizeName(cardName);
     const state = this._state();
     const entry = state.undoStack[state.undoStack.length - 1];
     const undoStack = state.undoStack.slice(0, -1);
     const currentCards = state.currentCards.slice();
     const insertIndex =
-      entry && entry.name === cardName
+      entry && normalizeName(entry.name) === normalized
         ? Math.min(entry.index, currentCards.length)
         : currentCards.length;
     currentCards.splice(insertIndex, 0, mode === 'mtg' ? cardName : card);
 
+    // Compare normalized so whitespace variants in hand-edited data cannot
+    // leave a ghost entry behind in suggested/liked.
     this._state.update((st) => ({
       ...st,
       undoStack,
       currentCards,
-      suggested: st.suggested.filter((item) => itemName(item) !== cardName),
-      liked: st.liked.filter((item) => itemName(item) !== cardName),
+      suggested: st.suggested.filter((item) => normalizeName(itemName(item)) !== normalized),
+      liked: st.liked.filter((item) => normalizeName(itemName(item)) !== normalized),
     }));
     this._revision.update((v) => v + 1);
 
@@ -628,6 +650,7 @@ export class DataService implements OnDestroy {
 
     setStoredMode(mode);
     this._mode.set(mode);
+    this.closeOverlays();
     this.resetTransient();
     this._state.update(() => this.getInitialState());
     await this.load();
@@ -635,6 +658,7 @@ export class DataService implements OnDestroy {
 
   async setFeature(feature: 'cards' | 'commanders'): Promise<void> {
     if (feature === this._state().feature) return;
+    this.closeOverlays();
     this.resetTransient();
     this._state.update((s) => ({ ...s, feature, animating: false, zoomed: false, wasZoomed: false }));
     await this.load();
@@ -642,6 +666,7 @@ export class DataService implements OnDestroy {
 
   async switchKey(key: string): Promise<void> {
     if (key === this.currentKey()) return;
+    this.closeOverlays();
     this.resetTransient();
     if (this._mode() === 'mtg') {
       setStoredMtgDeck(key);
@@ -653,29 +678,47 @@ export class DataService implements OnDestroy {
     await this.load();
   }
 
+  /** Closes panels / preview / picker like the reference does on a switch. */
+  private closeOverlays(): void {
+    this.ui.closePanels();
+    this.ui.hidePreview();
+    this.ui.setPickerMenuOpen(false);
+  }
+
   /** Clears timers, cache and session before a reload (mode/key/feature switch). */
   private resetTransient(): void {
     this.clearSwipeTimer();
     this._cache.clear();
+    this._cardInflight.clear();
     this._session = null;
-    this._swipeDirection.set(null);
     this._revision.update((v) => v + 1);
   }
 
   /* ── card data (mtg) ────────────────────────────────────────── */
   /**
-   * Fetches card data: server proxy first, Scryfall fallback, cached by name.
+   * Fetches card data: server proxy first, Scryfall fallback, cached by
+   * normalized name. Concurrent calls for the same name share one request.
    */
   async fetchCardData(name: string): Promise<CardData | null> {
-    if (this._cache.has(name)) return this._cache.get(name)!;
-    let result = await this.fetchCardDataViaServer(name);
-    if (!result) result = await this.fetchCardDataFromScryfall(name);
-    if (result) this._cache.set(name, result);
-    return result;
+    const key = normalizeName(name);
+    if (this._cache.has(key)) return this._cache.get(key)!;
+
+    let pending = this._cardInflight.get(key);
+    if (!pending) {
+      pending = (async () => {
+        let result = await this.fetchCardDataViaServer(name);
+        if (!result) result = await this.fetchCardDataFromScryfall(name);
+        if (result) this._cache.set(key, result);
+        return result;
+      })();
+      this._cardInflight.set(key, pending);
+      pending.finally(() => this._cardInflight.delete(key));
+    }
+    return pending;
   }
 
   getCachedCard(name: string): CardData | undefined {
-    return this._cache.get(name);
+    return this._cache.get(normalizeName(name));
   }
 
   private async fetchCardDataViaServer(name: string): Promise<CardData | null> {
@@ -714,9 +757,14 @@ export class DataService implements OnDestroy {
   }
 
   /* ── copy + toast ───────────────────────────────────────────── */
-  async copyCardName(name: string): Promise<void> {
+  /**
+   * Copies a single item in the mode's copy format (mtg `1x <name>`,
+   * geschenke `- <name>`) — the format the spec requires for row clicks.
+   */
+  async copyItem(item: SwipeItem): Promise<void> {
     const strings = STRINGS[this._mode()];
-    const ok = await writeClipboard(name);
+    const name = itemName(item);
+    const ok = await writeClipboard(MODES[this._mode()].formatCopyText([item]));
     this.showToast(ok ? strings.copiedOne(name) : strings.copyFailed);
   }
 
@@ -747,11 +795,13 @@ export class DataService implements OnDestroy {
   showToast(message: string): void {
     this._toastCounter += 1;
     const id = this._toastCounter;
-    this._toast.set({ message, id });
+    // Replace the single toast slot with a fresh entry (new id → the UI
+    // re-creates the node and replays the enter animation).
+    this._toasts.set([{ message, id }]);
     if (this._toastTimer) clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => {
       this._toastTimer = null;
-      this._toast.set(null);
+      this._toasts.set([]);
     }, TOAST_MS);
   }
 
@@ -759,27 +809,20 @@ export class DataService implements OnDestroy {
     this._state.update((s) => ({ ...s, error: null }));
   }
 
-  /* ── legacy shims (removed once the UI layer lands) ─────────── */
+  /* ── shell shims ─────────────────────────────────────────────── */
   getMode(): Mode {
     return this._mode();
-  }
-
-  getState(): AppState {
-    return this._state();
   }
 
   updateState(updater: (state: AppState) => AppState): void {
     this._state.update(updater);
   }
-
-  loadModeData(): Promise<void> {
-    return this.load();
-  }
 }
 
 /**
  * Writes text to the clipboard: the async Clipboard API first, with the
- * `execCommand` fallback the reference uses.
+ * `execCommand` fallback the reference uses. Returns whether the text actually
+ * made it into the clipboard.
  */
 async function writeClipboard(text: string): Promise<boolean> {
   try {
@@ -791,9 +834,9 @@ async function writeClipboard(text: string): Promise<boolean> {
       textarea.value = text;
       document.body.appendChild(textarea);
       textarea.select();
-      document.execCommand('copy');
+      const ok = document.execCommand('copy') === true;
       document.body.removeChild(textarea);
-      return true;
+      return ok;
     } catch {
       return false;
     }

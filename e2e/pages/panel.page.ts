@@ -38,6 +38,11 @@ export class PanelPage {
     await this.copyButton.click();
   }
 
+  /** Clicks the row at `index` inside the open panel (copies one item). */
+  async clickRow(index: number) {
+    await this.openPanel.locator('.match-row').nth(index).click();
+  }
+
   async close() {
     await this.closeButton.click();
   }

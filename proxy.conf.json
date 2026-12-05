@@ -1,0 +1,12 @@
+{
+  "/mtg": {
+    "target": "http://localhost:4173",
+    "secure": false,
+    "changeOrigin": true
+  },
+  "/geschenke": {
+    "target": "http://localhost:4173",
+    "secure": false,
+    "changeOrigin": true
+  }
+}

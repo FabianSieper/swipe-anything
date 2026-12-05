@@ -60,7 +60,7 @@ import { ModeSelectComponent } from './ui/mode-select/mode-select.component';
       <swipe-preview />
       <swipe-mode-select />
 
-      @if (toast(); as t) {
+      @for (t of toasts(); track t.id) {
         <div class="toast show" role="status">{{ t.message }}</div>
       }
 
@@ -84,7 +84,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('cursor') cursorRef?: ElementRef<HTMLDivElement>;
   @ViewChild(StageComponent) stageRef?: StageComponent;
 
-  readonly toast = computed(() => this.data.toast());
+  readonly toasts = computed(() => this.data.toasts());
   readonly error = computed(() => this.data.error());
 
   /* rAF-throttled pointer (keeps the typography effect from firing per move) */
@@ -151,6 +151,8 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   /* ── global keyboard shortcuts ──────────────────────────────── */
   @HostListener('window:keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
+    // The start-up mode-select screen owns the keyboard (it is a modal dialog).
+    if (!this.ui.modeSelectDismissed()) return;
     // The picker menu owns its keys while open.
     if (this.ui.pickerMenuOpen()) return;
 
@@ -180,16 +182,19 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
       event.preventDefault();
       this.stageRef?.decide('nope');
     } else if (event.key === 'Escape') {
-      this.ui.closePanels();
-      this.ui.hidePreview();
-      this.data.dismissError();
+      // Close the topmost overlay first: preview → panels → error.
+      if (this.ui.preview()) this.ui.hidePreview();
+      else if (this.ui.anyPanelOpen()) this.ui.closePanels();
+      else this.data.dismissError();
     }
   }
 
   /** Swipe while zoomed: remember it, close, decide, re-zoom on the next card. */
   private zoomSwipe(decision: 'like' | 'nope'): void {
+    const stage = this.stageRef;
+    if (!stage || stage.busy()) return; // never leave `wasZoomed` stuck
     this.data.updateState((s) => ({ ...s, wasZoomed: true }));
     this.data.closeZoom();
-    this.stageRef?.decide(decision);
+    stage.decide(decision);
   }
 }

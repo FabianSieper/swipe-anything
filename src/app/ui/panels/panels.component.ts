@@ -28,7 +28,7 @@ interface RowArt {
     <aside class="panel" [class.open]="ui.likedPanelOpen()" [attr.aria-hidden]="!ui.likedPanelOpen()">
       <div class="panel-head">
         <h3>{{ likedTitle() }}</h3>
-        <button class="close" type="button" aria-label="Close" (click)="ui.closePanels()">✕</button>
+        <button class="close" type="button" [attr.aria-label]="strings().closeButton" (click)="ui.closePanels()">✕</button>
       </div>
       <div class="panel-body">
         @if (data.liked().length === 0) {
@@ -42,10 +42,12 @@ interface RowArt {
               (mouseleave)="ui.hidePreview()"
             >
               @if (isMtg()) {
-                <img class="match-img" [src]="rowArt(item)?.image ?? ''" [hidden]="!rowArt(item)?.image" alt="" />
+                @if (rowArt(item)?.image; as art) {
+                  <img class="match-img" [src]="art" alt="" />
+                }
                 <div class="info">
                   <strong>{{ nameOf(item) }}</strong>
-                  <small>{{ rowArt(item)?.typeLine ?? 'loading …' }}</small>
+                  <small>{{ rowSubtitle(item) }}</small>
                 </div>
               } @else {
                 <span class="match-glyph">🎁</span>
@@ -70,7 +72,7 @@ interface RowArt {
     <aside class="panel left" [class.open]="ui.suggestedPanelOpen()" [attr.aria-hidden]="!ui.suggestedPanelOpen()">
       <div class="panel-head">
         <h3>{{ suggestedTitle() }}</h3>
-        <button class="close" type="button" aria-label="Close" (click)="ui.closePanels()">✕</button>
+        <button class="close" type="button" [attr.aria-label]="strings().closeButton" (click)="ui.closePanels()">✕</button>
       </div>
       <div class="panel-body">
         @if (data.suggested().length === 0) {
@@ -84,10 +86,12 @@ interface RowArt {
               (mouseleave)="ui.hidePreview()"
             >
               @if (isMtg()) {
-                <img class="match-img" [src]="rowArt(item)?.image ?? ''" [hidden]="!rowArt(item)?.image" alt="" />
+                @if (rowArt(item)?.image; as art) {
+                  <img class="match-img" [src]="art" alt="" />
+                }
                 <div class="info">
                   <strong>{{ nameOf(item) }}</strong>
-                  <small>{{ rowArt(item)?.typeLine ?? 'loading …' }}</small>
+                  <small>{{ rowSubtitle(item) }}</small>
                 </div>
               } @else {
                 <span class="match-glyph">🎁</span>
@@ -128,19 +132,28 @@ export class PanelsComponent implements OnDestroy {
 
   /** Names already requested (plain set — not read by the effect, no cycle). */
   private readonly fetched = new Set<string>();
+  /** Names whose fetch failed — the row shows the "no data" hint instead. */
+  private readonly failed = new Set<string>();
   private readonly fillEffect: ReturnType<typeof effect>;
+  private readonly resetEffect: ReturnType<typeof effect>;
+  private lastScope = '';
 
   constructor(public readonly data: DataService, public readonly ui: UiService) {
-    // Lazily fill card art for every visible row (mtg only).
+    // Lazily fill card art for every row — but only while a panel is open
+    // (the legacy filled rows on open, not eagerly on load).
     this.fillEffect = effect(() => {
-      if (!this.isMtg()) return;
+      if (!this.isMtg() || !this.ui.anyPanelOpen()) return;
       const items = [...this.data.liked(), ...this.data.suggested()];
       for (const item of items) {
         const name = itemName(item);
         if (!name || this.fetched.has(name)) continue;
         this.fetched.add(name);
         void this.data.fetchCardData(name).then((card) => {
-          if (!card) return;
+          if (!card) {
+            this.failed.add(name);
+            this.rowArtMap.update((map) => ({ ...map, [name]: { image: null, typeLine: '' } }));
+            return;
+          }
           this.rowArtMap.update((map) => ({
             ...map,
             [name]: { image: card.image, typeLine: card.typeLine || '' },
@@ -148,10 +161,21 @@ export class PanelsComponent implements OnDestroy {
         });
       }
     });
+
+    // Clear the art cache whenever the active mode / feature / key changes.
+    this.resetEffect = effect(() => {
+      const scope = this.data.getMode() + '|' + this.data.feature() + '|' + (this.data.currentKey() ?? '');
+      if (scope === this.lastScope) return;
+      this.lastScope = scope;
+      this.fetched.clear();
+      this.failed.clear();
+      this.rowArtMap.set({});
+    });
   }
 
   ngOnDestroy(): void {
     this.fillEffect.destroy();
+    this.resetEffect.destroy();
   }
 
   nameOf(item: SwipeItem): string {
@@ -166,12 +190,21 @@ export class PanelsComponent implements OnDestroy {
     return this.rowArtMap()[itemName(item)];
   }
 
+  /** Type line while loading, "no data" when the fetch failed, '' otherwise. */
+  rowSubtitle(item: SwipeItem): string {
+    const name = itemName(item);
+    const art = this.rowArtMap()[name];
+    if (!art) return 'loading …';
+    if (!art.image && this.failed.has(name)) return this.data.strings().noArtData;
+    return art.typeLine;
+  }
+
   trackBy(item: SwipeItem, index: number): string {
     return itemName(item) + ':' + index;
   }
 
   copyRow(item: SwipeItem): void {
-    void this.data.copyCardName(itemName(item));
+    void this.data.copyItem(item);
   }
 
   onRowHover(event: MouseEvent, item: SwipeItem): void {

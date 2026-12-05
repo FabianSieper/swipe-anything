@@ -2,17 +2,24 @@
  * Geschenke mode adapter — gift ideas (keyed by person slug).
  */
 
-import type { ModeAdapter, ModeEndpoints } from './adapter';
+import type { AppView, ModeAdapter, ModeEndpoints } from './adapter';
+import type { SwipeItem, SwipeItemObject } from '../core/model/item';
 import { postJSON } from './fetch';
+
+/**
+ * Normalizes a gift for case-insensitive comparison.
+ */
+function giftKey(gift: SwipeItem): string {
+  const obj = (typeof gift === 'string' ? { name: gift } : gift) as SwipeItemObject;
+  return String((obj && obj.name) || '').trim().toLowerCase();
+}
 
 /**
  * Helper to check if a gift is liked.
  */
-function isLiked(app: any, gift: any): boolean {
-  const key = String((gift && gift.name) || '').trim().toLowerCase();
-  return app.liked.some((g: any) => {
-    return String((g && g.name) || '').trim().toLowerCase() === key;
-  });
+function isLiked(app: AppView, gift: SwipeItem): boolean {
+  const key = giftKey(gift);
+  return app.liked.some((g) => giftKey(g) === key);
 }
 
 /**
@@ -20,8 +27,6 @@ function isLiked(app: any, gift: any): boolean {
  */
 export const geschenkeAdapter: ModeAdapter = {
   id: 'geschenke',
-
-  storageKey: 'swipe-geschenke-person',
 
   endpoints(): ModeEndpoints {
     return {
@@ -34,20 +39,12 @@ export const geschenkeAdapter: ModeAdapter = {
     };
   },
 
-  currentKey(app: any): string | null {
-    return app.personKey;
-  },
-
-  pickerKeys(app: any): string[] {
-    return app.people;
-  },
-
-  pickerLabel(app: any, key: string): string {
+  pickerLabel(app: AppView, key: string): string {
     const meta = app.meta[key] || {};
     return (meta.name && String(meta.name).trim()) || key;
   },
 
-  pickerMeta(app: any, key: string): string {
+  pickerMeta(app: AppView, key: string): string {
     const meta = app.meta[key] || {};
     const parts: string[] = [];
     if (meta.occasion) parts.push(String(meta.occasion));
@@ -55,7 +52,7 @@ export const geschenkeAdapter: ModeAdapter = {
     return parts.join(' · ');
   },
 
-  pickerInitials(app: any, key: string): string {
+  pickerInitials(app: AppView, key: string): string {
     const name = String(geschenkeAdapter.pickerLabel(app, key)).trim();
     const words = name.split(/\s+/).filter(Boolean);
     if (!words.length) return '?';
@@ -63,8 +60,8 @@ export const geschenkeAdapter: ModeAdapter = {
     return (words[0][0] + words[words.length - 1][0]).toUpperCase();
   },
 
-  pickerCandidates(app: any): string[] {
-    const out = app.people.filter((key: string) => {
+  pickerCandidates(app: AppView): string[] {
+    const out = app.people.filter((key) => {
       const current = app.currentMap[key] || [];
       const suggested = app.suggestedMap[key] || [];
       return current.length > 0 || suggested.length > 0;
@@ -73,25 +70,21 @@ export const geschenkeAdapter: ModeAdapter = {
     return out;
   },
 
-  saveCurrentCards(app: any): Promise<any> {
+  saveCurrentCards(app: AppView): Promise<unknown> {
     return postJSON('/geschenke/suggestions', { key: app.personKey, cards: app.currentCards }, '/geschenke/suggestions');
   },
 
-  saveSuggested(app: any): Promise<any> {
+  saveSuggested(app: AppView): Promise<unknown> {
     /* suggested.json holds only not-liked gifts (disjoint from liked.json) */
-    const notLiked = app.suggested.filter((gift: any) => !isLiked(app, gift));
+    const notLiked = app.suggested.filter((gift) => !isLiked(app, gift));
     return postJSON('/geschenke/suggested', { key: app.personKey, suggested: notLiked }, '/geschenke/suggested');
   },
 
-  saveLiked(app: any): Promise<any> {
+  saveLiked(app: AppView): Promise<unknown> {
     return postJSON('/geschenke/liked', { key: app.personKey, liked: app.liked }, '/geschenke/liked');
   },
 
-  isKeyActive(app: any, key: string): boolean {
+  isKeyActive(app: AppView, key: string): boolean {
     return key === app.personKey;
-  },
-
-  setKey(app: any, key: string): void {
-    app.personKey = key;
   },
 };

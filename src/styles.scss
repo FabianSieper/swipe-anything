@@ -80,6 +80,8 @@ button {
   height: 100%;
   z-index: 0;
   display: block;
+  /* The water press needs raw pointer events (no browser gesture takeover). */
+  touch-action: none;
 }
 
 /* Soft edge darkening ( complements the in-scene vignette ) */
@@ -541,6 +543,18 @@ button {
   border: 1px solid rgba(255, 255, 255, 0.8);
   box-shadow: 0 30px 60px rgba(90, 70, 66, 0.22);
   overflow: hidden;
+  /* The card is dragged as one unit — never let the browser start a native
+     image/text drag or a selection mid-swipe. */
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.card img {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
 }
 
 .card.ghost {

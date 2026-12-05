@@ -10,6 +10,7 @@
  */
 
 import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { createArches, createSteps, createSkyWindows } from './arches';
 import { createCursorWater, updateCursorWater, type CursorWaterState } from './cursor-water';
 import { createSphere, updateSphere, type SphereState } from './sphere';
@@ -72,13 +73,15 @@ export function createScene(config: SceneConfig): SceneState {
   camera.position.copy(CAMERA_HOME);
   camera.lookAt(CAMERA_TARGET);
 
-  const ambient = new THREE.AmbientLight(0xffffff, 0.9);
+  // Lighting — matches the reference template's applied palette (soft, even,
+  // no harsh dark undersides): full ambient + warm-white hemisphere fill.
+  const ambient = new THREE.AmbientLight(0xffffff, 1.0);
   scene.add(ambient);
 
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.85);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xe7e7e7, 0.9);
   scene.add(hemi);
 
-  const moonLight = new THREE.DirectionalLight(0xffffff, 1.5);
+  const moonLight = new THREE.DirectionalLight(0xffffff, 1.2);
   moonLight.position.set(-12, 18, 10);
   scene.add(moonLight);
 
@@ -88,11 +91,11 @@ export function createScene(config: SceneConfig): SceneState {
   createSkyWindows(scene);
 
   // Elements
-  const water = createCursorWater(scene, width, height);
+  const water = createCursorWater(scene);
   const sphere = createSphere(scene);
   const grass = createGrass(scene);
   const sky = createSky(scene);
-  const petals = createPetals(scene);
+  const petals = createPetals(scene, renderer.getPixelRatio());
   const post = createPostProcessing(renderer, scene, camera, width, height);
 
   return {
@@ -155,6 +158,11 @@ export function disposeScene(state: SceneState): void {
   state.post.dispose();
 
   state.scene.traverse((obj) => {
+    // Reflectors own a render target that the generic traverse cannot reach.
+    if (obj instanceof Reflector) {
+      obj.dispose();
+      return;
+    }
     const mesh = obj as THREE.Mesh;
     if (mesh.geometry) mesh.geometry.dispose();
     const material = mesh.material as THREE.Material | THREE.Material[] | undefined;

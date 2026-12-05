@@ -79,7 +79,7 @@ const CompositeShader = {
       vec3 color = vec3(r, g, b);
 
       // Film grain — animated per-pixel noise.
-      float grain = random(uv * uResolution + mod(uTime, 100.0)) - 0.5;
+      float grain = random(uv * uResolution + uTime) - 0.5;
       color += grain * uGrainIntensity;
 
       // Vignette — darken the corners.
@@ -105,6 +105,11 @@ export function createPostProcessing(
   composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   composer.setSize(width, height);
 
+  // The renderer's `antialias: true` is a no-op once the scene renders into
+  // the composer's render targets — enable MSAA on them instead (WebGL2).
+  composer.renderTarget1.samples = 4;
+  composer.renderTarget2.samples = 4;
+
   composer.addPass(new RenderPass(scene, camera));
 
   const compositePass = new ShaderPass(CompositeShader);
@@ -123,7 +128,10 @@ export function createPostProcessing(
     },
 
     update(deltaTime: number): void {
-      compositePass.uniforms['uTime'].value += deltaTime;
+      // Wrap the clock so the float32 uniform keeps full precision over long
+      // sessions (grain re-rolls every frame anyway, so the wrap is unseen).
+      compositePass.uniforms['uTime'].value =
+        (compositePass.uniforms['uTime'].value + deltaTime) % (200 * Math.PI);
     },
 
     render(): void {

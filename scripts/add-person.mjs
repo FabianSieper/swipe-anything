@@ -1,4 +1,4 @@
-/* Creates (or updates) a person in dist/geschenke/suggestions.json — the metadata the app
+/* Creates (or updates) a person in data/geschenke/suggestions.json — the metadata the app
  * and the LLM skill use to craft gift ideas. Analogous to swipe-anything's
  * load-deck.mjs (which writes deck + meta directly into the file).
  *
@@ -54,7 +54,7 @@ if (!key) {
   process.exit(1);
 }
 
-const outPath = join(root, "dist", "geschenke", "suggestions.json");
+const outPath = join(root, "data", "geschenke", "suggestions.json");
 let file = { version: 1, current: {}, given: {}, meta: {} };
 try {
   file = JSON.parse(await readFile(outPath, "utf8"));

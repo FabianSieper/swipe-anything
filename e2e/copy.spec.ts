@@ -1,15 +1,16 @@
 /**
- * E2E tests — copy list functionality.
+ * E2E tests — copy functionality.
  *
  * Both modes use the same `1x <name>` / `- <name>` copy formats as the
  * reference (mtg: "1x", geschenke: "-"), so each list is exercised in its
- * natural mode after one swipe has filled it.
+ * natural mode after one swipe has filled it. Row clicks copy a single item
+ * in the same format (spec §4.5).
  */
 
 import { test, expect } from '@playwright/test';
 import { StagePage } from './pages/stage.page';
 import { PanelPage } from './pages/panel.page';
-import { openApp, resetData } from './helpers';
+import { openApp, resetData, readClipboard } from './helpers';
 
 test.describe('Copy list', () => {
   test.beforeEach(async ({ request }) => {
@@ -29,7 +30,7 @@ test.describe('Copy list', () => {
     await panel.openLiked();
     await panel.copyList();
 
-    const clipboardText = await page.evaluate(() => navigator.clipboard.readText());
+    const clipboardText = await readClipboard(page);
     expect(clipboardText).toContain('1x');
     expect(clipboardText).toContain('Sol Ring');
   });
@@ -47,8 +48,40 @@ test.describe('Copy list', () => {
     await panel.openSuggested();
     await panel.copyList();
 
-    const clipboardText = await page.evaluate(() => navigator.clipboard.readText());
+    const clipboardText = await readClipboard(page);
     expect(clipboardText).toContain('-');
     expect(clipboardText).toContain('Puzzle');
+  });
+
+  test('clicking a liked row copies the single card (1x format)', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openApp(page);
+
+    const stage = new StagePage(page);
+    await stage.like(); // Sol Ring is the first card of the seed deck
+    await expect(stage.progressLabel).toHaveText('1 / 8 cards');
+
+    const panel = new PanelPage(page);
+    await panel.openLiked();
+    await panel.clickRow(0);
+
+    const clipboardText = await readClipboard(page);
+    expect(clipboardText).toBe('1x Sol Ring');
+  });
+
+  test('clicking a suggested row copies the single gift (- format)', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await openApp(page, 'geschenke');
+
+    const stage = new StagePage(page);
+    await stage.nope(); // Puzzle is the first gift of the seed person
+    await expect(stage.progressLabel).toHaveText('1 / 4 Ideen');
+
+    const panel = new PanelPage(page);
+    await panel.openSuggested();
+    await panel.clickRow(0);
+
+    const clipboardText = await readClipboard(page);
+    expect(clipboardText).toBe('- Puzzle');
   });
 });

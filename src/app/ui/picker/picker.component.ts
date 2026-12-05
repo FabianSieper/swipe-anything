@@ -123,12 +123,18 @@ export class PickerComponent implements OnDestroy {
   }
 
   /* ── drag to scroll ─────────────────────────────────────────── */
+  private dragPointerId: number | null = null;
+
   @HostListener('pointerdown', ['$event'])
   onPointerDown(event: PointerEvent): void {
     if (!this.open()) return;
     const list = this.listRef?.nativeElement;
     if (!list) return;
     this.dragState = { startX: event.clientX, startScroll: list.scrollLeft, moved: false };
+    // NOTE: no pointer capture here — capturing on pointerdown would retarget
+    // the pointerup (and thus the click) to the wrapper, breaking item clicks.
+    // Capture happens in onPointerMove once a real drag (> 4px) starts.
+    this.dragPointerId = event.pointerId;
   }
 
   @HostListener('pointermove', ['$event'])
@@ -137,12 +143,34 @@ export class PickerComponent implements OnDestroy {
     const list = this.listRef?.nativeElement;
     if (!list) return;
     const dx = event.clientX - this.dragState.startX;
-    if (Math.abs(dx) > 4) this.dragState.moved = true;
-    list.scrollLeft = this.dragState.startScroll - dx;
+    if (Math.abs(dx) > 4) {
+      this.dragState.moved = true;
+      // A real drag: capture the pointer so scrolling keeps working when the
+      // cursor leaves the menu.
+      if (this.dragPointerId !== null) {
+        try {
+          this.wrapRef?.nativeElement.setPointerCapture(this.dragPointerId);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    if (this.dragState.moved) {
+      list.scrollLeft = this.dragState.startScroll - dx;
+    }
   }
 
   @HostListener('pointerup')
+  @HostListener('pointercancel')
   onPointerUp(): void {
+    if (this.dragPointerId !== null) {
+      try {
+        this.wrapRef?.nativeElement.releasePointerCapture(this.dragPointerId);
+      } catch {
+        /* ignore */
+      }
+      this.dragPointerId = null;
+    }
     // Keep `moved` until the click event has had a chance to fire, then reset.
     setTimeout(() => {
       this.dragState = null;

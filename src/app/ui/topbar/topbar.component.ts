@@ -66,9 +66,18 @@ import { PickerComponent } from '../picker/picker.component';
         </div>
       }
 
-      <div class="progress-wrap" aria-hidden="true">
-        <div class="progress-label">{{ progressLabel() }}</div>
-        <div class="progress-bar"><div class="progress-fill" [style.width]="progressPercent() + '%'"></div></div>
+      <div class="progress-wrap">
+        <div class="progress-label" aria-hidden="true">{{ progressLabel() }}</div>
+        <div
+          class="progress-bar"
+          role="progressbar"
+          [attr.aria-valuenow]="progressPercent()"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          [attr.aria-label]="strings().progressUnit"
+        >
+          <div class="progress-fill" [style.width]="progressPercent() + '%'"></div>
+        </div>
       </div>
 
       <div class="topbar-actions">

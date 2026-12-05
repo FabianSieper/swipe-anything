@@ -15,6 +15,3 @@ export * from './sphere';
 export * from './grass';
 export * from './sky';
 export * from './petals';
-export * from './typography';
-export * from './menu';
-export * from './drag-physics';

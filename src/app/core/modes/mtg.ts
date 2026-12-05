@@ -3,21 +3,7 @@
  */
 
 import type { SwipeItem, ModeDefinition, ModeState, SwipeDecision } from '../model/item';
-
-/**
- * Extracts the name from an item.
- */
-function itemName(entry: SwipeItem): string {
-  if (entry == null) return '';
-  return typeof entry === 'string' ? entry : (entry.name || '');
-}
-
-/**
- * Normalizes a name for comparison (trim + lowercase).
- */
-function normalizeName(s: string): string {
-  return String(s == null ? '' : s).trim().toLowerCase();
-}
+import { itemName, normalizeName } from '../names';
 
 /**
  * MTG mode definition.
@@ -28,7 +14,7 @@ export const mtgMode: ModeDefinition = {
   /**
    * A card item is a plain string (an English card name).
    */
-  normalizeItem(entry: SwipeItem): any {
+  normalizeItem(entry: SwipeItem): SwipeItem | null {
     const name = String(itemName(entry)).trim();
     return name || null;
   },
@@ -36,9 +22,9 @@ export const mtgMode: ModeDefinition = {
   /**
    * Dedups a list of card names case-insensitively, keeping the first.
    */
-  normalizeItems(list: SwipeItem[]): any[] {
+  normalizeItems(list: SwipeItem[]): SwipeItem[] {
     const seen = new Set<string>();
-    const out: any[] = [];
+    const out: SwipeItem[] = [];
     const items = Array.isArray(list) ? list : [];
 
     for (let i = 0; i < items.length; i++) {

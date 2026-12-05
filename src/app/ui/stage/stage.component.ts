@@ -19,12 +19,12 @@ import {
   computed,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { DataService } from '../../data/data.service';
+import { DataService, SWIPE_MS } from '../../data/data.service';
 import type { SwipeItem } from '../../core/model/item';
 import { itemName } from '../../core';
 
-/** Fly-off duration (ms) — matches the DataService swipe timer. */
-const FLY_MS = 340;
+/** Fly-off duration (ms) — the single shared swipe timer (DataService). */
+const FLY_MS = SWIPE_MS;
 /** Drag distance (px) that commits a swipe. */
 const SWIPE_DISTANCE = 90;
 /** Flick velocity (px/s) that commits a swipe. */
@@ -47,8 +47,12 @@ const FLICK_VELOCITY = 450;
       }
 
       <div class="stack" #stack [class.hidden]="showEmpty()">
-        <div class="card ghost g2" aria-hidden="true"></div>
-        <div class="card ghost g1" aria-hidden="true"></div>
+        <div class="card ghost g2" aria-hidden="true">
+          <span class="ghost-name">{{ ghostNames()[1] }}</span>
+        </div>
+        <div class="card ghost g1" aria-hidden="true">
+          <span class="ghost-name">{{ ghostNames()[0] }}</span>
+        </div>
 
         <div
           class="card top"
@@ -56,10 +60,13 @@ const FLICK_VELOCITY = 450;
           [class.flying]="flying()"
           [attr.data-dir]="swipeDir() ?? ''"
           (pointerdown)="onPointerDown($event)"
+          (dragstart)="$event.preventDefault()"
         >
           <div class="card-art">
             @if (isMtg()) {
-              <img class="card-img" #cardImg [src]="cardImage() ?? ''" [hidden]="!cardImage()" [alt]="cardName()" />
+              @if (cardImage(); as img) {
+                <img class="card-img" #cardImg [src]="img" [alt]="cardName()" draggable="false" />
+              }
               <div class="art-loading" [hidden]="!!cardImage() || cardLoaded()">…</div>
               <div class="art-fallback" [hidden]="!!cardImage() || !cardLoaded()">🃏</div>
               <div class="card-price" [hidden]="!cardPrice()">{{ cardPrice() }}</div>
@@ -140,6 +147,9 @@ export class StageComponent implements OnInit, OnDestroy {
   });
   readonly emptySummary = computed(() => this.data.emptySummary());
 
+  /** Names of the next two cards, rendered as faint ghosts behind the top card. */
+  readonly ghostNames = computed(() => this.data.ghostCards().map((item) => itemName(item)));
+
   private drag: { startX: number; startY: number; startT: number; dx: number } | null = null;
   private flyTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -188,6 +198,7 @@ export class StageComponent implements OnInit, OnDestroy {
     const cached = this.data.getCachedCard(name);
     if (cached) {
       this.applyCardData(cached);
+      this.cardLoaded.set(true);
       this.preloadAhead();
       return;
     }
@@ -209,7 +220,15 @@ export class StageComponent implements OnInit, OnDestroy {
     for (let offset = 1; offset <= 2; offset++) {
       const next = this.data.currentCardAt(offset);
       const name = next ? itemName(next) : '';
-      if (name && !this.data.getCachedCard(name)) void this.data.fetchCardData(name);
+      if (!name || this.data.getCachedCard(name)) continue;
+      void this.data.fetchCardData(name).then((card) => {
+        // Warm the image bytes too, so the <img> loads instantly when the
+        // card becomes top (the legacy did the same with `new Image()`).
+        if (card && card.image) {
+          const im = new Image();
+          im.src = card.image;
+        }
+      });
     }
   }
 
@@ -282,7 +301,6 @@ export class StageComponent implements OnInit, OnDestroy {
       event.clientX >= rect.left && event.clientX <= rect.right &&
       event.clientY >= rect.top && event.clientY <= rect.bottom;
     if (!over) return;
-    this.data.updateState((s) => ({ ...s, lastOverCard: { x: event.clientX, y: event.clientY } }));
     this.applyTilt(event.clientX, event.clientY, rect);
   };
 
