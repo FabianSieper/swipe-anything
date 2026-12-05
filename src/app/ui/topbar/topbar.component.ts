@@ -5,10 +5,11 @@
  * mode buttons, the numbered feature tabs (mtg only), the progress bar, the
  * deck/person picker and the panel toggle buttons with their counters. The
  * mode name is cursor-reactive: it blurs, skews and leans away from the
- * pointer like ink in water.
+ * pointer like ink in water — eased every frame so the lean flows instead
+ * of stepping between pointer updates.
  */
 
-import { Component, ElementRef, OnDestroy, ViewChild, computed, effect, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, ViewChild, computed, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService } from '../../data/data.service';
 import { UiService } from '../ui.service';
@@ -41,7 +42,7 @@ import { PickerComponent } from '../picker/picker.component';
         >🎁 Geschenke</button>
       </div>
 
-      <div class="mode-name" #modeName [style.filter]="typeFilter()" [style.transform]="typeTransform()" aria-hidden="true">
+      <div class="mode-name" #modeName aria-hidden="true">
         {{ strings().emoji }} {{ strings().logoText }}
       </div>
 
@@ -106,8 +107,17 @@ import { PickerComponent } from '../picker/picker.component';
 export class TopbarComponent implements OnDestroy {
   @ViewChild('modeName') modeNameRef?: ElementRef<HTMLElement>;
 
-  /** Cursor-reactive typography: blur + skew strength (0..1). */
-  private readonly reactive = signal(0);
+  /* ── cursor-reactive typography (smoothed lean) ────────────────
+   * The lean eases toward its target every frame (rAF lerp) and is
+   * written straight onto the element: a decorative per-frame effect
+   * must not churn change detection, and direct writes keep it smooth
+   * even while the rest of the app is busy. */
+  /** Target lean strength (0..1) derived from the pointer distance. */
+  private leanTarget = 0;
+  /** Currently applied (smoothed) lean strength (0..1). */
+  private leanValue = 0;
+  private leanRafId: number | null = null;
+  private leanLastTime = 0;
 
   readonly strings = computed(() => this.data.strings());
   readonly progressLabel = computed(() => {
@@ -115,16 +125,6 @@ export class TopbarComponent implements OnDestroy {
     return `${p.done} / ${p.total} ${this.data.strings().progressUnit}`;
   });
   readonly progressPercent = computed(() => this.data.progress().percent);
-
-  readonly typeFilter = computed(() => {
-    const r = this.reactive();
-    return r > 0.01 ? `blur(${(r * 2.4).toFixed(2)}px)` : '';
-  });
-  readonly typeTransform = computed(() => {
-    const r = this.reactive();
-    if (r <= 0.01) return '';
-    return `skewX(${(-r * 8).toFixed(2)}deg) translateX(${(r * 4).toFixed(2)}px)`;
-  });
 
   private readonly pointerEffect: ReturnType<typeof effect>;
 
@@ -141,11 +141,48 @@ export class TopbarComponent implements OnDestroy {
       const py = pointer.y * window.innerHeight;
       const dist = Math.hypot(px - cx, py - cy);
       const radius = 220;
-      this.reactive.set(dist < radius ? 1 - dist / radius : 0);
+      this.leanTarget = dist < radius ? 1 - dist / radius : 0;
+      this.startLeanLoop();
     });
+  }
+
+  /** Ease the lean toward its target each frame instead of snapping. */
+  private startLeanLoop(): void {
+    if (this.leanRafId !== null) return;
+    this.leanLastTime = performance.now();
+    const step = (now: number): void => {
+      // Clamp dt so a backgrounded tab can't cause a huge jump on return.
+      const dt = Math.min(Math.max((now - this.leanLastTime) / 1000, 0), 0.25);
+      this.leanLastTime = now;
+      const delta = this.leanTarget - this.leanValue;
+      if (Math.abs(delta) < 0.004) {
+        // Converged: settle exactly on the target and stop the loop.
+        this.leanValue = this.leanTarget;
+        this.leanRafId = null;
+        this.applyLean();
+        return;
+      }
+      // Framerate-independent exponential ease (rate 8/s ≈ 125ms time
+      // constant) — the lean flows toward its target at any frame rate.
+      this.leanValue += delta * (1 - Math.exp(-8 * dt));
+      this.applyLean();
+      this.leanRafId = requestAnimationFrame(step);
+    };
+    this.leanRafId = requestAnimationFrame(step);
+  }
+
+  private applyLean(): void {
+    const el = this.modeNameRef?.nativeElement;
+    if (!el) return;
+    const r = this.leanValue;
+    el.style.filter = r > 0.01 ? `blur(${(r * 2.4).toFixed(2)}px)` : '';
+    el.style.transform =
+      r > 0.01 ? `skewX(${(-r * 8).toFixed(2)}deg) translateX(${(r * 4).toFixed(2)}px)` : '';
   }
 
   ngOnDestroy(): void {
     this.pointerEffect?.destroy();
+    if (this.leanRafId !== null) cancelAnimationFrame(this.leanRafId);
+    this.leanRafId = null;
   }
 }

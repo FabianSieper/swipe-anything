@@ -217,14 +217,14 @@ button {
   box-shadow: 0 4px 14px rgba(214, 160, 152, 0.4);
 }
 
-/* Cursor-reactive mode name (blur / skew driven from the topbar component) */
+/* Cursor-reactive mode name (blur / skew / lean eased per frame from the
+   topbar component — no CSS transition needed, the component lerps). */
 .mode-name {
   font-family: var(--font-serif);
   font-style: italic;
   font-size: 1.05rem;
   color: var(--ink-soft);
   white-space: nowrap;
-  transition: filter 0.12s linear, transform 0.12s linear;
   user-select: none;
 }
 
