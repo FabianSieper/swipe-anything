@@ -110,6 +110,19 @@ test.describe('Swipe flows', () => {
     await expect(stage.progressLabel).toHaveText('0 / 8 cards');
     await expect(stage.likedBadge).toBeHidden();
     await expect(stage.topCard).toBeVisible();
+    // …and snap HOME: the inline drag offset returns to 0px (review-5 T-2 —
+    // a stuck drag state would corrupt the next gesture).
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            getComputedStyle(document.querySelector('.card.top') as HTMLElement)
+              .getPropertyValue('--tx')
+              .trim()
+          ),
+        { message: 'cancelled drag must snap back to --tx: 0px' }
+      )
+      .toBe('0px');
   });
 
   test('dragging the card right likes it', async ({ page }) => {

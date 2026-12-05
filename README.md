@@ -57,7 +57,7 @@ via `POST /__test/reset`).
 | `data/mtg/suggestions.json` | Card suggestions — `{ version, current: { archLink: [cards] }, deck: { archLink: [cards] }, meta: { archLink: { name, commander, colors, colorIdentity } } }` |
 | `data/mtg/suggested.json` | Block-list (already suggested) — `{ version, suggested: { archLink: [cards] } }` |
 | `data/mtg/liked.json` | Saved favorites — `{ version, liked: { archLink: [cards] } }` |
-| `data/mtg/commander-suggestions.json` | Commander suggestions — `{ version, current: { archLink: [commanders] } }` |
+| `data/mtg/commander-suggestions.json` | Commander suggestions — `{ version, current: { archLink: [commanders] }, deck: { archLink: [commanders] }, meta: { archLink: { name, commander, colors } } }` |
 | `data/mtg/commander-suggested.json` | Suggested commanders — `{ version, suggested: { archLink: [commanders] } }` |
 | `data/mtg/commander-liked.json` | Liked commanders — `{ version, liked: { archLink: [commanders] } }` |
 
@@ -69,8 +69,9 @@ via `POST /__test/reset`).
 | `data/geschenke/suggested.json` | Block-list (already suggested, disjoint from liked) — `{ version, suggested: { personKey: [gifts] } }` |
 | `data/geschenke/liked.json` | Saved favorites — `{ version, liked: { personKey: [gifts] } }` |
 
-A gift is `{ name, description? }` — plain strings are tolerated by the app,
-but always write objects.
+A gift is `{ name, description?, tags?, image?, icon?, price? }` (everything
+besides `name` optional) — plain strings are tolerated by the app, but
+always write objects.
 
 ## MTG workflow
 
@@ -186,7 +187,7 @@ swipe-anything/
 | `←` / `→` | decide (reject / like) |
 | `Space` | zoom the current card |
 | `←` / `→` (while zoomed) | decide while zoomed |
-| `Escape` | close zoom / panels / picker / error overlay |
+| `Escape` | close zoom / panels / picker / hover preview / error overlay |
 
 ## Development
 

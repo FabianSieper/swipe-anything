@@ -155,4 +155,41 @@ test.describe('Agent rich items', () => {
     expect(gift.image).toBe('https://example.com/k.png');
     expect(gift.icon).toBe('🕯️');
   });
+
+  test('nameless items are dropped and the count reflects the survivors', async ({ request }) => {
+    // §6.2: items without a name are dropped silently; the response count
+    // reflects the survivors (review-5 T-5).
+    const post = await request.post('/geschenke/suggestions', {
+      data: {
+        key: 'drop-probe',
+        cards: [{ name: 'A' }, { description: 'nameless' }, '', { name: 'B' }],
+      },
+    });
+    expect(post.ok()).toBe(true);
+    expect((await post.json()).cards).toBe(2);
+
+    const file = await (await request.get('/geschenke/suggestions.json')).json();
+    expect(file.current['drop-probe'].map((g: { name: string }) => g.name)).toEqual(['A', 'B']);
+  });
+
+  test('suggested and liked stay disjoint, case-insensitively', async ({ request }) => {
+    // serve.mjs filters the sibling file under its lock on every write; the
+    // filter itself was never exercised (review-5 T-5).
+    await request.post('/geschenke/suggested', { data: { key: 'oma', suggested: ['Tasse'] } });
+    const liked = await request.post('/geschenke/liked', {
+      data: { key: 'oma', liked: ['TASSE', 'Buch'] },
+    });
+    expect((await liked.json()).liked).toBe(1); // 'TASSE' dropped: already suggested
+    const likedFile = await (await request.get('/geschenke/liked.json')).json();
+    expect(likedFile.liked['oma'].map((g: { name: string }) => g.name)).toEqual(['Buch']);
+
+    // Other direction: liked first, suggested later drops the liked name.
+    await request.post('/geschenke/liked', { data: { key: 'oma', liked: ['Mugs'] } });
+    const suggested = await request.post('/geschenke/suggested', {
+      data: { key: 'oma', suggested: ['MUGS', 'Toy'] },
+    });
+    expect((await suggested.json()).suggested).toBe(1);
+    const sugFile = await (await request.get('/geschenke/suggested.json')).json();
+    expect(sugFile.suggested['oma'].map((g: { name: string }) => g.name)).toEqual(['Toy']);
+  });
 });

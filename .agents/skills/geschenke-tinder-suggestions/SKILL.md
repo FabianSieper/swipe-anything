@@ -18,7 +18,7 @@ The Geschenke Tinder app shows gift ideas one at a time as suggestions. The sugg
 }
 ```
 
-- `current[personKey]`: **gift ideas** currently suggested (the file the LLM fills). A gift is `{ name, description? }` — plain strings are tolerated by the app, but always write objects.
+- `current[personKey]`: **gift ideas** currently suggested (the file the LLM fills). A gift is `{ name, description?, tags?, image?, icon?, price? }` — everything besides `name` optional; plain strings are tolerated by the app, but always write objects.
 - `given[personKey]`: gifts the person **already received** — the block-list for suggestions. The app never shows these.
 - `meta[personKey]`: person metadata (name, occasion, age, interests, budget, notes) — the app shows the name/occasion/budget in the topbar.
 - The block-list (already suggested + swiped) lives in `data/geschenke/suggested.json`: `{ version, suggested: { personKey: [gifts] } }`.

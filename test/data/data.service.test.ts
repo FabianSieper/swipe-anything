@@ -169,6 +169,34 @@ describe('DataService — MTG', () => {
     expect(service.animating()).toBe(false);
   });
 
+  it('decide removes the exact swiped entry — duplicate names keep their copies', async () => {
+    mockFetch({
+      ...MTG_ROUTES,
+      '/mtg/suggestions.json': {
+        version: 1,
+        current: { [DECK]: ['Lightning Bolt', 'Birds of Paradise', 'Lightning Bolt'] },
+        deck: { [DECK]: [] },
+        meta: {},
+      },
+    });
+    const service = createService();
+    await service.load();
+
+    service.decide('like'); // swipes the FIRST Lightning Bolt (index 0)
+
+    // Name-based removal would have wiped BOTH copies (review-5 T-1).
+    expect(service.currentCards()).toEqual(['Birds of Paradise', 'Lightning Bolt']);
+    expect(service.state().undoStack).toEqual([{ name: 'Lightning Bolt', index: 0 }]);
+
+    vi.advanceTimersByTime(400); // fly-off done — undo is gated while animating
+    service.undo();
+    expect(service.currentCards()).toEqual([
+      'Lightning Bolt',
+      'Birds of Paradise',
+      'Lightning Bolt',
+    ]);
+  });
+
   it('persists every decision via POST with the mode bodies', async () => {
     // Drop the beforeEach adapter spies — the real postJSON path must run
     // against the fetch mock so the wire bodies are pinned.

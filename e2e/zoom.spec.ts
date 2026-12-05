@@ -77,3 +77,35 @@ test.describe('Zoom overlay', () => {
     await expect(zoom.zoomName).toHaveText('Wolldecke');
   });
 });
+
+/** 1×1 transparent PNG as a data URL (route fixture — no network needed). */
+const PNG_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test.describe('Zoom art (MTG)', () => {
+  test('art landing while the zoom is open re-renders it (cache revision)', async ({ page }) => {
+    // Hold every card-data fetch until the test releases it: the art is then
+    // GUARANTEED to land after the zoom opened — the cache-revision
+    // re-render (review-2 fix, pinned by review-5 T-4) must pick it up.
+    const releases: Array<() => void> = [];
+    await page.route('**/mtg/card?**', async (route) => {
+      const name = new URL(route.request().url()).searchParams.get('name') ?? '';
+      await new Promise<void>((resolve) => releases.push(resolve));
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({ name, image: PNG_DATA_URL, priceEur: '1.50' }),
+      });
+    });
+
+    await openApp(page, 'mtg-cards');
+    await page.keyboard.press('Space');
+    await expect(page.locator('.zoom')).toHaveClass(/open/);
+    await expect(page.locator('.zoom .art-fallback')).toBeVisible(); // art not landed yet
+
+    releases.forEach((resolve) => resolve());
+
+    await expect(page.locator('.zoom-img')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.zoom-price')).toHaveText('€1.50');
+    await expect(page.locator('.zoom')).toHaveClass(/open/); // overlay stayed open
+  });
+});

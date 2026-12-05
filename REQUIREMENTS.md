@@ -141,9 +141,11 @@ and the WebGL stage must behave identically (§8).
 1. Files live in `data/<family>/*.json` (seed copies in `data/seed/`;
    `POST /__test/reset` restores the seed). Schemas: see README §Data files.
 2. **Pool** = `current[key]` − deck (MTG, incl. "Removed"/"To Be Removed") /
-   given (Geschenke) − `suggested[key]`. Entries are matched by position, not
-   name — duplicate card names are distinct items (decide removes the exact
-   entry).
+   given (Geschenke) − `suggested[key]`. Exclusion matches by normalized
+   (case/whitespace-insensitive) NAME and suppresses every copy of an
+   excluded name; duplicates stay distinct only among the surviving entries,
+   and decide() removes the exact swiped entry by index (hand-edited
+   duplicates must not lose copies).
 3. Deck loading: `scripts/load-deck.mjs <archidekt-url>`; person creation:
    `scripts/add-person.mjs`. Suggestions are filled by LLM agent skills
    (`.agents/skills/mtg-tinder-suggestions/`, `…/geschenke-tinder-suggestions/`).
@@ -170,7 +172,9 @@ and the WebGL stage must behave identically (§8).
    draw (it used to peek out at the receding edge of a tilted card) and its
    texture loads with CORS (a tainted canvas kills the upload). The stand-in
    is a true mirror — the card image's top maps to the far end of the water
-   column (pixel-verified; the orientation is correct, do not flip it).
+   column (manually pixel-checked once at implementation time; the
+   orientation is correct, do not flip it — no automated seam covers it,
+   §8).
 3. **Cursor ring**: a ring that lies on the 3D surface under the pointer
    (gallery slab, the copper sun ball or water), oriented along the local
    surface normal — flat where the surface is flat, tilted/foreshortened
@@ -215,7 +219,9 @@ and the WebGL stage must behave identically (§8).
    the returned URL so the JSON stays small. The card face renders what is
    present — `icon` replaces the fallback medallion emoji, `image` shows a
    framed cover image, `tags` render as pills under the description — and
-   degrades gracefully to the plain medallion/text card when absent.
+   degrades gracefully to the plain medallion/text card when absent. Within
+   one POST, gifts are deduplicated case-insensitively (the first occurrence
+   wins), so the response count stays honest.
 4. **Persistence**: pools and swipe results live in `data/<family>/*.json`
    (atomic writes), shared by browser and agent; they survive browser
    sessions and server restarts. The app picks a filled pool up on the next

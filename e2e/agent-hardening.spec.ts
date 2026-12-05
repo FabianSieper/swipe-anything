@@ -166,4 +166,14 @@ test.describe('Agent hardening', () => {
     });
     expect(res.status()).toBe(400);
   });
+
+  test('an oversized image upload is rejected with 413', async ({ request }) => {
+    // §6.3: 4 MB cap on POST /__agent/image (the JSON 413 is tested above;
+    // this pins the image path, review-5 T-5).
+    const res = await request.post('/__agent/image', {
+      headers: { 'content-type': 'image/png' },
+      data: Buffer.alloc(4 * 1024 * 1024 + 64, 7),
+    });
+    expect(res.status()).toBe(413);
+  });
 });

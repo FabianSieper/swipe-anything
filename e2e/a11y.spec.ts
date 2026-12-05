@@ -96,4 +96,18 @@ test.describe('Focus containment', () => {
     await page.keyboard.press('Escape');
     expect(await tabindex()).toBe('-1');
   });
+
+  test('picking a tile drops focus so an immediate Space zooms', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('.mode-option[data-category="geschenke"]').click();
+
+    // choose() blurs the tile synchronously (REQUIREMENTS §2.1): focus never
+    // rests on a soon-hidden element…
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+
+    // …so a Space pressed inside the 0.4s fade window zooms instead of
+    // re-activating the tile (the review-2 race, pinned by review-5 T-3).
+    await page.keyboard.press('Space');
+    await expect(page.locator('.zoom')).toHaveClass(/open/);
+  });
 });

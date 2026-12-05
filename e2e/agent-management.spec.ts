@@ -211,4 +211,18 @@ test.describe('Agent management', () => {
     const all = await request.delete(routes['deleteAll']);
     expect(all.ok(), 'deleteAll documented route must exist').toBe(true);
   });
+
+  test('__agent/all keeps uploaded image assets', async ({ request }) => {
+    // Manifest note (serve.mjs): wipe-all clears progress/pools but keeps
+    // data/assets — uploaded images survive (review-5 T-5).
+    const up = await request.post('/__agent/image', {
+      headers: { 'content-type': 'image/png' },
+      data: Buffer.from('89504e470d0a1a0a', 'hex'),
+    });
+    expect(up.ok()).toBe(true);
+    const { url } = await up.json();
+
+    expect((await request.delete('/__agent/all')).ok()).toBe(true);
+    expect((await request.get(url)).ok()).toBe(true);
+  });
 });

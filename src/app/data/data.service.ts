@@ -427,7 +427,7 @@ export class DataService implements OnDestroy {
       // emptied deck (or the sibling MTG feature's key, which shares the
       // storage slot) must not win over a data-carrying deck — that would
       // strand the user on an empty "All done" (review finding).
-      archLink = stored && candidates.indexOf(stored) !== -1 ? stored : fallback;;
+      archLink = stored && candidates.indexOf(stored) !== -1 ? stored : fallback;
     }
 
     const currentCards = Array.isArray(current[archLink]) ? current[archLink].slice() : [];

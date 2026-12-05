@@ -61,3 +61,18 @@ describe('buildPool — generic exclusion sets', () => {
     expect(names(pool)).toEqual(['Nethroi, Apex of Death', 'Command Tower']);
   });
 });
+
+describe('buildPool — duplicate names (REQUIREMENTS §4.2)', () => {
+  it('exclusion suppresses EVERY copy of a duplicated name', () => {
+    const dupes: SwipeItem[] = [
+      { name: 'Sol Ring' },
+      { name: 'Sol Ring' },
+      { name: 'Lightning Bolt' },
+    ];
+    // Exclusion matches by normalized NAME, not by position: both copies of
+    // an excluded name leave the pool. Duplicates stay distinct only among
+    // the surviving entries (decide() removes the exact swiped index).
+    expect(names(buildPool(dupes, { deck: ['Sol Ring'] }))).toEqual(['Lightning Bolt']);
+    expect(names(buildPool(dupes, { suggested: ['SOL RING'] }))).toEqual(['Lightning Bolt']);
+  });
+});
