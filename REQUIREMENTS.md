@@ -280,5 +280,14 @@ and the WebGL stage must behave identically (§8).
   per-page permission path knows `clipboard-read` only) and refuses clipboard
   read-back — the copy tests capture the app's `writeText` there instead of
   reading the real clipboard.
+- **Visual captures**: headless WebKit is not a pixel-truth column — it
+  reports `backdrop-filter` support and computes `blur(…)` but never
+  composites it (razor-sharp see-through glass; a `@supports not` guard
+  cannot fire, since `CSS.supports` is true), and many sequential browser
+  contexts transiently mis-composite (clipped topbars, off-screen cards;
+  fresh-browser rechecks are clean). Chromium captures are the visual
+  ground truth; real Safari renders backdrop-filter normally, so the
+  see-through overlays are a headless-capture artifact — do not rework the
+  glass for it.
 - **Gates**: `npm run build`, `npm run typecheck`, `npm test`,
   `npm run test:e2e` — all must pass before pushing.
