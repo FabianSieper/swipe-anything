@@ -87,7 +87,9 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
       </div>
 
       <div class="topbar-actions">
-        <swipe-picker />
+        @if (data.pickerVisible()) {
+          <swipe-picker />
+        }
         <swipe-export />
 
         <button

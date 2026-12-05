@@ -250,6 +250,13 @@ export class DataService implements OnDestroy {
     };
   });
 
+  /**
+   * The picker renders only while there is something to switch
+   * (REQUIREMENTS §3.10): a single filled pool — the common agent case, one
+   * deck or one person — shows no picker button at all.
+   */
+  readonly pickerVisible = computed<boolean>(() => this.pickerItems().length > 1);
+
   /* ── lifecycle ──────────────────────────────────────────────── */
   ngOnDestroy(): void {
     this.clearSwipeTimer();

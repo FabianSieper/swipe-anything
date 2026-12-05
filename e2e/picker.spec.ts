@@ -116,4 +116,30 @@ test.describe('Picker', () => {
     await expect(page.locator('.picker-btn-name')).toHaveText(SEED_DECK_LABEL);
     await expect(page.locator('.progress-label')).toHaveText('0 / 8 cards');
   });
+
+  test('hides while there is only one candidate (nothing to switch)', async ({ page, request }) => {
+    // Back to the bare seed: exactly one deck — the picker must not render
+    // (REQUIREMENTS §3.10: a single filled pool has nothing to switch).
+    await resetData(request);
+    await openApp(page);
+    await expect(page.locator('.picker-btn')).toHaveCount(0);
+
+    // A second candidate makes it appear again.
+    await addSecondDeck(request);
+    await openApp(page);
+    await expect(page.locator('.picker-btn')).toBeVisible();
+  });
+
+  test('geschenke hides the picker for a single person', async ({ page, request }) => {
+    // The seed carries exactly one person.
+    await resetData(request);
+    await openApp(page, 'geschenke');
+    await expect(page.locator('.picker-btn')).toHaveCount(0);
+
+    await request.post('/geschenke/suggestions', {
+      data: { key: 'second-person', cards: ['Book'] },
+    });
+    await openApp(page, 'geschenke');
+    await expect(page.locator('.picker-btn')).toBeVisible();
+  });
 });

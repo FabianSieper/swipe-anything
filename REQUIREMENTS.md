@@ -91,7 +91,9 @@ emoji + localized name, never by separate colour schemes.
    Geschenke as `- <name>` markdown bullets; clipboard failure falls back to a
    manual-copy toast.
 10. **Picker**: switch the active deck (MTG) / person (Geschenke) from the
-    loaded keys; selection persisted (see §2).
+    loaded keys; selection persisted (see §2). The button only renders while
+    there is more than one candidate — a single filled pool (the common agent
+    case: one deck or one person) shows no picker at all.
 11. **Keyboard**: `←`/`→` decide, `Space` zoom, `Escape` closes zoom/panels/
     picker/overlay.
 12. **Copy toast** after copying: count of copied items (localized).
@@ -126,7 +128,8 @@ emoji + localized name, never by separate colour schemes.
 5. Server endpoints (serve.mjs): GET/POST per family
    (`/mtg/suggestions`, `/mtg/suggested`, `/mtg/liked`, the `commander-*`
    variants, `/geschenke/suggestions|suggested|liked`, `/mtg/deck`),
-   `/mtg/card` proxy, `POST /__test/reset`.
+   `/mtg/card` proxy, the `DELETE /__agent/key|category|progress|all`
+   management routes (§6.7), `POST /__test/reset`.
 
 ## 5. 3D stage (shared by all categories)
 
@@ -201,6 +204,18 @@ emoji + localized name, never by separate colour schemes.
    fields; CSV uses the columns `name,description,tags,image,icon,price`
    (tags joined with `; `, UTF-8 BOM for Excel). The topbar export menu
    (§3.14) downloads the same lists for the user.
+7. **Management**: `DELETE /__agent/key?category&key` removes one key from
+   every file of its family (pools + the auto-registered deck/meta/given
+   entries; MTG keys live in both features — one delete covers both),
+   `DELETE /__agent/category?category` removes every key of a category (the
+   two MTG categories share one data layer — wiping either wipes both
+   views), `DELETE /__agent/progress?category&key?` clears suggested+liked
+   for one key or — without `key` — the whole category, so every item can be
+   swiped again (current/deck/given/meta untouched), and `DELETE /__agent/all`
+   wipes every pool — the app returns to the first-visit how-to (§2.5) on
+   next load. All operations are idempotent (unknown key → 200, zero
+   removed; bad scope → 400), agent-only (no destructive UI exists), and
+   take effect on the next page load.
 
 ## 7. Non-goals
 

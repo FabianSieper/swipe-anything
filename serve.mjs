@@ -725,6 +725,121 @@ async function handleAgentExport(url, res) {
   return res.end(JSON.stringify(items, null, 2));
 }
 
+/* ---------- Agent management: delete / clear / reset (REQUIREMENTS.md §6.7) ---------- */
+
+/** Category → family. The two MTG categories share one data layer. */
+const CATEGORY_FAMILY = {
+  "mtg-cards": "mtg",
+  "mtg-commanders": "mtg",
+  geschenke: "geschenke",
+};
+
+/**
+ * Per-family file plan: which file carries which keyed containers. One plan
+ * drives key-delete, category-wipe and wipe-all, so the three can never
+ * drift apart.
+ */
+const FAMILY_PLANS = {
+  mtg: [
+    { file: "mtg-suggestions", sections: ["current", "deck", "meta"] },
+    { file: "mtg-suggested", sections: ["suggested"] },
+    { file: "mtg-liked", sections: ["liked"] },
+    { file: "mtg-commander-suggestions", sections: ["current"] },
+    { file: "mtg-commander-suggested", sections: ["suggested"] },
+    { file: "mtg-commander-liked", sections: ["liked"] },
+  ],
+  geschenke: [
+    { file: "geschenke-suggestions", sections: ["current", "given", "meta"] },
+    { file: "geschenke-suggested", sections: ["suggested"] },
+    { file: "geschenke-liked", sections: ["liked"] },
+  ],
+};
+
+/** Sections carrying swipe progress — a progress reset clears exactly these. */
+const PROGRESS_SECTIONS = ["suggested", "liked"];
+
+/**
+ * Deletes `key` (or every key when key === null) from the given sections of
+ * every planned file of the family. Files without a match are never touched
+ * (a missing file is never created). Returns pool-item counts per section
+ * plus the number of distinct keys hit.
+ */
+async function wipeFamily(family, sections, key) {
+  const removed = { current: 0, suggested: 0, liked: 0 };
+  const keysHit = new Set();
+  for (const { file, sections: fileSections } of FAMILY_PLANS[family]) {
+    const used = sections === null ? fileSections : fileSections.filter((s) => sections.includes(s));
+    if (!used.length) continue;
+    let touched = false;
+    await withFileLock(FILES[file], async () => {
+      const data = await readJson(FILES[file], {});
+      for (const section of used) {
+        const container = data[section];
+        if (!container || typeof container !== "object") continue;
+        const targets = key === null ? Object.keys(container) : key in container ? [key] : [];
+        for (const k of targets) {
+          const value = container[k];
+          delete container[k];
+          touched = true;
+          keysHit.add(k);
+          if (removed[section] !== undefined && Array.isArray(value)) removed[section] += value.length;
+        }
+      }
+      if (touched) await writeJson(FILES[file], data);
+    });
+  }
+  return { removed, keysRemoved: keysHit.size };
+}
+
+/**
+ * DELETE /__agent/key|category|progress|all — the management operations
+ * (REQUIREMENTS.md §6.7): delete one key, wipe one category, reset swipe
+ * progress, or wipe everything. Destructive by design and agent-only — no UI
+ * surface. Idempotent: an unknown key returns 200 with zero removed; a bad
+ * scope (missing/unknown category, missing/empty key) returns 400.
+ */
+async function handleAgentManagement(url, path, res) {
+  const isAll = path === "/__agent/all";
+  const category = url.searchParams.get("category") || "";
+  const rawKey = url.searchParams.get("key");
+  const key = rawKey === null ? null : rawKey.trim();
+
+  if (!isAll) {
+    if (!category) return json(res, 400, { error: "category required", categories: Object.keys(CATEGORY_FAMILY) });
+    if (!CATEGORY_FAMILY[category]) {
+      return json(res, 400, { error: "unknown category: " + category, categories: Object.keys(CATEGORY_FAMILY) });
+    }
+  }
+  if (path === "/__agent/key" && !key) return json(res, 400, { error: "key required" });
+
+  if (path === "/__agent/key") {
+    const { removed } = await wipeFamily(CATEGORY_FAMILY[category], null, key);
+    return json(res, 200, { ok: true, category, key, removed });
+  }
+
+  if (path === "/__agent/category") {
+    const { keysRemoved } = await wipeFamily(CATEGORY_FAMILY[category], null, null);
+    return json(res, 200, { ok: true, category, keysRemoved });
+  }
+
+  if (path === "/__agent/progress") {
+    const { removed } = await wipeFamily(CATEGORY_FAMILY[category], PROGRESS_SECTIONS, key);
+    return json(res, 200, {
+      ok: true,
+      category,
+      key,
+      cleared: { suggested: removed.suggested, liked: removed.liked },
+    });
+  }
+
+  // /__agent/all — every family; the app returns to its first-visit state.
+  let keysRemoved = 0;
+  for (const family of new Set(Object.values(CATEGORY_FAMILY))) {
+    keysRemoved += (await wipeFamily(family, null, null)).keysRemoved;
+  }
+  return json(res, 200, { ok: true, keysRemoved });
+}
+
 /* ---------- Agent interface ---------- */
 
 /**
@@ -815,6 +930,31 @@ function handleAgentManifest(res) {
       },
       note: 'Lists mirror the swipe state: unswiped = the remaining pool (current minus deck/given minus suggested minus liked), swiped = suggested + liked, liked = liked, disliked = suggested minus liked. CSV columns: name,description,tags,image,icon,price (tags joined with "; "), UTF-8 BOM for Excel.',
     },
+    management: {
+      note: 'Clear/delete/reset operations. Destructive, agent-only — there is no UI for them. Idempotent: an unknown key returns 200 with zero removed; a missing/unknown category or key is a 400. After any of these the app picks the change up on the next page load.',
+      endpoints: {
+        deleteKey: {
+          delete: 'DELETE /__agent/key?category=<id>&key=<k>',
+          note: 'Removes one deck/person from every file of its family: current, suggested, liked and the auto-registered deck/meta/given entries. MTG keys live in both features — one delete covers both.',
+          returns: '{ ok, category, key, removed: { current, suggested, liked } } — pool-item counts',
+        },
+        deleteCategory: {
+          delete: 'DELETE /__agent/category?category=<id>',
+          note: 'Removes every key of the category. The two MTG categories share one data layer — wiping either wipes the data of both views.',
+          returns: '{ ok, category, keysRemoved }',
+        },
+        resetProgress: {
+          delete: 'DELETE /__agent/progress?category=<id>&key=<k>',
+          note: 'Clears suggested+liked for the key — or for the whole category when key is omitted — so every item can be swiped again; current/deck/given/meta are untouched.',
+          returns: '{ ok, category, key, cleared: { suggested, liked } }',
+        },
+        deleteAll: {
+          delete: 'DELETE /__agent/all',
+          note: 'Wipes every pool of every category — the app returns to its first-visit how-to state (§2.5) on next load. Uploaded images are kept.',
+          returns: '{ ok, keysRemoved }',
+        },
+      },
+    },
     pool: 'swipe pool = current[key] minus deck[key] (MTG, exclusion list) / given[key] (Geschenke) / minus suggested[key].',
     workflow: [
       '1. GET /__agent (this manifest) — or read meta[name="swipe-agent"] from the served HTML.',
@@ -822,6 +962,7 @@ function handleAgentManifest(res) {
       '3. A brand-new key auto-registers itself (MTG: empty deck entry in the shared suggestions file; Geschenke: empty meta entry) and appears in the app picker; existing deck lists/meta are never touched.',
       '4. Reload the page (the next load picks the pool up); swipes write back to suggested/liked automatically and persist.',
       '5. Export any list as JSON or CSV: GET /__agent/export?category=…&key=…&list=…&format=… — the app\'s topbar export menu downloads the same lists for the user.',
+      '6. Manage state: DELETE /__agent/key (one deck/person), /__agent/category (every key), /__agent/progress (swipe state only — everything becomes swipable again) or /__agent/all (everything; the app returns to its how-to state) — see management.',
     ],
     persistence: 'data/<family>/*.json on the server, atomic writes, shared by browser and agent.',
   });
@@ -885,6 +1026,13 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "GET" && path === "/__agent/export") {
       return await handleAgentExport(url, res);
+    }
+
+    if (
+      req.method === "DELETE" &&
+      (path === "/__agent/key" || path === "/__agent/category" || path === "/__agent/progress" || path === "/__agent/all")
+    ) {
+      return await handleAgentManagement(url, path, res);
     }
 
     if (req.method === "POST" && path === "/mtg/deck") {
