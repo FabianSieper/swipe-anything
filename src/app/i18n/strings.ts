@@ -23,7 +23,6 @@ export interface ModeStrings {
   logoText: string;
   badgeLike: string;
   badgeNope: string;
-  hint: string;
   emptyTitle: string;
   emptyHint: string;
   emptySummary: ((liked: number, rejected: number) => string) | null;
@@ -67,7 +66,6 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     logoText: 'MTG',
     badgeLike: 'LIKE',
     badgeNope: 'NOPE',
-    hint: 'Space: Zoom',
     emptyTitle: 'All done',
     emptyHint: 'To load more suggestions, let an LLM agent fill the file, then reload the app.',
     emptySummary: null,
@@ -107,7 +105,6 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     logoText: 'Geschenke',
     badgeLike: 'Gefällt',
     badgeNope: 'Nein',
-    hint: 'Leertaste: Zoom',
     emptyTitle: 'Alles erledigt',
     emptyHint: 'Neue Ideen: Lass den LLM-Agenten die Datei füllen, dann die App neu laden.',
     emptySummary: (liked, rejected) => '💘 ' + liked + ' gefällt · 🚫 ' + rejected + ' abgelehnt',

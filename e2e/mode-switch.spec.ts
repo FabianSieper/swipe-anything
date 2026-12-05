@@ -89,14 +89,16 @@ test.describe('Category switching', () => {
   test('mtg categories show the english strings', async ({ page }) => {
     await openApp(page);
 
-    await expect(page.locator('.hint')).toHaveText('Space: Zoom');
+    const topbar = new TopbarPage(page);
+    await expect(topbar.categoryButton).toContainText('MTG Cards');
     await expect(page.locator('.progress-label')).toHaveText(/cards$/);
   });
 
   test('geschenke shows the german strings', async ({ page }) => {
     await openApp(page, 'geschenke');
 
-    await expect(page.locator('.hint')).toHaveText('Leertaste: Zoom');
+    const topbar = new TopbarPage(page);
+    await expect(topbar.categoryButton).toContainText('Geschenke');
     await expect(page.locator('.progress-label')).toHaveText(/Ideen$/);
   });
 });

@@ -74,9 +74,11 @@ export function createScene(config: SceneConfig): SceneState {
   });
   renderer.setClearColor(0x000000, 0);
   // Cap the device ratio: the frame renders the scene twice (reflection +
-  // main) through a post pipeline — dpr 2 on a retina panel quadruples that
-  // fill cost and makes the water animation stutter.
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  // main) through a post pipeline — a retina dpr of 2 quadruples that fill
+  // cost and makes the water animation stutter. The canvas is a soft
+  // backdrop (grain + aberration on top), so 1.25 is plenty; the DOM UI
+  // stays crisp at the panel's own ratio.
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
   renderer.setSize(width, height);
 
   const scene = new THREE.Scene();

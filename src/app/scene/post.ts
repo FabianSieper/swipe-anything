@@ -40,7 +40,7 @@ const CompositeShader = {
     tDiffuse: { value: null as THREE.Texture | null },
     uTime: { value: 0 },
     uResolution: { value: new THREE.Vector2(1, 1) },
-    uGrainIntensity: { value: 0.08 },
+    uGrainIntensity: { value: 0.05 },
     uAberration: { value: 0.004 },
     uVignetteDarkness: { value: 0.5 },
   },
@@ -78,8 +78,11 @@ const CompositeShader = {
       float b = texture2D(tDiffuse, uv + dir * amount).b;
       vec3 color = vec3(r, g, b);
 
-      // Film grain — animated per-pixel noise.
-      float grain = random(uv * uResolution + uTime) - 0.5;
+      // Film grain — temporal noise quantized to 24Hz (film cadence):
+      // re-rolling every frame reads as boiling on large flat areas (the
+      // water), quantized it reads as texture.
+      float gt = floor(uTime * 24.0);
+      float grain = random(uv * uResolution + gt) - 0.5;
       color += grain * uGrainIntensity;
 
       // Vignette — darken the corners.
@@ -102,7 +105,7 @@ export function createPostProcessing(
   height: number
 ): PostState {
   const composer = new EffectComposer(renderer);
-  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
   composer.setSize(width, height);
 
   // The renderer's `antialias` is a no-op once the scene renders into the

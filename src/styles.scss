@@ -1401,25 +1401,6 @@ swipe-stage {
   }
 }
 
-.hint {
-  position: fixed;
-  bottom: 1.1rem;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 5;
-  padding: 0.4rem 1rem;
-  border-radius: 999px;
-  background: var(--glass);
-  border: 1px solid var(--glass-border);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  font-size: 0.75rem;
-  letter-spacing: 0.03em;
-  color: var(--ink-soft);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
 .overlay {
   position: fixed;
   inset: 0;

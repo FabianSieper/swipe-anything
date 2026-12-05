@@ -60,7 +60,7 @@ export const MAX_RIPPLES = 10;
 const WATER_SPAN = 120;
 
 /** Grid segments per side of the water plane. */
-const WATER_SEGMENTS = 144;
+const WATER_SEGMENTS = 128;
 
 /**
  * A ripple is considered dead after this many seconds (its envelope is
@@ -124,6 +124,18 @@ export function createCursorWater(scene: THREE.Scene): CursorWaterState {
   water.rotation.x = -Math.PI / 2;
   water.position.y = -2;
   scene.add(water);
+
+  // Throttle the planar reflection to every second frame (~30Hz). The
+  // reflected content (monoliths, sky) moves slower than the water's own
+  // shimmer, so a one-frame-stale reflection is invisible — but it halves
+  // the per-frame scene renders, which is the main stutter source on weak
+  // GPUs. The Reflector's hook is a plain own property, safe to wrap.
+  const renderReflection = water.onBeforeRender.bind(water);
+  let reflectionFrame = 0;
+  water.onBeforeRender = (renderer, scene2, camera, geometry, material, group) => {
+    if (reflectionFrame++ % 2 === 1) return; // reuse last frame's target
+    renderReflection(renderer, scene2, camera, geometry, material, group);
+  };
 
   // Reflector types its material as the base Material — it is always the
   // ShaderMaterial built from the shader object above.
@@ -215,11 +227,11 @@ const CURSOR_WATER_VERTEX_SHADER = `
     vec3 pos = position;
 
     // 1) Base swell — three slow, low-amplitude directional components with
-    //    long wavelengths. The sum stays under ~5 cm of relief: a barely
+    //    long wavelengths. The sum stays under ~7 cm of relief: a barely
     //    breathing surface rather than visible rolling waves.
-    float wave = sin(pos.x * 0.32 + uTime * 0.6) * 0.022
-               + sin(pos.y * 0.45 - uTime * 0.45) * 0.018
-               + sin((pos.x + pos.y) * 0.21 + uTime * 0.3) * 0.014;
+    float wave = sin(pos.x * 0.32 + uTime * 0.6) * 0.03
+               + sin(pos.y * 0.45 - uTime * 0.45) * 0.022
+               + sin((pos.x + pos.y) * 0.21 + uTime * 0.3) * 0.016;
 
     // 2) Ripples: each wavefront moves outward (phase = dist*k - age*speed),
     //    damped hard by distance and age — real ripples are small, tight and
@@ -273,16 +285,17 @@ const CURSOR_WATER_FRAGMENT_SHADER = `
 
     // Planar reflection, distorted by the local elevation (shimmer). The
     // distortion stays small so the monoliths reflect as architecture,
-    // not as melting blobs.
+    // not as melting blobs; a smaller factor also keeps the shimmer from
+    // twinkling per-pixel.
     vec2 refUv = vCoord.xy / max(vCoord.w, 0.0001);
-    refUv += vElevation * 0.14;
+    refUv += vElevation * 0.1;
     vec3 reflection = texture2D(tDiffuse, refUv).rgb;
 
     // Fresnel-ish weight: looking straight down shows mostly water colour,
     // grazing angles show mostly reflection.
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     float fresnel = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 2.0);
-    float reflectMix = clamp(0.1 + fresnel * 0.5, 0.0, 0.78);
+    float reflectMix = clamp(0.12 + fresnel * 0.55, 0.0, 0.75);
 
     vec3 color = mix(waterColor, reflection, reflectMix);
 

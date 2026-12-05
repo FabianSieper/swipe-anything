@@ -4,7 +4,7 @@
  * Wires the two services together: the DataService drives all data/state and
  * the SceneService renders the architectural 3D world on the background
  * canvas. Owns the shell-level concerns: the custom cursor, global keyboard
- * shortcuts, the start-up mode-select screen, and the toast / hint / error
+ * shortcuts, the start-up mode-select screen, and the toast / error
  * overlay. Everything else is delegated to child components.
  */
 
@@ -63,8 +63,6 @@ import { ModeSelectComponent } from './ui/mode-select/mode-select.component';
       @for (t of toasts(); track t.id) {
         <div class="toast show" role="status">{{ t.message }}</div>
       }
-
-      <div class="hint">{{ data.strings().hint }}</div>
 
       @if (error(); as e) {
         <div class="overlay show" role="alertdialog" aria-modal="true">
