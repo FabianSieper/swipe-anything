@@ -3,8 +3,9 @@
  *
  * Thin stroke icons (24×24 viewBox, round caps, `currentColor`) so every
  * like/dislike affordance shares one optical weight — the same drawn-line
- * language as the category chevron. Emojis never appear in functional UI:
- * they clash with the paper-and-ink look.
+ * language as the category chevron. Functional controls never use emojis
+ * (they clash with the paper-and-ink look); emojis are reserved for category
+ * identity (registry, topbar, mode-select).
  */
 
 import { Component, Input } from '@angular/core';

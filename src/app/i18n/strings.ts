@@ -1,10 +1,10 @@
 /**
  * Per-mode UI strings (i18n).
  *
- * The two modes share the same design language (pastell, architectural); they
- * are told apart by emoji + name, never by a separate colour scheme. MTG uses
- * English UI strings, Geschenke uses German. These strings are shared by the
- * data layer (error/save toasts) and the UI layer.
+ * The two families share the same design language (soft stone, architectural);
+ * they are told apart by emoji + name, never by a separate colour scheme. The
+ * MTG family uses English UI strings, Geschenke German. These strings are
+ * shared by the data layer (error/save toasts) and the UI layer.
  */
 
 import type { Lang } from '../data/categories';
@@ -20,7 +20,6 @@ export interface ModeStrings {
   lang: Lang;
   title: string;
   emoji: string;
-  logoText: string;
   badgeLike: string;
   badgeNope: string;
   emptyTitle: string;
@@ -63,7 +62,6 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     lang: 'en',
     title: 'MTG',
     emoji: '🃏',
-    logoText: 'MTG',
     badgeLike: 'LIKE',
     badgeNope: 'NOPE',
     emptyTitle: 'All done',
@@ -102,7 +100,6 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     lang: 'de',
     title: 'Geschenke',
     emoji: '🎁',
-    logoText: 'Geschenke',
     badgeLike: 'Gefällt',
     badgeNope: 'Nein',
     emptyTitle: 'Alles erledigt',

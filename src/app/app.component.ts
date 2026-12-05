@@ -85,9 +85,6 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly toasts = computed(() => this.data.toasts());
   readonly error = computed(() => this.data.error());
 
-  /* rAF-throttled pointer (keeps the typography effect from firing per move) */
-  private pointerRaf = 0;
-  private pendingPointer: { x: number; y: number } | null = null;
   private readonly modeEffect: ReturnType<typeof effect>;
 
   constructor(
@@ -112,7 +109,7 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    // Load the persisted mode's data immediately (todo §4.5.5).
+    // Load the persisted category's data immediately (REQUIREMENTS.md §2).
     void this.data.load();
   }
 
@@ -124,10 +121,9 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     this.scene.detach();
     this.modeEffect.destroy();
-    if (this.pointerRaf) cancelAnimationFrame(this.pointerRaf);
   }
 
-  /* ── pointer → custom cursor + reactive typography ──────────── */
+  /* ── pointer → custom cursor ────────────────────────────────── */
   @HostListener('window:pointermove', ['$event'])
   onPointerMove(event: PointerEvent): void {
     const cursor = this.cursorRef?.nativeElement;
@@ -135,16 +131,6 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
       // First real move reveals the thread cursor (it starts hidden).
       cursor.style.opacity = '1';
       cursor.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
-    }
-    this.pendingPointer = {
-      x: event.clientX / window.innerWidth,
-      y: event.clientY / window.innerHeight,
-    };
-    if (!this.pointerRaf) {
-      this.pointerRaf = requestAnimationFrame(() => {
-        this.pointerRaf = 0;
-        if (this.pendingPointer) this.ui.setPointer(this.pendingPointer.x, this.pendingPointer.y);
-      });
     }
   }
 

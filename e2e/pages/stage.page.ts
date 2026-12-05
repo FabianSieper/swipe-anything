@@ -38,13 +38,4 @@ export class StagePage {
   async undo() {
     await this.undoButton.click();
   }
-
-  async getCardName(): Promise<string> {
-    return (await this.topCard.textContent()) || '';
-  }
-
-  /** e.g. "0 / 8 cards" (mtg) / "0 / 4 Ideen" (geschenke). */
-  async progressText(): Promise<string> {
-    return (await this.progressLabel.textContent()) || '';
-  }
 }

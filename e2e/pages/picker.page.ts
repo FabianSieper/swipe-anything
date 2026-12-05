@@ -24,16 +24,4 @@ export class PickerPage {
   async selectDeck(deckName: string) {
     await this.pickerItems.filter({ hasText: deckName }).click();
   }
-
-  async selectPerson(personName: string) {
-    await this.pickerItems.filter({ hasText: personName }).click();
-  }
-
-  async getActiveKey(): Promise<string> {
-    return (await this.pickerButton.textContent()) || '';
-  }
-
-  async getActiveLabels(): Promise<string[]> {
-    return await this.pickerItems.allTextContents();
-  }
 }

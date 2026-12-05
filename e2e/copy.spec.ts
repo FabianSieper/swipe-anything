@@ -1,10 +1,10 @@
 /**
  * E2E tests — copy functionality.
  *
- * Both modes use the same `1x <name>` / `- <name>` copy formats as the
- * reference (mtg: "1x", geschenke: "-"), so each list is exercised in its
- * natural mode after one swipe has filled it. Row clicks copy a single item
- * in the same format (spec §4.5).
+ * Both families use the same `1x <name>` / `- <name>` copy formats (mtg:
+ * "1x", geschenke: "-"), so each list is exercised in its natural family
+ * after one swipe has filled it. Row clicks copy a single item in the same
+ * format (REQUIREMENTS.md §3).
  */
 
 import { test, expect } from '@playwright/test';

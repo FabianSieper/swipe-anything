@@ -187,8 +187,8 @@ describe('DataService — MTG', () => {
 
     service.decide('like');
     await vi.advanceTimersByTimeAsync(0); // flush the persist microtasks
-    expect(service.toast()).not.toBeNull();
-    expect(service.toast()!.message).toContain('boom');
+    expect(service.toasts()).toHaveLength(1);
+    expect(service.toasts()[0].message).toContain('boom');
   });
 
   it('undo() restores the card to its original position', async () => {

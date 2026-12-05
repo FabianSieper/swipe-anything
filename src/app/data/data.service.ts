@@ -1,10 +1,10 @@
 /**
  * Data service — the app's single source of truth.
  *
- * Mirrors the reference `app.js` data layer: loads per-mode data from the
- * local server, owns the swipe session, persists every decision via POST,
- * fetches card art (server proxy → Scryfall fallback → cache), and exposes
- * everything as signals for the UI. UI components delegate all data work here.
+ * Loads per-category data from the local server, owns the swipe session,
+ * persists every decision via POST, fetches card art (server proxy →
+ * Scryfall fallback → cache), and exposes everything as signals for the UI.
+ * UI components delegate all data work here.
  *
  * Data model: every swipe category (see `categories.ts`) resolves to a data
  * family — MTG keyed by Archidekt link, Geschenke keyed by person slug. The
@@ -49,9 +49,9 @@ import { UiService } from '../ui/ui.service';
 export type { Mode, CategoryId, SwipeCategory };
 
 /**
- * The flowing app state (todo.md §5.3). `session` and `cache` live outside the
- * signal (a closure-based state machine and a mutable cache); every mutation
- * bumps `_revision` so the derived computeds recompute.
+ * The flowing app state (REQUIREMENTS.md §3–4). `session` and `cache` live
+ * outside the signal (a closure-based state machine and a mutable cache);
+ * every mutation bumps `_revision` so the derived computeds recompute.
  */
 export interface AppState {
   feature: 'cards' | 'commanders';
@@ -93,7 +93,7 @@ export interface PickerItem {
 export const SWIPE_MS = 340;
 
 /**
- * Toast lifetime (ms) — matches the reference (2400ms).
+ * Toast lifetime (ms) — long enough to read, short enough to stay calm.
  */
 const TOAST_MS = 2400;
 
@@ -121,7 +121,6 @@ export class DataService implements OnDestroy {
 
   private readonly _toasts = signal<Toast[]>([]);
   readonly toasts = this._toasts.asReadonly();
-  readonly toast = computed<Toast | null>(() => this._toasts()[0] ?? null);
 
   /* ── non-signal internals ───────────────────────────────────── */
   private _session: SwipeSession | null = null;
@@ -500,7 +499,7 @@ export class DataService implements OnDestroy {
   /* ── persistence ────────────────────────────────────────────── */
   /**
    * Saves currentCards / suggested / liked through the adapter. Failures
-   * surface as a single toast (never block the UI), mirroring the reference.
+   * surface as a toast (never block the UI).
    */
   private persist(): void {
     const adapter = this.adapter();
@@ -683,7 +682,7 @@ export class DataService implements OnDestroy {
     await this.load();
   }
 
-  /** Closes panels / preview / picker like the reference does on a switch. */
+  /** Closes panels / preview / picker when the category switches. */
   private closeOverlays(): void {
     this.ui.closePanels();
     this.ui.hidePreview();
@@ -763,8 +762,8 @@ export class DataService implements OnDestroy {
 
   /* ── copy + toast ───────────────────────────────────────────── */
   /**
-   * Copies a single item in the mode's copy format (mtg `1x <name>`,
-   * geschenke `- <name>`) — the format the spec requires for row clicks.
+   * Copies a single item in the family's copy format (mtg `1x <name>`,
+   * geschenke `- <name>`) — the row-click format (REQUIREMENTS.md §3).
    */
   async copyItem(item: SwipeItem): Promise<void> {
     const strings = STRINGS[this.family()];
@@ -822,8 +821,8 @@ export class DataService implements OnDestroy {
 
 /**
  * Writes text to the clipboard: the async Clipboard API first, with the
- * `execCommand` fallback the reference uses. Returns whether the text actually
- * made it into the clipboard.
+ * `execCommand` fallback for non-secure contexts. Returns whether the text
+ * actually made it into the clipboard.
  */
 async function writeClipboard(text: string): Promise<boolean> {
   try {

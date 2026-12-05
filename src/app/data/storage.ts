@@ -33,16 +33,7 @@ function setItem(key: string, value: string): void {
   }
 }
 
-/**
- * Removes a value from localStorage.
- */
-function removeItem(key: string): void {
-  try {
-    window.localStorage.removeItem(key);
-  } catch {
-    // Ignore
-  }
-}
+
 
 /**
  * Gets the current mode from storage.

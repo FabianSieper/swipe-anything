@@ -48,6 +48,13 @@ export class SceneService implements OnDestroy {
   private readonly cardPlane = new THREE.Plane();
   private readonly cardNormal = new THREE.Vector3();
   private readonly cardCenter = new THREE.Vector3();
+  /** Scratch result of `cardWorldFrame` (allocation-free per frame). */
+  private cardFrameW = 0;
+  private cardFrameH = 0;
+  private cardFrameWPP = 0;
+  /** tan(fov/2) / viewport height — constant between resizes; the world
+   *  size of one screen pixel at depth d is 2·d·this. */
+  private focalTanPerPx = 0;
 
   /** The card image source the mirror texture was loaded for (per frame). */
   private mirrorSrc = '';
@@ -60,9 +67,6 @@ export class SceneService implements OnDestroy {
   /** Last pressed/released point in water-local coordinates (world units). */
   private pressX = 0;
   private pressY = 0;
-  /** Last point a trailing ripple was emitted from (hover/drag trail). */
-  private trailX = 0;
-  private trailY = 0;
   /** False when the trail point is stale (pointer left the water) — the next
    *  water hit re-seeds the trail instead of emitting a jump ripple. */
   private trailValid = false;
@@ -119,7 +123,7 @@ export class SceneService implements OnDestroy {
   /**
    * Builds the scene on the given canvas and starts the loop. When WebGL is
    * unavailable the canvas is hidden and the app keeps running without the
-   * 3D stage (graceful degradation, like the reference template).
+   * 3D stage (graceful degradation).
    */
   attach(canvas: HTMLCanvasElement): void {
     if (this.state) return;
@@ -137,6 +141,7 @@ export class SceneService implements OnDestroy {
       return;
     }
 
+    this.refreshFocalScale();
     window.addEventListener('resize', this.handleResize);
     document.addEventListener('visibilitychange', this.handleVisibility);
     window.addEventListener('pointermove', this.handlePointerMove, { passive: true });
@@ -200,6 +205,18 @@ export class SceneService implements OnDestroy {
   private onResize(): void {
     if (!this.state) return;
     updateSceneSize(this.state, window.innerWidth, window.innerHeight);
+    this.refreshFocalScale();
+  }
+
+  /**
+   * Refreshes the cached tan(fov/2)/viewport-height term used by the
+   * focal-plane card mapping (only the camera depth varies per frame).
+   */
+  private refreshFocalScale(): void {
+    const camera = this.state?.camera;
+    if (!camera) return;
+    this.focalTanPerPx =
+      Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.max(1, window.innerHeight);
   }
 
   private onVisibilityChange(): void {
@@ -251,8 +268,6 @@ export class SceneService implements OnDestroy {
       if (!this.trailValid) {
         // Re-entering the water: re-seed the trail, emit nothing.
         this.trailValid = true;
-        this.trailX = this.hitX;
-        this.trailY = this.hitY;
         this.trailSX = event.clientX;
         this.trailSY = event.clientY;
       } else if (
@@ -260,8 +275,6 @@ export class SceneService implements OnDestroy {
         event.timeStamp - this.lastTrailAt > 40
       ) {
         triggerWaterRipple(this.state.water, this.hitX, this.hitY, pressed ? 0.9 : 0.8);
-        this.trailX = this.hitX;
-        this.trailY = this.hitY;
         this.trailSX = event.clientX;
         this.trailSY = event.clientY;
         this.lastTrailAt = event.timeStamp;
@@ -292,16 +305,15 @@ export class SceneService implements OnDestroy {
       return false;
     }
 
-    const frame = this.cardWorldFrame();
-    if (!frame || !this.state) return false;
+    if (!this.cardWorldFrame(rect) || !this.state) return false;
 
     placeCursorRingCard(
       this.state.ring,
       this.cardCenter,
       this.state.camera.quaternion,
-      frame.width,
-      frame.height,
-      this.cardRadiusPx * frame.worldPerPixel
+      this.cardFrameW,
+      this.cardFrameH,
+      this.cardRadiusPx * this.cardFrameWPP
     );
     return true;
   }
@@ -314,13 +326,15 @@ export class SceneService implements OnDestroy {
    * or its centre ray misses the plane. The cursor ring and the card
    * mirror share this mapping, so both hug the card exactly.
    */
-  private cardWorldFrame(): { width: number; height: number; worldPerPixel: number } | null {
+  private cardWorldFrame(knownRect?: DOMRect): boolean {
     const element = this.cardElement;
-    if (!this.state || !element) return null;
+    if (!this.state || !element) return false;
 
-    const rect = element.getBoundingClientRect();
+    // The caller may already hold the rect (pointer path) — reuse it instead
+    // of forcing a second layout read per event.
+    const rect = knownRect ?? element.getBoundingClientRect();
     // A hidden or collapsed stack has no meaningful rectangle.
-    if (rect.width < 40 || rect.height < 40) return null;
+    if (rect.width < 40 || rect.height < 40) return false;
 
     const camera = this.state.camera;
 
@@ -334,15 +348,17 @@ export class SceneService implements OnDestroy {
       -(((rect.top + rect.height / 2) / window.innerHeight) * 2 - 1)
     );
     this.raycaster.setFromCamera(this.ndc, camera);
-    if (!this.raycaster.ray.intersectPlane(this.cardPlane, this.cardCenter)) return null;
+    if (!this.raycaster.ray.intersectPlane(this.cardPlane, this.cardCenter)) return false;
 
     // World size of one screen pixel at the focal depth → the card's
     // rectangle in world units (camera-facing, so no perspective skew).
     const depth = camera.position.distanceTo(CAMERA_TARGET);
-    const worldPerPixel =
-      (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / window.innerHeight;
+    const worldPerPixel = 2 * depth * this.focalTanPerPx;
 
-    return { width: rect.width * worldPerPixel, height: rect.height * worldPerPixel, worldPerPixel };
+    this.cardFrameW = rect.width * worldPerPixel;
+    this.cardFrameH = rect.height * worldPerPixel;
+    this.cardFrameWPP = worldPerPixel;
+    return true;
   }
 
   /**
@@ -355,8 +371,7 @@ export class SceneService implements OnDestroy {
     const mirror = this.state?.mirror;
     if (!mirror) return;
 
-    const frame = this.cardWorldFrame();
-    if (!frame || !this.state) {
+    if (!this.cardWorldFrame() || !this.state) {
       mirror.mesh.visible = false;
       return;
     }
@@ -366,7 +381,7 @@ export class SceneService implements OnDestroy {
       this.mirrorSrc = src;
       this.loadMirrorTexture(src);
     }
-    placeCardMirror(mirror, this.cardCenter, this.state.camera.quaternion, frame.width, frame.height);
+    placeCardMirror(mirror, this.cardCenter, this.state.camera.quaternion, this.cardFrameW, this.cardFrameH);
   }
 
   /** The registered card's image source, cached to a node lookup. */
@@ -435,8 +450,6 @@ export class SceneService implements OnDestroy {
     this.activePointerId = event.pointerId;
     this.pressX = this.hitX;
     this.pressY = this.hitY;
-    this.trailX = this.hitX;
-    this.trailY = this.hitY;
     this.trailSX = event.clientX;
     this.trailSY = event.clientY;
     this.trailValid = true;

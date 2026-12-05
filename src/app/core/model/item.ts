@@ -74,11 +74,8 @@ export interface ExclusionSets {
  * Mode definition — encapsulates normalization, swipe bookkeeping, and copy formatting.
  */
 export interface ModeDefinition {
-  id: string;
   /** Normalizes one item to its canonical form (string card name / gift object), or null. */
   normalizeItem(item: SwipeItem): SwipeItem | null;
-  /** Dedups a list of items by normalized name, keeping the first. */
-  normalizeItems(list: SwipeItem[]): SwipeItem[];
   itemName(item: SwipeItem): string;
   applySwipe(
     state: ModeState,

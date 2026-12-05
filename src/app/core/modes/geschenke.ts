@@ -9,8 +9,6 @@ import { itemName, normalizeName } from '../names';
  * Geschenke mode definition.
  */
 export const geschenkeMode: ModeDefinition = {
-  id: 'geschenke',
-
   /**
    * A gift item is { name, description? }.
    */
@@ -25,28 +23,6 @@ export const geschenkeMode: ModeDefinition = {
     if (desc) gift.description = desc;
 
     return gift;
-  },
-
-  /**
-   * Dedups a list of gifts case-insensitively by name, keeping the first.
-   */
-  normalizeItems(list: SwipeItem[]): SwipeItem[] {
-    const seen = new Set<string>();
-    const out: SwipeItem[] = [];
-    const items = Array.isArray(list) ? list : [];
-
-    for (let i = 0; i < items.length; i++) {
-      const gift = geschenkeMode.normalizeItem(items[i]);
-      if (!gift) continue;
-
-      const key = normalizeName(itemName(gift));
-      if (seen.has(key)) continue;
-
-      seen.add(key);
-      out.push(gift);
-    }
-
-    return out;
   },
 
   itemName,

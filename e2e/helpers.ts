@@ -1,9 +1,9 @@
 /**
  * Shared e2e helpers.
  *
- * The app shows a full-screen mode-select on boot (todo §4.5.1) and every
- * swipe persists to the server's data files — so tests must (a) dismiss the
- * start screen and (b) reset the data between tests.
+ * The app shows a full-screen category-select on boot (REQUIREMENTS.md §2)
+ * and every swipe persists to the server's data files — so tests must
+ * (a) dismiss the start screen and (b) reset the data between tests.
  */
 
 import { Page, APIRequestContext, expect } from '@playwright/test';

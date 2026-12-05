@@ -87,7 +87,7 @@ const args = parseArgs(process.argv.slice(2));
 
 const suggestionsPath = join(root, "data", "mtg", "suggestions.json");
 const suggestions = readJson(suggestionsPath,
-  "Please provide the deck in data/mtg/suggestions.json (see README: deck data) — run scripts/load-deck.mjs first.");
+  "Please provide the deck in data/mtg/suggestions.json (see README §Data files) — run scripts/load-deck.mjs first.");
 
 const decks = suggestions.deck || {};
 const metas = suggestions.meta || {};
@@ -106,7 +106,7 @@ if (!archLinks.length) {
 }
 
 const suggestedFile = readJson(join(root, "data", "mtg", "suggested.json"),
-  "Please provide data/mtg/suggested.json (see README: state files).");
+  "Please provide data/mtg/suggested.json (see README §Data files).");
 
 const current = suggestions.current || {};
 

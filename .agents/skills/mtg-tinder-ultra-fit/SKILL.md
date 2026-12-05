@@ -26,7 +26,7 @@ curl -H "User-Agent: swipe-anything (local project)" \
 
 ## Process
 
-1. Read the deck (`deck[archLink]` + `meta[archLink]` in `dist/mtg/suggestions.json`) and the block-list (`suggested[archLink]` in `dist/mtg/suggested.json`) — these cards must not be suggested again.
+1. Read the deck (`deck[archLink]` + `meta[archLink]` in `data/mtg/suggestions.json`) and the block-list (`suggested[archLink]` in `data/mtg/suggested.json`) — these cards must not be suggested again.
 2. Fetch candidates from Scryfall (see above).
 3. Score each candidate by synergy relevance (graveyard/draw/ramp/protection/copy/revive/removal/haste keywords) + low EDHREC rank.
 4. Sort by score (tiebreak: EDHREC rank ascending) and take the top 100.

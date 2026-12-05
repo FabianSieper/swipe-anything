@@ -1,8 +1,7 @@
 /**
  * UI service — cross-cutting presentation state that several components share
- * but that is not data: panel open/close, the hover preview, the picker menu,
- * the start-up mode-select screen and the pointer position (custom cursor +
- * cursor-reactive typography).
+ * but that is not data: panel open/close, the hover preview, the picker menu
+ * and the start-up mode-select screen.
  *
  * Data state lives in the DataService; this holds only the shell's own state.
  */
@@ -75,14 +74,5 @@ export class UiService {
 
   dismissModeSelect(): void {
     this._modeSelectDismissed.set(true);
-  }
-
-  /* ── pointer (custom cursor + reactive typography) ──────────── */
-  /** Normalised pointer position (0..1 across the viewport). */
-  private readonly _pointer = signal({ x: 0.5, y: 0.5 });
-  readonly pointer = this._pointer.asReadonly();
-
-  setPointer(x: number, y: number): void {
-    this._pointer.set({ x, y });
   }
 }

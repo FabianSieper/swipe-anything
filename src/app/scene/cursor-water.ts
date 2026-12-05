@@ -56,7 +56,7 @@ export interface CursorWaterState {
  * the (shallow-angled) water covers many world units per event, so the ring
  * buffer needs enough slots for a wake of discrete rings to stay visible.
  */
-export const MAX_RIPPLES = 10;
+const MAX_RIPPLES = 10;
 
 /**
  * Fixed world span of the surface — larger than the visible band so the
@@ -75,7 +75,7 @@ const WATER_SEGMENTS = 160;
  * A ripple is considered dead after this many seconds (its envelope is
  * ~1% by then); the JS side retires the slot at this age.
  */
-export const RIPPLE_LIFE = 8;
+const RIPPLE_LIFE = 8;
 
 /**
  * Wrap for the shader clock: 200π is a multiple of 2π (and of every swell
@@ -224,7 +224,7 @@ export function triggerWaterRipple(water: CursorWaterState, x: number, y: number
 
 /**
  * Water vertex shader — the slow swell + the cursor press dent. Long
- * wavelengths only: the vertex grid (~0.9 units) resolves them cleanly.
+ * wavelengths only: the vertex grid (~1.9 units) resolves them cleanly.
  * Cursor ripples are NOT displaced here — they are computed per-fragment in
  * the fragment shader, where they stay crisp rings at any grid resolution.
  */

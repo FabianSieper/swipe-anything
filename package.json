@@ -12,8 +12,7 @@
     "test:core": "vitest run test/core",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui",
-    "lint": "ng lint"
+    "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
     "@angular/animations": "^19.0.0",

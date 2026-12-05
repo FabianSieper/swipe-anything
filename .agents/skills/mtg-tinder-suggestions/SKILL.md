@@ -5,7 +5,7 @@ description: How an LLM should pack new card suggestions into the MTG Tinder app
 
 # MTG Tinder — Fill the app with new suggestions
 
-The MTG Tinder app shows cards one at a time as suggestions. The suggestions come from a file: **`dist/mtg/suggestions.json`** (cards) or **`dist/mtg/commander-suggestions.json`** (commanders). **An LLM agent fills these files** — the app reads them at startup.
+The MTG Tinder app shows cards one at a time as suggestions. The suggestions come from a file: **`data/mtg/suggestions.json`** (cards) or **`data/mtg/commander-suggestions.json`** (commanders). **An LLM agent fills these files** — the app reads them at startup.
 
 ## Data model (all files keyed by Archidekt link)
 
@@ -21,14 +21,14 @@ The MTG Tinder app shows cards one at a time as suggestions. The suggestions com
 - `current[archLink]`: **English card names** currently suggested (the file the LLM fills).
 - `deck[archLink]`: all deck cards (including Removed/To Be Removed) — the block-list for suggestions.
 - `meta[archLink]`: deck metadata (name, commander, colors, colorIdentity).
-- The block-list (`suggested`) lives in `dist/mtg/suggested.json`: `{ version, suggested: { archLink: [cards] } }`.
-- The saved list (`liked`) lives in `dist/mtg/liked.json`: `{ version, liked: { archLink: [cards] } }`.
+- The block-list (`suggested`) lives in `data/mtg/suggested.json`: `{ version, suggested: { archLink: [cards] } }`.
+- The saved list (`liked`) lives in `data/mtg/liked.json`: `{ version, liked: { archLink: [cards] } }`.
 - Commander files: `commander-suggestions.json` / `commander-suggested.json` / `commander-liked.json` — same shape, `current`/`suggested`/`liked` keyed by archLink.
 
 ## Process
 
-1. **Load the deck** (if not yet done): `node scripts/load-deck.mjs "<archidekt-url>"` — writes `deck` + `meta` into `dist/mtg/suggestions.json`.
-2. **Read the current state**: `dist/mtg/suggestions.json` → `current[archLink]` (what is already suggested); `dist/mtg/suggested.json` → `suggested[archLink]` (the block-list — these cards must not be suggested again); `dist/mtg/liked.json` → `liked[archLink]` (favorites — also excluded).
+1. **Load the deck** (if not yet done): `node scripts/load-deck.mjs "<archidekt-url>"` — writes `deck` + `meta` into `data/mtg/suggestions.json`.
+2. **Read the current state**: `data/mtg/suggestions.json` → `current[archLink]` (what is already suggested); `data/mtg/suggested.json` → `suggested[archLink]` (the block-list — these cards must not be suggested again); `data/mtg/liked.json` → `liked[archLink]` (favorites — also excluded).
 3. **Choose new suggestions** (see the mode skills for the criteria):
    - Color identity: ⊆ the deck's color identity (e.g. `id<=bgw` for a black/green/white deck).
    - Commander legal: `f:commander`.
@@ -51,7 +51,7 @@ node scripts/start-collection.mjs --arch-link <url>  # one deck
 node scripts/start-collection.mjs --arch-link <url> --count 100
 ```
 
-This writes `current[archLink]` in `dist/mtg/suggestions.json` with N deck-fitting cards.
+This writes `current[archLink]` in `data/mtg/suggestions.json` with N deck-fitting cards.
 
 ## Direct write access via the server (if the app is running)
 
@@ -78,12 +78,12 @@ For commanders: `POST /mtg/commander-suggestions` with `{ "archLink": "<url>", "
 
 | File | Purpose |
 | --- | --- |
-| `dist/mtg/suggestions.json` | Card suggestions (current) + deck + meta — LLM-filled |
-| `dist/mtg/suggested.json` | Block-list (already suggested) — managed by the app |
-| `dist/mtg/liked.json` | Saved favorites — managed by the app |
-| `dist/mtg/commander-suggestions.json` | Commander suggestions (current) — LLM-filled |
-| `dist/mtg/commander-suggested.json` | Suggested commanders — managed by the app |
-| `dist/mtg/commander-liked.json` | Liked commanders — managed by the app |
+| `data/mtg/suggestions.json` | Card suggestions (current) + deck + meta — LLM-filled |
+| `data/mtg/suggested.json` | Block-list (already suggested) — managed by the app |
+| `data/mtg/liked.json` | Saved favorites — managed by the app |
+| `data/mtg/commander-suggestions.json` | Commander suggestions (current) — LLM-filled |
+| `data/mtg/commander-suggested.json` | Suggested commanders — managed by the app |
+| `data/mtg/commander-liked.json` | Liked commanders — managed by the app |
 | `data/pool-snapshot.json` | Scryfall snapshot (candidates, build time) |
 | `scripts/load-deck.mjs` | Loads a deck's card list from an Archidekt URL |
 | `scripts/start-collection.mjs` | Optional convenience: generates the start-collection |

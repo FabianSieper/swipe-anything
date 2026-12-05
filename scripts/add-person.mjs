@@ -1,6 +1,6 @@
 /* Creates (or updates) a person in data/geschenke/suggestions.json — the metadata the app
- * and the LLM skill use to craft gift ideas. Analogous to swipe-anything's
- * load-deck.mjs (which writes deck + meta directly into the file).
+ * and the LLM skill use to craft gift ideas. Like load-deck.mjs for MTG, it
+ * writes the metadata directly into the suggestions file.
  *
  * Usage:
  *   node scripts/add-person.mjs --name "Oma Erika" --occasion "Geburtstag" --age 63 --budget 60 --interests "Garten, Lesen" --notes "…" --given "Blumenstrauß, Wolldecke"

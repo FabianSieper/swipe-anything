@@ -1,6 +1,6 @@
-/* Local server for the unified Swipe app (MTG + Geschenke modes).
- * Serves the built app (dist/index.html) and persists the per-mode data
- * files in dist/<mode>/ (keyed by Archidekt link for MTG, by person slug
+/* Local server for the unified Swipe app (MTG + Geschenke categories).
+ * Serves the built app (dist/index.html) and persists the per-family data
+ * files in data/<family>/ (keyed by Archidekt link for MTG, by person slug
  * for Geschenke).
  *
  * Usage: node serve.mjs  →  http://localhost:4173

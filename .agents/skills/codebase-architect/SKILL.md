@@ -1,6 +1,13 @@
+---
+name: codebase-architect
+description: Coding standards and architectural patterns for the swipe-anything repo (naming, layering, components, testing, comments). Use when writing or reviewing code in this repository; the workflow and ground-truth rules live in the repo-work skill.
+---
+
 # Code conventions for the swipe-anything project
 
 This skill captures the coding standards and architectural patterns expected in this project.
+The workflow around it (verification gates, `REQUIREMENTS.md` ground truth, docs
+policy) lives in the `repo-work` skill.
 
 ## Core principles
 
@@ -30,8 +37,10 @@ src/app/
 ## Import style
 
 - Use relative imports for internal modules (`./core`, `../data`).
-- Use path aliases only if configured in tsconfig (e.g., `@app/core`).
-- Barrel files (`index.ts`) for public APIs of each module.
+- Path aliases exist in tsconfig (`@app/*`) but the codebase imports
+  relatively — stay consistent.
+- Barrel files (`index.ts`) only where several consumers import the module
+  (e.g. `core`); single-consumer modules import the submodule directly.
 
 ## Component patterns
 
@@ -42,14 +51,20 @@ src/app/
 
 ## Testing strategy
 
-- **Unit tests**: Only for pure core logic (`core/` module) — no DOM, no side effects.
-- **UI tests**: Playwright with Page Object Model (POM) for user flows.
-- **No unit tests** for scene, data, or UI — those are covered by E2E.
+- **Unit tests (Vitest)**: pure core logic (`test/core`) and the data layer —
+  adapters, storage keys, pool/session bookkeeping, copy formats. No DOM.
+- **UI tests**: Playwright with Page Object Model (`e2e/`) for user flows.
+- **No unit tests** for scene or UI — those are covered by E2E plus visual
+  probes (serve the build, screenshot the flows).
 
 ## Comment style
 
-- **Self-explaining code** over comments.
-- JSDoc for public APIs only (`/** ... */`).
+- **Self-explaining code** first: intent-revealing names, `SCREAMING_SNAKE_CASE`
+  constants whose comment explains *why* the value is what it is.
+- Module headers explain the design (what the file is, how it fits); inline
+  comments explain non-obvious *why*, never the obvious *what*.
+- Comments are written in English; UI copy stays in the family language
+  (mtg: en, geschenke: de).
 - No redundant comments ("// increment i").
 
 ## Angular-specific
@@ -57,4 +72,10 @@ src/app/
 - **Strict templates** enabled.
 - **Standalone components** only.
 - **Signals** for reactive state.
-- **Inject** for dependency injection (not `constructor`).
+- **Service injection via constructor** (the codebase's uniform pattern).
+
+## Behaviour changes
+
+- Behavior lives in `REQUIREMENTS.md` — update it in the same commit as the
+  change (see the `repo-work` skill).
+- Perf/cleanup work must not change behavior.

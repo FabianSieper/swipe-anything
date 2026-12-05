@@ -43,9 +43,8 @@ export interface PersonMeta {
 }
 
 /**
- * The plain object view of the app state that adapters read from (they are
- * written against the reference `app` shape). Reads only — key mutation goes
- * through the service.
+ * The plain object view of the app state that adapters read from. Reads only
+ * — key mutation goes through the service.
  */
 export interface AppView {
   feature: 'cards' | 'commanders';

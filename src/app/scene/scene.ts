@@ -24,7 +24,7 @@ import { createPostProcessing, type PostState } from './post';
 /**
  * Scene configuration.
  */
-export interface SceneConfig {
+interface SceneConfig {
   canvas: HTMLCanvasElement;
   width: number;
   height: number;
@@ -60,7 +60,7 @@ export interface SceneState {
  * these). The target doubles as the focal-plane anchor: the cursor ring's
  * card frame is placed on the plane through it, facing the camera.
  */
-export const CAMERA_HOME = new THREE.Vector3(0, 4.6, 17);
+const CAMERA_HOME = new THREE.Vector3(0, 4.6, 17);
 export const CAMERA_TARGET = new THREE.Vector3(0, 3.1, -10);
 
 /**
@@ -93,7 +93,7 @@ export function createScene(config: SceneConfig): SceneState {
   // endless. Its colour matches the sky's horizon band exactly (sky.ts).
   scene.fog = new THREE.Fog(0xe6e1d9, 20, 240);
 
-  // Far plane covers the water's far corners (~350 units out) and the sky
+  // Far plane covers the water's far corners (~215 units out) and the sky
   // dome (radius 480) without clipping anything the camera can see.
   const camera = new THREE.PerspectiveCamera(56, width / height, 0.1, 600);
   camera.position.copy(CAMERA_HOME);

@@ -1,9 +1,9 @@
 /**
  * Motes — warm dust drifting through the gallery air.
  *
- * Tiny neutral specks (not petals — the scene is architecture, not a
- * garden): normal blending, alpha fading with camera distance, and a
- * HiDPI-aware point size. They give the still space a slow, calm motion.
+ * Tiny neutral dust specks (the scene is architecture, not a garden):
+ * normal blending, alpha fading with camera distance, and a HiDPI-aware
+ * point size. They give the still space a slow, calm motion.
  */
 
 import * as THREE from 'three';
@@ -121,7 +121,7 @@ const MOTE_VERTEX_SHADER = `
     vAlpha = 1.0 - smoothstep(45.0, 85.0, viewDist);
 
     // Screen-constant size, scaled for HiDPI, singularity-guarded.
-    // Smaller than the old petals: these are dust, not confetti.
+    // Dust, not confetti: small and calm.
     float size = uPixelRatio * 110.0 / max(viewDist, 1.0);
     gl_PointSize = min(size, 20.0 * uPixelRatio);
 

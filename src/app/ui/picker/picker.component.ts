@@ -73,7 +73,6 @@ import { UiService } from '../ui.service';
 export class PickerComponent implements OnDestroy {
   @ViewChild('wrap') wrapRef?: ElementRef<HTMLElement>;
   @ViewChild('pickerBtn') btnRef?: ElementRef<HTMLButtonElement>;
-  @ViewChild('menu') menuRef?: ElementRef<HTMLElement>;
   @ViewChild('list') listRef?: ElementRef<HTMLElement>;
 
   readonly open = signal(false);

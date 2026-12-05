@@ -1,0 +1,123 @@
+# Requirements — Ground Truth
+
+> **Status: authoritative.** This file documents every user flow and functional
+> requirement of swipe-anything as it behaves today. It is the single source of
+> truth for what the app does; `README.md` explains how to run and develop it.
+> **Maintenance rule:** any change to app behavior must update this file in the
+> same commit. If code and this file disagree, the file wins as the *intent* —
+> fix the code or the file, never leave the gap open.
+
+---
+
+## 1. Product
+
+An interactive "Tinder" for suggestions: one item at a time, like or reject.
+Items that were swiped land in the block-list ("already suggested"); liked items
+additionally land in the saved list ("liked"). Everything is persisted to JSON
+files next to the app through the local server. Two data families ship today,
+rendered as three peer **swipe categories**:
+
+| Category id | Family | UI language | Content |
+| --- | --- | --- | --- |
+| `mtg-cards` | `mtg` | English | Card suggestions for Commander decks (keyed by Archidekt link) |
+| `mtg-commanders` | `mtg` | English | Commander suggestions (same data layer, `feature: commanders`) |
+| `geschenke` | `geschenke` | German | Gift ideas for a person (keyed by person slug) |
+
+Categories are **registry-driven** (`src/app/data/categories.ts`): the start
+screen and the in-app category menu render the registry, so a new category is
+one entry plus an adapter/strings family. Categories are told apart by
+emoji + localized name, never by separate colour schemes.
+
+## 2. Session start & category selection
+
+1. Opening the app shows the **category select** (modal, owns the keyboard).
+2. The stored category (`localStorage 'swipe-mode'`, legacy `'mtg'` migrated to
+   `'mtg-cards'`) preselects/continues the session; the picker menu and topbar
+   switch categories mid-session.
+3. Per-category selection state is remembered: MTG deck (`'swipe-mtg-deck'`),
+   Geschenke person (`'swipe-geschenke-person'`).
+4. While the modal/menu owns keys, global shortcuts are suppressed.
+
+## 3. Swipe session (all categories)
+
+1. The stack shows one item at a time (ghost cards behind); drag with tilt and
+   direction badges (LIKE/NOPE localized per family).
+2. **Decide**: drag right, like-button, `→`; drag left, reject-button, `←`.
+   Buttons carry line icons (heart / x), not emojis.
+3. Bookkeeping on decide: item leaves `current`, enters `suggested`; on like it
+   additionally enters `liked`. Files are rewritten immediately via the server;
+   a failed save raises a toast (`saveFailed`) — the UI never silently loses
+   state.
+4. **Undo** (button / undo icon): transfers the last decided item back into
+   `current` and removes it from `suggested`/`liked`; toast confirms, or
+   "nothing to undo" when the session is fresh.
+5. **Progress**: `n / m cards|Ideen` label + progress bar.
+6. **Empty state** when the pool is exhausted: localized title/hint (LLM agent
+   must refill the file, then reload). Geschenke additionally shows the session
+   summary (liked · rejected); MTG shows none. There is **no restart button**
+   by design.
+7. **Zoom**: `Space` (or the card) opens the zoom overlay with the full card /
+   gift text; `←`/`→` decide while zoomed and advance; `Escape` or backdrop
+   click closes.
+8. **Hover preview**: hovering a row in the liked/suggested panels previews the
+   item above the current card; clicking a row copies its name (toast `copiedOne`).
+9. **Panels**: liked and suggested panels open from the topbar (icon buttons
+   tagged `data-panel="liked|suggested"`), show counters, can copy the full
+   list (`copyButton`) — MTG as `1x <name>` per line (Archidekt-import ready),
+   Geschenke as `- <name>` markdown bullets; clipboard failure falls back to a
+   manual-copy toast.
+10. **Picker**: switch the active deck (MTG) / person (Geschenke) from the
+    loaded keys; selection persisted (see §2).
+11. **Keyboard**: `←`/`→` decide, `Space` zoom, `Escape` closes zoom/panels/
+    picker/overlay.
+12. **Copy toast** after copying: count of copied items (localized).
+
+## 4. Data & pool rules
+
+1. Files live in `data/<family>/*.json` (seed copies in `data/seed/`;
+   `POST /__test/reset` restores the seed). Schemas: see README §Data files.
+2. **Pool** = `current[key]` − deck (MTG, incl. "Removed"/"To Be Removed") /
+   given (Geschenke) − `suggested[key]`.
+3. Deck loading: `scripts/load-deck.mjs <archidekt-url>`; person creation:
+   `scripts/add-person.mjs`. Suggestions are filled by LLM agent skills
+   (`.agents/skills/mtg-tinder-suggestions/`, `…/geschenke-tinder-suggestions/`).
+4. **Card data** (MTG only): images/prices/EDHREC rank load lazily via the
+   server proxy `/mtg/card?name=` (Scryfall fallback, in-memory cache); the
+   next two card images are preloaded. A card with no data still shows (name +
+   `noArtData` marker). Geschenke is text-only.
+5. Server endpoints (serve.mjs): GET/POST per family
+   (`/mtg/suggestions`, `/mtg/suggested`, `/mtg/liked`, the `commander-*`
+   variants, `/geschenke/suggestions|suggested|liked`, `/mtg/deck`),
+   `/mtg/card` proxy, `POST /__test/reset`.
+
+## 5. 3D stage (shared by all categories)
+
+1. A calm stone-and-copper world behind the UI: card-gallery monoliths,
+   water with cursor-reactive ripples, horizon mountains, sky, sun disc,
+   motes — rendered through a grain/aberration/vignette post pipeline.
+2. **Water**: pointer hover trails slow ripples; press dents the surface;
+   release emits a wave; drag while pressed leaves a wake. The reflection
+   (planar, wobble-distorted) shows the monoliths, the horizon and — via a
+   hidden 3D stand-in — the **stage card itself** as a soft colour wash.
+3. **Cursor ring**: hugs the DOM stage card's silhouette while the pointer is
+   over it (card mode), otherwise lies on the gallery slab or water oriented
+   along the surface normal; hidden over sky.
+4. Camera parallax follows the pointer; the scene degrades gracefully (canvas
+   hidden, app continues) when WebGL is unavailable.
+5. Mobile layout: the stage and UI adapt to small viewports.
+
+## 6. Non-goals
+
+- No automatic Archidekt sync (copy/paste is manual).
+- No accounts, no cloud — local server only; offline except the Scryfall CDN.
+- No in-app LLM integration — agents fill the suggestion files (skills).
+- No card/gift editing in the app (read & decide tool).
+
+## 7. Verification seams
+
+- **Unit (Vitest)**: `test/core`, `test/data` — pool, session machine,
+  bookkeeping, copy formats, adapters/storage.
+- **E2E (Playwright)**: swipe flows, mode-select gating, zoom, panels, copy,
+  picker, category switching, empty state — against `serve.mjs` + built app.
+- **Gates**: `npm run build`, `npm run typecheck`, `npm test`,
+  `npm run test:e2e` — all must pass before pushing.

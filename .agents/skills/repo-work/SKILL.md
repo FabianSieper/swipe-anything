@@ -1,0 +1,77 @@
+---
+name: repo-work
+description: How to work in the swipe-anything repo — reading and maintaining the REQUIREMENTS.md ground truth, the verification gates, the layering rules and the code conventions. Use for ANY change to this repository (features, fixes, docs, tests).
+---
+
+# Working in swipe-anything
+
+This repo is an Angular 19 + Three.js + Node-server app ("Tinder" for card /
+gift suggestions). This skill is the entry point for any agent working here.
+
+## 1. Ground truth first
+
+`REQUIREMENTS.md` (repo root) documents every user flow and functional
+requirement as the app behaves today. **It is authoritative.**
+
+- Before changing behavior, read the relevant section of `REQUIREMENTS.md`.
+- When your change alters behavior (flows, bookkeeping, copy formats,
+  endpoints, keyboard, stage interaction, data model), update
+  `REQUIREMENTS.md` **in the same commit**.
+- If code and `REQUIREMENTS.md` disagree, treat the file as the intent: fix
+  the code or the file deliberately — never leave the gap open.
+
+## 2. Verification gates (before every push)
+
+```bash
+npm run build        # Angular production build
+npm run typecheck    # tsc strict
+npm test             # Vitest unit tests (test/core, test/data)
+npm run test:e2e     # Playwright suite against serve.mjs + dist
+```
+
+All four must pass. For visual/scene changes, additionally serve the build
+(`node serve.mjs`, port 4173, `POST /__test/reset` restores seed data) and
+screenshot the affected flows with Playwright before pushing.
+
+## 3. Layering rules
+
+```
+src/app/core/    pure logic — no DOM, no fetch; unit-tested (the seam)
+src/app/data/    adapters, storage keys, fetch, DataService signals
+src/app/scene/   Three.js world — framework-agnostic, knows nothing about Angular
+src/app/ui/      thin Angular components + services; delegates logic to services
+src/app/i18n/    per-family string tables (mtg: en, geschenke: de)
+serve.mjs        local server: dist/ + data API + /__test/reset
+scripts/         data tooling (load-deck, add-person, build-pool, …)
+.agents/skills/  repo skills (this directory)
+```
+
+- The scene never queries the DOM on its own; the UI hands it what it needs
+  (e.g. `SceneService.setCardElement`).
+- New swipe categories: one entry in `data/categories.ts` + adapter + strings
+  family — the registries render them everywhere.
+
+## 4. Conventions
+
+Full standards live in `.agents/skills/codebase-architect/SKILL.md`. The
+non-negotiables:
+
+- **Self-documenting code**: intent-revealing names, constants with a comment
+  explaining *why*, module headers explaining the design. Comments stay in
+  English; UI copy stays in the family language (mtg en, geschenke de).
+- **Perf work must not change behavior** — optimize allocation/fill rate,
+  never the visible result.
+- Strict types, standalone components, signals; no `any` without justification.
+- Every behavior-affecting change gets e2e coverage where a flow exists.
+
+## 5. Docs policy
+
+- `README.md` — how to run/develop; kept current with the real scene and
+  tooling.
+- `REQUIREMENTS.md` — the behavioral ground truth (see §1).
+- No other spec documents: anything describing app behavior lives in
+  `REQUIREMENTS.md`; stale descriptions of removed features are deleted on
+  sight (they rot faster than they help).
+- LLM-fill skills (`mtg-tinder-*`, `geschenke-tinder-suggestions`) must
+  reference the **current** data paths (`data/<family>/…`, served by
+  `serve.mjs`) — never `dist/…`.
