@@ -1,12 +1,15 @@
 /**
  * E2E tests — the agent interface (REQUIREMENTS.md §6):
  *
- *  - the served page links the machine-readable manifest;
+ *  - the served page links the agent guide (/agent.md, the contract-3
+ *    source of truth since R2a-4) and the legacy JSON manifest;
  *  - the manifest describes every registered category (drift-guarded against
  *    the UI registry in src/app/data/categories.ts);
  *  - the manifest is honest: every advertised endpoint is round-tripped with
  *    the documented body (200), a wrong-shape body is rejected (400), and a
  *    brand-new key auto-registers so the picker sees it (REQUIREMENTS §6.2).
+ *    The manifest is the legacy HTTP-era contract — inert for the app until
+ *    R5; the app fills through the paste contract (item 9).
  */
 
 import { test, expect } from '@playwright/test';
@@ -25,10 +28,25 @@ test.describe('Agent interface', () => {
     await resetData(request);
   });
 
-  test('the served HTML links the agent manifest', async ({ page }) => {
+  test('the served HTML links the agent guide', async ({ page }) => {
     const html = await (await page.request.get('/')).text();
     expect(html).toContain('name="swipe-agent"');
-    expect(html).toContain('content="/__agent"');
+    // Since R2a-4 the marker points at the static guide (SSOT: agent.md at
+    // the repo root); the legacy JSON manifest stays until R5.
+    expect(html).toContain('content="/agent.md"');
+  });
+
+  test('the agent guide serves contract 3 with an example per family', async ({ request }) => {
+    const res = await request.get('/agent.md');
+    expect(res.ok()).toBe(true);
+    expect(res.headers()['content-type']).toContain('text/markdown');
+    const body = await res.text();
+    // Content smoke (M9): the current contract and one example per family.
+    // The unit drift guard (test/data/agent-instructions.test.ts) pins
+    // these examples against the real validator.
+    expect(body).toContain('"contract": 3');
+    expect(body).toContain('"family": "mtg"');
+    expect(body).toContain('"family": "geschenke"');
   });
 
   test('the manifest covers every registered category', async ({ request }) => {

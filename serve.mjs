@@ -53,6 +53,8 @@ function contentType(filePath) {
       return "text/html; charset=utf-8";
     case ".json":
       return "application/json; charset=utf-8";
+    case ".md":
+      return "text/markdown; charset=utf-8";
     case ".svg":
       return "image/svg+xml";
     case ".ico":
@@ -1017,9 +1019,11 @@ async function handleAgentManagement(url, path, res) {
 /**
  * The agent's discovery entry point (REQUIREMENTS.md §6): a machine-readable
  * manifest so a locally running agent can fill the app with zero user
- * involvement. The served HTML links it via
- * `<meta name="swipe-agent" content="/__agent">`. The category list mirrors
- * src/app/data/categories.ts (the UI registry) — keep both in sync.
+ * involvement. Legacy HTTP-era contract — inert for the app since R1b
+ * (its data lives in the browser) and removed at R5; the served HTML has
+ * linked the static agent guide (`/agent.md`, contract 3) since R2a-4.
+ * The category list mirrors src/app/data/categories.ts (the UI registry)
+ * — keep both in sync.
  */
 function handleAgentManifest(res) {
   json(res, 200, {

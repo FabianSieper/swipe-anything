@@ -6,9 +6,12 @@
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Swipe through MTG card suggestions and gift ideas.">
-  <!-- Agent discovery (REQUIREMENTS.md §6): a local agent reading the page
-       source finds its machine-readable contract here. -->
-  <meta name="swipe-agent" content="/__agent">
+  <!-- Agent discovery (REQUIREMENTS.md §6): the meta marker points at the
+       static agent guide (SSOT: agent.md at the repo root, copied into the
+       build). A fragile fallback — page-source readers may never see
+       custom meta tags (D76b); the real entry points are the how-to card
+       and the Agenten-Brief. -->
+  <meta name="swipe-agent" content="/agent.md">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🃏</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

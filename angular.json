@@ -32,7 +32,13 @@
             "styles": [
               "src/styles.scss"
             ],
-            "assets": [],
+            "assets": [
+              {
+                "glob": "agent.md",
+                "input": ".",
+                "output": "/"
+              }
+            ],
             "scripts": []
           },
           "configurations": {

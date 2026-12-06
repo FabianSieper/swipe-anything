@@ -1,0 +1,6 @@
+# Files whose exact bytes matter: agent.md is the source of truth for
+# the generated TS constant (template-literal embedding is line-ending
+# sensitive — the JS engine normalizes CRLF inside literals), so a CRLF
+# checkout would drift source and constant. Pin both to LF.
+agent.md text eol=lf
+src/app/data/agent-instructions.ts text eol=lf

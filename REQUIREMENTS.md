@@ -290,11 +290,15 @@ and the WebGL stage must behave identically (§8).
 > normalizes and dedups on import; the hand-curated seed it replaces is
 > gone with D73.
 
-1. **Self-describing**: `GET /__agent` returns a machine-readable manifest
-   (categories, key fields, endpoints, item schema, workflow, persistence).
-   The served HTML links it via `<meta name="swipe-agent" content="/__agent">`,
-   so an agent that only looks at the page source discovers the contract
-   without the user doing anything.
+1. **Self-describing**: the served HTML links the agent guide via
+   `<meta name="swipe-agent" content="/agent.md">` — a static build copy
+   of `agent.md` at the repo root, the contract-3 source of truth whose
+   same text the Agenten-Brief embeds (R2b). The meta marker is a
+   fragile fallback (D76b — page-source readers may never see custom
+   meta tags); the real discovery path is the user handing the agent the
+   guide or the brief. The legacy HTTP-era manifest `GET /__agent`
+   (categories, key fields, endpoints, item schema, workflow,
+   persistence) stays until R5.
 2. **Filling**: an agent POSTs a pool per category (`/mtg/suggestions` with
    `archLink`, `/geschenke/suggestions` with `key`, …). Per item only `name`
    is required; every other field is optional; items without a name are
