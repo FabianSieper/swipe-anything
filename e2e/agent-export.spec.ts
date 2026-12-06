@@ -1,8 +1,12 @@
 /**
  * E2E tests — list export (REQUIREMENTS.md §3 + §6): the agent-facing
  * GET /__agent/export returns the four swipe lists (unswiped / swiped /
- * liked / disliked) as JSON or CSV, and the topbar export menu downloads
- * the very same lists from the UI.
+ * liked / disliked) as JSON or CSV.
+ *
+ * Browser-only (R1b): the app no longer reads the server — the export MENU
+ * stays visible until the client-side port (step 2.3) but serves the STALE
+ * server state (D34). The API tests below pin the server contract until
+ * R5; the one menu test is skipped until 2.3 resurrects it against IDB.
  *
  * List semantics mirror the app's pool rules (§4): swiped cards leave the
  * pool (geschenke keeps suggested/liked disjoint, MTG the full block-list),
@@ -204,7 +208,16 @@ test.describe('Agent export', () => {
     expect(manifest.export.query.list).toContain('disliked');
   });
 
-  test('the topbar export menu downloads the same list', async ({ page, request }) => {
+  // SKIPPED in R1b (browser-only switch, D29): the test fills a person via
+  // the server API, but the app no longer reads the server — the picker
+  // never sees 'export-probe', so the two halves of the test no longer
+  // describe one app state. A rewrite IS possible (injectPool for the app
+  // side + the POST for the still-live export endpoint), but the exported
+  // list would then be computed from data the app never sees — not the
+  // promise worth keeping. The menu flow returns with the client-side port
+  // (step 2.3), where this test is resurrected against the browser
+  // database. Coverage gap documented in REQUIREMENTS §8 (D29/D34).
+  test.skip('the topbar export menu downloads the same list', async ({ page, request }) => {
     await request.post('/geschenke/suggestions', {
       data: { key: 'export-probe', cards: [{ name: 'Kerze' }, { name: 'Tasse' }] },
     });

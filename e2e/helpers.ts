@@ -2,8 +2,13 @@
  * Shared e2e helpers.
  *
  * The app shows a full-screen category-select on boot (REQUIREMENTS.md §2)
- * and every swipe persists to the server's data files — so tests must
- * (a) dismiss the start screen and (b) reset the data between tests.
+ * and keeps ALL user data in the browser (IndexedDB — src/app/data/db.ts):
+ * every swipe persists locally, and the server's data files are stale for
+ * the app since the browser-only switch (R1b). So tests must (a) dismiss
+ * the start screen and (b) shape the browser database between phases:
+ * clearPools / injectPool / readSection operate on IndexedDB directly.
+ * resetData is kept ONLY for the pure-API specs (the server stays up until
+ * R5).
  */
 
 import { Page, APIRequestContext, BrowserContext, expect } from '@playwright/test';
@@ -11,10 +16,200 @@ import { Page, APIRequestContext, BrowserContext, expect } from '@playwright/tes
 /** Swipe-category ids (mirror of src/app/data/categories.ts). */
 export type Category = 'mtg-cards' | 'mtg-commanders' | 'geschenke';
 
-/** Restore the server's data files to the seed snapshots. */
+/** The app database name (mirror of DB_NAME in src/app/data/db.ts). */
+const DB_NAME = 'swipe-anything';
+
+/**
+ * Restores the server's data files to the seed snapshots.
+ *
+ * API-SPECS ONLY (R1b): the app reads/writes IndexedDB exclusively now —
+ * this reset has no effect on app behaviour. The server (and its files)
+ * stays live until R5 for the old agent contract; the pure-API specs rely
+ * on a clean server state.
+ */
 export async function resetData(request: APIRequestContext): Promise<void> {
   const res = await request.post('/__test/reset');
   expect(res.ok()).toBeTruthy();
+}
+
+/**
+ * Clears the app's pools in the browser database (IndexedDB).
+ *
+ * - `family` (e.g. 'mtg'): only records whose section id starts with
+ *   `family|` are deleted; without it, every section record goes.
+ * - The app state record (the seed marker) is deliberately KEPT: the app
+ *   still considers itself seeded and stays in No-Seed mode (empty pools,
+ *   no re-import).
+ *
+ * Prerequisite: the app has booted at least once (openApp, or goto and
+ * wait for the start screen) — the database must exist. When it does not
+ * (or carries no sections store), the store-less shell the versionless
+ * open created is deleted again and this returns without error: an empty
+ * pool set is semantically identical to "nothing to clear" (F2-B).
+ */
+export async function clearPools(page: Page, family?: string): Promise<void> {
+  await page.evaluate(async (args) => {
+    const [dbName, prefix] = args;
+    const db = await new Promise<IDBDatabase | null>((resolve) => {
+      const req = indexedDB.open(dbName); // no version → no upgrade
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    });
+    if (!db) return;
+    if (!db.objectStoreNames.contains('sections')) {
+      // The app never booted: delete the shell so the app's versioned open
+      // still runs its upgrade.
+      db.close();
+      await new Promise<void>((resolve) => {
+        const del = indexedDB.deleteDatabase(dbName);
+        del.onsuccess = () => resolve();
+        del.onerror = () => resolve();
+        del.onblocked = () => resolve();
+      });
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('sections', 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+      const store = tx.objectStore('sections');
+      const cursor = store.openCursor();
+      cursor.onsuccess = () => {
+        const c = cursor.result;
+        if (!c) return;
+        if (!prefix || String(c.key).startsWith(prefix)) store.delete(c.key);
+        c.continue();
+      };
+    });
+    db.close();
+  }, [DB_NAME, family ? `${family}|` : null] as const);
+}
+
+/** One pool injection: the current list plus extra section entries for the key. */
+export interface PoolInjection {
+  /** Data family ('mtg' | 'geschenke'). */
+  family: string;
+  /** Feature key for the current list ('' | 'cards' | 'commanders'). */
+  feature: string;
+  /** Pool key (Archidekt link / person slug). */
+  key: string;
+  /** The current-list content written for the key. */
+  items: unknown[];
+  /**
+   * Extra sections to write for the key — section name → the value stored
+   * for this key. They land in the family's SHARED (feature-less) layer:
+   * the registration sections are what makes a key a picker candidate
+   * (F4-B) — MTG `deck`, Geschenke `meta` (an empty meta mirrors the old
+   * auto-registration: the label falls back to the key).
+   */
+  extraSections?: Record<string, unknown>;
+}
+
+/**
+ * Injects a pool into the browser database — read-modify-write (existing
+ * keys of the section are preserved). The app picks the data up on the
+ * next load: call openApp again (or reload) afterwards.
+ *
+ * Layering: `items` go to the feature's `current` section; every
+ * `extraSections` entry goes to the shared layer (feature '') — the deck
+ * list / meta registration sections the picker candidates come from.
+ *
+ * Prerequisite: the app has booted at least once (the database exists).
+ * Throws otherwise — injecting into the store-less shell would poison the
+ * app's versioned open (F2-B).
+ */
+export async function injectPool(page: Page, injection: PoolInjection): Promise<void> {
+  await page.evaluate(async (args) => {
+    const [dbName, inj] = args;
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(dbName);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    try {
+      if (!db.objectStoreNames.contains('sections')) {
+        throw new Error(
+          'injectPool: the app has not booted yet — openApp() (or goto + wait for the start screen) first'
+        );
+      }
+      const extra = inj.extraSections ?? {};
+      // [feature, section, value] triples: current is feature-specific, the
+      // registration sections (deck/meta) are shared (feature '').
+      const writes: Array<[string, string, unknown]> = [[inj.feature, 'current', inj.items]];
+      for (const section of Object.keys(extra)) {
+        writes.push(['', section, extra[section]]);
+      }
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction('sections', 'readwrite');
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+        const store = tx.objectStore('sections');
+        const step = (i: number): void => {
+          if (i >= writes.length) return;
+          const [feature, section, value] = writes[i];
+          const id = `${inj.family}|${feature}|${section}`;
+          const getReq = store.get(id);
+          getReq.onsuccess = () => {
+            const record = getReq.result ?? { id, data: {} };
+            record.data[inj.key] = value;
+            store.put(record);
+            step(i + 1);
+          };
+        };
+        step(0);
+      });
+    } finally {
+      db.close();
+    }
+  }, [DB_NAME, injection] as const);
+}
+
+/**
+ * Reads one section record from the browser database (key → value map).
+ * Returns undefined when the section was never written — or when the app
+ * has not booted yet (the store-less shell is deleted again, F2-B).
+ * Read-only sibling of injectPool.
+ */
+export async function readSection(
+  page: Page,
+  family: string,
+  feature: string,
+  section: string,
+): Promise<Record<string, unknown> | undefined> {
+  return page.evaluate(async (args) => {
+    const [dbName, family, feature, section] = args;
+    const db = await new Promise<IDBDatabase | null>((resolve) => {
+      const req = indexedDB.open(dbName);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    });
+    if (!db) return undefined;
+    if (!db.objectStoreNames.contains('sections')) {
+      db.close();
+      await new Promise<void>((resolve) => {
+        const del = indexedDB.deleteDatabase(dbName);
+        del.onsuccess = () => resolve();
+        del.onerror = () => resolve();
+        del.onblocked = () => resolve();
+      });
+      return undefined;
+    }
+    try {
+      const record = await new Promise<{ data?: Record<string, unknown> } | undefined>((resolve, reject) => {
+        const tx = db.transaction('sections', 'readonly');
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+        const req = tx.objectStore('sections').get(`${family}|${feature}|${section}`);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      return record?.data;
+    } finally {
+      db.close();
+    }
+  }, [DB_NAME, family, feature, section] as const);
 }
 
 /**
@@ -65,7 +260,9 @@ export async function openApp(page: Page, category: Category = 'mtg-cards'): Pro
   await page.goto('/');
 
   const select = page.locator('.mode-select');
-  await expect(select).toBeVisible();
+  // Cold boot imports the seed assets on the way (~6 s headless) — budget
+  // like the progress-label wait below, not the 5 s expect default.
+  await expect(select).toBeVisible({ timeout: 15_000 });
   await page.locator(`.mode-option[data-category="${category}"]`).click();
   await expect(select).toBeHidden();
 

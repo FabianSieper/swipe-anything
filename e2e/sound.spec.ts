@@ -7,13 +7,9 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { openApp, resetData } from './helpers';
+import { openApp } from './helpers';
 
 test.describe('Sound toggle', () => {
-  test.beforeEach(async ({ page }) => {
-    await resetData(page.request);
-  });
-
   test('the topbar sound button flips and persists its state', async ({ page }) => {
     await openApp(page);
     const btn = page.locator('[data-sound]');

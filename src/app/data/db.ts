@@ -32,6 +32,21 @@ export const SECTIONS_STORE = 'sections';
 export const ASSETS_STORE = 'assets';
 export const STATE_STORE = 'state';
 
+/**
+ * The section vocabulary — the app-wide section names a family may use.
+ * Generic on purpose (D30): every family uses the subset it needs
+ * (MTG: current/suggested/liked + shared deck/meta; geschenke:
+ * current/suggested/liked/given/meta), the layer itself knows no families.
+ */
+export const SECTION = {
+  current: 'current',
+  suggested: 'suggested',
+  liked: 'liked',
+  deck: 'deck',
+  given: 'given',
+  meta: 'meta',
+} as const;
+
 /** Id of the single record in the state store. */
 export const APP_STATE_ID = 'app';
 

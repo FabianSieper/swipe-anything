@@ -7,7 +7,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { openApp, resetData } from './helpers';
+import { openApp } from './helpers';
 
 /** Blocks every WebGL context so the scene takes its degrade path. */
 const BLOCK_WEBGL = () => {
@@ -19,10 +19,6 @@ const BLOCK_WEBGL = () => {
 };
 
 test.describe('Stage lifecycle', () => {
-  test.beforeEach(async ({ request }) => {
-    await resetData(request);
-  });
-
   test('the scene renders on boot (both engines)', async ({ page }) => {
     await openApp(page);
     await expect(page.locator('canvas.bg-canvas')).toBeVisible();
@@ -31,7 +27,8 @@ test.describe('Stage lifecycle', () => {
   test('a WebGL failure hides the canvas AND announces itself', async ({ page }) => {
     await page.addInitScript(BLOCK_WEBGL);
     await page.goto('/');
-    await expect(page.locator('.mode-select')).toBeVisible();
+    // Cold boot imports the seed assets on the way — budget like openApp's.
+    await expect(page.locator('.mode-select')).toBeVisible({ timeout: 15_000 });
 
     // The degrade path ran: canvas hidden, explicit marker — never silent.
     await expect(page.locator('canvas.bg-canvas')).toBeHidden();

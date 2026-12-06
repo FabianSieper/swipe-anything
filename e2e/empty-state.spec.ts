@@ -8,13 +8,9 @@
 
 import { test, expect } from '@playwright/test';
 import { StagePage } from './pages/stage.page';
-import { openApp, resetData } from './helpers';
+import { openApp } from './helpers';
 
 test.describe('Empty state', () => {
-  test.beforeEach(async ({ request }) => {
-    await resetData(request);
-  });
-
   test('mtg shows the empty screen after the last card', async ({ page }) => {
     await openApp(page);
 

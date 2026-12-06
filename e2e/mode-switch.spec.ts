@@ -9,13 +9,9 @@
 
 import { test, expect } from '@playwright/test';
 import { TopbarPage } from './pages/topbar.page';
-import { openApp, resetData } from './helpers';
+import { openApp } from './helpers';
 
 test.describe('Category switching', () => {
-  test.beforeEach(async ({ request }) => {
-    await resetData(request);
-  });
-
   test('user can switch to MTG Cards via the topbar menu', async ({ page }) => {
     await openApp(page, 'geschenke');
 

@@ -1,27 +1,20 @@
 /**
  * Mode adapter interface — encapsulates mode-specific data operations.
  *
- * The persistence boundary is fully typed: adapters read and write an
- * `AppView` (the plain object projection of the app state) — no `any` at the
- * edge where user data hits the wire.
+ * Browser-only refactor: adapters no longer talk HTTP. They translate the
+ * plain `AppView` (the object projection of the app state) into IndexedDB
+ * section writes (`buildWrites`) and describe how their family's seed files
+ * map onto sections (`seedImports`). The persistence mechanics (one
+ * transaction, seed marker) live in db.ts/seed.ts; everything family-
+ * specific (MTG strings vs. gift objects, disjoint suggested/liked, shared
+ * deck/meta lists) lives here (D30).
  */
 
 import type { SwipeItem } from '../core/model/item';
+import type { SectionWrite } from './db';
 
 /**
- * Endpoint configuration for a mode.
- */
-export interface ModeEndpoints {
-  suggestions: string;
-  suggested: string;
-  liked: string;
-  postSuggestions: string;
-  postSuggested: string;
-  postLiked: string;
-}
-
-/**
- * Deck metadata (MTG) — as stored in suggestions.json `meta[archLink]`.
+ * Deck metadata (MTG) — the `meta` section, keyed by Archidekt link.
  */
 export interface DeckMeta {
   name?: string | null;
@@ -31,7 +24,7 @@ export interface DeckMeta {
 }
 
 /**
- * Person metadata (Geschenke) — as stored in suggestions.json `meta[personKey]`.
+ * Person metadata (Geschenke) — the `meta` section, keyed by person slug.
  */
 export interface PersonMeta {
   name?: string | null;
@@ -56,6 +49,7 @@ export interface AppView {
   deckMeta: Record<string, DeckMeta>;
   currentMap: Record<string, SwipeItem[]>;
   suggestedMap: Record<string, SwipeItem[]>;
+  likedMap: Record<string, SwipeItem[]>;
   currentCards: SwipeItem[];
   deckCards: SwipeItem[];
   givenCards: SwipeItem[];
@@ -64,17 +58,42 @@ export interface AppView {
 }
 
 /**
- * Mode adapter — defines how a mode loads, saves, and formats its data.
+ * One seed-file extraction: which field of which seed file (relative to the
+ * seed root, e.g. `mtg/suggestions.json`) feeds which section of which
+ * feature. `feature` is '' for sections shared across a family's features
+ * (MTG deck/meta); `field` is the JSON field inside the seed file (always
+ * equal to the section name in the shipped seeds).
+ */
+export interface SeedImport {
+  file: string;
+  feature: string;
+  section: string;
+  field: string;
+}
+
+/**
+ * Mode adapter — defines how a mode seeds, persists and formats its data.
  */
 export interface ModeAdapter {
+  /** Family id ('mtg' | 'geschenke') — doubles as the sections-store family. */
   id: string;
-  endpoints(feature?: string): ModeEndpoints;
+  /** The family's seed files and the sections they fill. */
+  seedImports(): SeedImport[];
+  /**
+   * The app state projected onto IndexedDB section writes for the active
+   * key. One swipe decision updates current+suggested+liked — the caller
+   * persists all returned writes in ONE transaction. The record value type
+   * is `SwipeItem[]`: a section maps each key (deck/person) to its item
+   * list. MUST merge the new per-key list into a copy of the existing map
+   * (`{...map, [key]: list}`): section writes replace the whole record, so
+   * a single-key record would wipe every other key's list. Returns an empty
+   * array when there is no active key (never a write with empty data —
+   * that would wipe a section).
+   */
+  buildWrites(app: AppView): SectionWrite<SwipeItem[]>[];
   pickerLabel(app: AppView, key: string): string;
   pickerMeta(app: AppView, key: string): string;
   pickerInitials(app: AppView, key: string): string;
   pickerCandidates(app: AppView): string[];
-  saveCurrentCards(app: AppView): Promise<unknown>;
-  saveSuggested(app: AppView): Promise<unknown>;
-  saveLiked(app: AppView): Promise<unknown>;
   isKeyActive(app: AppView, key: string): boolean;
 }

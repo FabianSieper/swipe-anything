@@ -1,15 +1,20 @@
 /**
  * Data service — the app's single source of truth.
  *
- * Loads per-category data from the local server, owns the swipe session,
- * persists every decision via POST, fetches card art (server proxy →
- * Scryfall fallback → cache), and exposes everything as signals for the UI.
- * UI components delegate all data work here.
+ * Browser-only refactor: all user data lives in the browser's IndexedDB
+ * (db.ts). The service seeds the database from the shipped seed assets
+ * (seed.ts, once per build marker), owns the swipe session, persists every
+ * decision as one atomic IndexedDB transaction, fetches card art (server
+ * proxy → Scryfall fallback → cache — the proxy goes away in R5) and
+ * exposes everything as signals for the UI. UI components delegate all
+ * data work here.
  *
  * Data model: every swipe category (see `categories.ts`) resolves to a data
  * family — MTG keyed by Archidekt link, Geschenke keyed by person slug. The
  * adapter + string table switch with the family; the category is what the UI
- * selects (start screen, in-app menu).
+ * selects (start screen, in-app menu). Family-specific persistence
+ * semantics live in the adapters (buildWrites); this service stays
+ * family-agnostic about the data itself.
  *
  * Concurrency: every `load()` bumps a generation counter; a load whose
  * generation is stale (a mode/feature/key switch happened while it was in
@@ -33,7 +38,8 @@ import type { CardData } from '../core/model/item';
 import type { AppView, DeckMeta, ModeAdapter, PersonMeta } from './adapter';
 import { mtgAdapter } from './mtg-adapter';
 import { geschenkeAdapter } from './geschenke-adapter';
-import { fetchJSON } from './fetch';
+import { getSection, writeSections, SECTION } from './db';
+import { ensureSeeded } from './seed';
 import {
   getStoredMode,
   setStoredMode,
@@ -65,6 +71,7 @@ export interface AppState {
   deckMeta: Record<string, DeckMeta>;
   currentMap: Record<string, SwipeItem[]>;
   suggestedMap: Record<string, SwipeItem[]>;
+  likedMap: Record<string, SwipeItem[]>;
   currentCards: SwipeItem[];
   deckCards: SwipeItem[];
   givenCards: SwipeItem[];
@@ -143,17 +150,24 @@ export class DataService implements OnDestroy {
   /** Bumped on every load(); stale loads bail out of their continuations. */
   private _loadGen = 0;
   /**
-   * Serializes persist generations. The server applies POSTs in arrival
-   * order (last write wins), so generation N+1's writes must not land
-   * before generation N's — a fast swipe→undo would otherwise stale-
-   * overwrite the fresh state (the decision silently reverts on reload).
+   * The one-shot seed import (ensureSeeded), cached PER SERVICE INSTANCE:
+   * load() and checkFirstVisit() both await it, so no pool is ever read
+   * before the database carries the seed. A rejection is cached too — a
+   * broken deploy stays broken until reload instead of retry-storming.
    */
-  private _persistChain: Promise<unknown> = Promise.resolve();
+  private _seeded: Promise<void> | null = null;
 
   private readonly adapters: Record<Mode, ModeAdapter> = {
     mtg: mtgAdapter,
     geschenke: geschenkeAdapter,
   };
+
+  constructor() {
+    // Best-effort persistent storage (REQUIREMENTS §6.4): asks the browser
+    // not to evict the database under storage pressure. Silent — a denied
+    // or missing API only means the documented eviction risk stays.
+    globalThis.navigator?.storage?.persist?.()?.catch(() => {});
+  }
 
   /* ── derived state ──────────────────────────────────────────── */
   /** The full registry — start screen + in-app menu render this. */
@@ -288,6 +302,7 @@ export class DataService implements OnDestroy {
       deckMeta: {},
       currentMap: {},
       suggestedMap: {},
+      likedMap: {},
       currentCards: [],
       deckCards: [],
       givenCards: [],
@@ -323,6 +338,7 @@ export class DataService implements OnDestroy {
       deckMeta: s.deckMeta,
       currentMap: s.currentMap,
       suggestedMap: s.suggestedMap,
+      likedMap: s.likedMap,
       currentCards: s.currentCards,
       deckCards: s.deckCards,
       givenCards: s.givenCards,
@@ -334,25 +350,38 @@ export class DataService implements OnDestroy {
   /* ── loading ────────────────────────────────────────────────── */
 
   /**
-   * One-shot first-visit check: fetches every registered category's
-   * suggestions file and flags the how-to state when all pools are empty.
-   * Fail open: if the check itself cannot run (fetch fails mid-boot), the
-   * flag settles to false — the normal start screen renders, and a tile
-   * click surfaces the real load error. The screen must never stay in the
-   * silent logo-only state.
+   * The one-shot seed import, shared by load() and checkFirstVisit(): no
+   * pool is ever read before the database carries the seed (a fresh
+   * database would otherwise flash an empty-pool first-visit state).
+   * Cached per service instance — see the _seeded field.
+   */
+  private ensureSeededOnce(): Promise<void> {
+    if (!this._seeded) {
+      this._seeded = ensureSeeded(Object.values(this.adapters));
+    }
+    return this._seeded;
+  }
+
+  /**
+   * One-shot first-visit check: reads every registered category's current
+   * section and flags the how-to state when all pools are empty.
+   * Fail open: if the check itself cannot run (seed import or read fails
+   * mid-boot), the flag settles to false — the normal start screen renders,
+   * and a tile click surfaces the real load error. The screen must never
+   * stay in the silent logo-only state.
    */
   async checkFirstVisit(): Promise<void> {
     if (this._firstVisit() !== null) return; // already checked this page load
     try {
-      // One suggestions file per registered category — derived from the
-      // registry (+ each family's adapter), so a new category is picked up
-      // automatically (REQUIREMENTS §2.5, categories.ts extension point).
-      const sources = await Promise.all(
-        CATEGORIES.map((cat) =>
-          fetchJSON(this.adapters[cat.family].endpoints(cat.feature).suggestions)
-        )
+      await this.ensureSeededOnce();
+      // One current-section per registered category — derived from the
+      // registry, so a new category is picked up automatically (REQUIREMENTS
+      // §2.5, categories.ts extension point). geschenke has no feature knob,
+      // so its feature key is ''.
+      const pools = await Promise.all(
+        CATEGORIES.map((cat) => getSection<SwipeItem[]>(cat.family, cat.feature ?? '', SECTION.current))
       );
-      this._firstVisit.set(allPoolsEmpty(sources));
+      this._firstVisit.set(allPoolsEmpty(pools));
     } catch {
       this._firstVisit.set(false); // fail open — see doc
     }
@@ -370,6 +399,8 @@ export class DataService implements OnDestroy {
     const family = this.family();
     this._state.update((s) => ({ ...s, loading: true, error: null }));
     try {
+      await this.ensureSeededOnce();
+      if (gen !== this._loadGen) return; // superseded while seeding
       if (family === 'mtg') {
         await this.loadMtg(gen);
       } else {
@@ -391,36 +422,36 @@ export class DataService implements OnDestroy {
 
   private async loadMtg(gen: number): Promise<void> {
     const adapter = mtgAdapter;
-    const ep = adapter.endpoints(this._state().feature);
-    const sharedDeckList = '/mtg/suggestions.json'; // always the base file
-    const results = await Promise.all([
-      fetchJSON(ep.suggestions),
-      fetchJSON(ep.suggested),
-      fetchJSON(ep.liked),
-      // When the feature endpoints ARE the shared file, reuse the first fetch.
-      ep.suggestions === sharedDeckList ? null : fetchJSON(sharedDeckList),
+    const feature = this._state().feature;
+    // Five section reads: the feature's three pools + the SHARED deck/meta
+    // lists (feature '') — the old server model kept those in the base
+    // suggestions.json, shared by both MTG features.
+    const [current, suggested, liked, deckResult, metaResult] = await Promise.all([
+      getSection<SwipeItem[]>(adapter.id, feature, SECTION.current),
+      getSection<SwipeItem[]>(adapter.id, feature, SECTION.suggested),
+      getSection<SwipeItem[]>(adapter.id, feature, SECTION.liked),
+      getSection<SwipeItem[]>(adapter.id, '', SECTION.deck),
+      getSection<DeckMeta>(adapter.id, '', SECTION.meta),
     ]);
     if (gen !== this._loadGen) return; // superseded mid-flight
-    const [suggestionsFile, suggestedFile, likedFile, deckResult] = results;
-    const deckFile = deckResult ?? suggestionsFile;
 
-    const deckSection = (deckFile && deckFile.deck) || {};
-    const deckMeta: Record<string, DeckMeta> = (deckFile && deckFile.meta) || {};
+    const deckSection = deckResult ?? {};
+    const deckMeta = metaResult ?? {};
     const decks = Object.keys(deckSection).sort();
     if (!decks.length) {
-      throw new Error('No deck loaded yet — run scripts/load-deck.mjs with an Archidekt URL');
+      throw new Error('No deck loaded yet — ask your agent to add one, then reload.');
     }
 
-    const current: Record<string, SwipeItem[]> = (suggestionsFile && suggestionsFile.current) || {};
-    const suggested: Record<string, SwipeItem[]> = (suggestedFile && suggestedFile.suggested) || {};
-    const liked: Record<string, SwipeItem[]> = (likedFile && likedFile.liked) || {};
+    const currentMap = current ?? {};
+    const suggestedMap = suggested ?? {};
+    const likedMap = liked ?? {};
 
     let archLink = this._state().archLink;
     if (!archLink || decks.indexOf(archLink) === -1) {
       const stored = getStoredMtgDeck();
       // The stale key is excluded from the candidate view (archLink: null), so
       // the fallback can never re-select a key without data.
-      const view: AppView = { ...this.appView(), decks, currentMap: current, suggestedMap: suggested, deckMeta, archLink: null };
+      const view: AppView = { ...this.appView(), decks, currentMap, suggestedMap, deckMeta, archLink: null };
       const candidates = adapter.pickerCandidates(view);
       const fallback = candidates[0] || decks[0];
       // Only continue a stored key while it still carries swipable data: an
@@ -430,17 +461,18 @@ export class DataService implements OnDestroy {
       archLink = stored && candidates.indexOf(stored) !== -1 ? stored : fallback;
     }
 
-    const currentCards = Array.isArray(current[archLink]) ? current[archLink].slice() : [];
-    const suggestedList = Array.isArray(suggested[archLink]) ? suggested[archLink].slice() : [];
-    const likedList = Array.isArray(liked[archLink]) ? liked[archLink].slice() : [];
+    const currentCards = Array.isArray(currentMap[archLink]) ? currentMap[archLink].slice() : [];
+    const suggestedList = Array.isArray(suggestedMap[archLink]) ? suggestedMap[archLink].slice() : [];
+    const likedList = Array.isArray(likedMap[archLink]) ? likedMap[archLink].slice() : [];
     const deckCards = Array.isArray(deckSection[archLink]) ? deckSection[archLink].slice() : [];
 
     this._state.update((s) => ({
       ...s,
       deckMeta,
       decks,
-      currentMap: current,
-      suggestedMap: suggested,
+      currentMap,
+      suggestedMap,
+      likedMap,
       archLink,
       currentCards,
       suggested: suggestedList,
@@ -453,34 +485,38 @@ export class DataService implements OnDestroy {
   }
 
   private async loadGeschenke(gen: number): Promise<void> {
-    const results = await Promise.all([
-      fetchJSON('/geschenke/suggestions.json'),
-      fetchJSON('/geschenke/suggested.json'),
-      fetchJSON('/geschenke/liked.json'),
+    // Five section reads — geschenke has no feature knob (feature '').
+    const [current, suggested, liked, given, meta] = await Promise.all([
+      getSection<SwipeItem[]>(geschenkeAdapter.id, '', SECTION.current),
+      getSection<SwipeItem[]>(geschenkeAdapter.id, '', SECTION.suggested),
+      getSection<SwipeItem[]>(geschenkeAdapter.id, '', SECTION.liked),
+      getSection<SwipeItem[]>(geschenkeAdapter.id, '', SECTION.given),
+      getSection<PersonMeta>(geschenkeAdapter.id, '', SECTION.meta),
     ]);
     if (gen !== this._loadGen) return; // superseded mid-flight
-    const [suggestionsFile, suggestedFile, likedFile] = results;
 
-    const meta: Record<string, PersonMeta> = (suggestionsFile && suggestionsFile.meta) || {};
-    const given: Record<string, SwipeItem[]> = (suggestionsFile && suggestionsFile.given) || {};
-    const people = Object.keys(meta).sort((a, b) => {
-      const an = (meta[a] && meta[a].name) || a;
-      const bn = (meta[b] && meta[b].name) || b;
+    const metaMap = meta ?? {};
+    const givenMap = given ?? {};
+    const people = Object.keys(metaMap).sort((a, b) => {
+      const an = (metaMap[a] && metaMap[a].name) || a;
+      const bn = (metaMap[b] && metaMap[b].name) || b;
       return an.localeCompare(bn, 'de');
     });
     if (!people.length) {
-      throw new Error('Keine Person geladen — führe "node scripts/add-person.mjs --name …" aus');
+      throw new Error(
+        'Keine Person geladen — bitte deinen Agenten bitten, eine zu ergänzen, dann neu laden.'
+      );
     }
 
-    const current: Record<string, SwipeItem[]> = (suggestionsFile && suggestionsFile.current) || {};
-    const suggested: Record<string, SwipeItem[]> = (suggestedFile && suggestedFile.suggested) || {};
-    const liked: Record<string, SwipeItem[]> = (likedFile && likedFile.liked) || {};
+    const currentMap = current ?? {};
+    const suggestedMap = suggested ?? {};
+    const likedMap = liked ?? {};
 
     let personKey = this._state().personKey;
     if (!personKey || people.indexOf(personKey) === -1) {
       const stored = getStoredGeschenkePerson();
       // The stale key is excluded from the candidate view (personKey: null).
-      const view: AppView = { ...this.appView(), people, currentMap: current, suggestedMap: suggested, meta, personKey: null };
+      const view: AppView = { ...this.appView(), people, currentMap, suggestedMap, meta: metaMap, personKey: null };
       const candidates = geschenkeAdapter.pickerCandidates(view);
       const fallback = candidates[0] || people[0];
       // Same rule as MTG: a stored meta-only person (no current/suggested
@@ -488,12 +524,12 @@ export class DataService implements OnDestroy {
       personKey = stored && candidates.indexOf(stored) !== -1 ? stored : fallback;
     }
 
-    const currentCards = Array.isArray(current[personKey]) ? current[personKey].slice() : [];
-    const givenCards = Array.isArray(given[personKey]) ? given[personKey].slice() : [];
-    const notLiked = Array.isArray(suggested[personKey]) ? suggested[personKey] : [];
-    const likedList = Array.isArray(liked[personKey]) ? liked[personKey].slice() : [];
+    const currentCards = Array.isArray(currentMap[personKey]) ? currentMap[personKey].slice() : [];
+    const givenCards = Array.isArray(givenMap[personKey]) ? givenMap[personKey].slice() : [];
+    const notLiked = Array.isArray(suggestedMap[personKey]) ? suggestedMap[personKey] : [];
+    const likedList = Array.isArray(likedMap[personKey]) ? likedMap[personKey].slice() : [];
 
-    // suggested.json holds only not-liked gifts; liked.json only liked ones.
+    // suggested holds only not-liked gifts; liked only liked ones.
     // The frontend keeps a merged view (deduped case-insensitively by name).
     const mergedSeen = new Set<string>();
     const suggestedMerged: SwipeItem[] = [];
@@ -506,10 +542,11 @@ export class DataService implements OnDestroy {
 
     this._state.update((s) => ({
       ...s,
-      meta,
+      meta: metaMap,
       people,
-      currentMap: current,
-      suggestedMap: suggested,
+      currentMap,
+      suggestedMap,
+      likedMap,
       personKey,
       currentCards,
       givenCards,
@@ -548,31 +585,27 @@ export class DataService implements OnDestroy {
 
   /* ── persistence ────────────────────────────────────────────── */
   /**
-   * Saves suggested / liked / currentCards through the adapter, serialized:
-   * each generation's POSTs fully land before the next one dispatches (the
-   * server applies writes in arrival order — a fast swipe→undo must not
-   * stale-overwrite). Progress files save BEFORE the pruned current and a
-   * failure aborts the rest: a failed save can then only put the swiped
-   * card back into the pool on the next load, never lose it from every
-   * file. Failures surface as a toast (never block the UI).
+   * Persists the active key's current/suggested/liked lists as ONE
+   * IndexedDB transaction — the three sections commit together or not at
+   * all. This replaces the old server-side persist ordering machinery
+   * (suggested → liked → current with a serialization chain), which existed
+   * only because file writes were not atomic. IDB transactions on one store
+   * run in creation order, so a fast swipe→undo still commits in the right
+   * order without any chain. Failures surface as a toast (never block the
+   * UI); a full disk gets a dedicated hint.
    */
   private persist(): void {
-    const adapter = this.adapter();
-    const app = this.appView();
+    const writes = this.adapter().buildWrites(this.appView());
+    // No active key → no writes (NEVER a write with empty data — that
+    // would wipe the section for every key).
+    if (!writes.length) return;
     const strings = STRINGS[this.family()];
-    const flush = async (): Promise<void> => {
-      try {
-        await adapter.saveSuggested(app);
-        await adapter.saveLiked(app);
-        await adapter.saveCurrentCards(app);
-      } catch (err: any) {
-        this.showToast(strings.saveFailed(String((err && err.message) || err)));
-      }
-    };
-    // The reject handler keeps the chain alive no matter what a previous
-    // generation did (flush itself cannot reject — but nothing may poison
-    // the queue for the decisions that follow).
-    this._persistChain = this._persistChain.then(flush, flush);
+    writeSections(writes).catch((err: any) => {
+      const quota = err && err.name === 'QuotaExceededError';
+      this.showToast(
+        quota ? strings.saveFailedQuota : strings.saveFailed(String((err && err.message) || err))
+      );
+    });
   }
 
   /* ── swipe ──────────────────────────────────────────────────── */

@@ -43,6 +43,8 @@ export interface ModeStrings {
   undoNothing: string;
   undoToast: (n: string) => string;
   saveFailed: (m: string) => string;
+  /** Dedicated hint for a full browser disk (IDB QuotaExceededError). */
+  saveFailedQuota: string;
   overlayTitle: string;
   pickerTitle: string;
   pickerLabel: string;
@@ -123,6 +125,7 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     undoNothing: 'Nothing to undo',
     undoToast: (n) => 'Undo: ' + n,
     saveFailed: (m) => 'Save failed: ' + m,
+    saveFailedQuota: 'Save failed: browser storage is full',
     overlayTitle: 'App unreachable',
     pickerTitle: 'Active deck',
     pickerLabel: 'Decks',
@@ -170,6 +173,7 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     undoNothing: 'Nichts zum Rückgängigmachen',
     undoToast: (n) => 'Rückgängig: ' + n,
     saveFailed: (m) => 'Fehler beim Speichern: ' + m,
+    saveFailedQuota: 'Speichern fehlgeschlagen: Browser-Speicher ist voll',
     overlayTitle: 'App nicht erreichbar',
     pickerTitle: 'Aktive Person',
     pickerLabel: 'Personen',

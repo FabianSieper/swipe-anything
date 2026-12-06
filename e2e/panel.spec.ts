@@ -6,13 +6,9 @@ import { test, expect } from '@playwright/test';
 import { PanelPage } from './pages/panel.page';
 import { StagePage } from './pages/stage.page';
 import { PreviewPage } from './pages/preview.page';
-import { openApp, resetData } from './helpers';
+import { openApp } from './helpers';
 
 test.describe('Panel interactions', () => {
-  test.beforeEach(async ({ request }) => {
-    await resetData(request);
-  });
-
   test('user can open liked panel', async ({ page }) => {
     await openApp(page);
 

@@ -5,7 +5,7 @@
   "description": "Swipe-anything: one app to swipe through MTG card suggestions and gift ideas",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
+    "start": "node tools/gen-seed-version.mjs && ng serve",
     "build": "node tools/gen-seed-version.mjs && ng build",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -2,29 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { mtgAdapter } from '../../src/app/data/mtg-adapter';
 import { geschenkeAdapter } from '../../src/app/data/geschenke-adapter';
 import { STORAGE_KEYS } from '../../src/app/data/storage';
+import { SECTION } from '../../src/app/data/db';
 import type { AppView } from '../../src/app/data/adapter';
 
-/** A POST captured by the fetch mock below. */
-interface CapturedPost {
-  url: string;
-  body: unknown;
-}
-
 /**
- * Mocks global fetch, records every POST (url + parsed body) and answers
- * with an empty success payload.
+ * Adapter unit tests (R1b): adapters no longer talk HTTP — they translate
+ * the AppView into IndexedDB section writes (buildWrites) and map the
+ * shipped seed files onto sections (seedImports). Picker helpers are pure
+ * and stay as they were.
  */
-function capturePosts(): CapturedPost[] {
-  const posts: CapturedPost[] = [];
-  globalThis.fetch = (async (input: any, init: any) => {
-    const url = String(input);
-    if (init && init.method === 'POST') {
-      posts.push({ url, body: JSON.parse(String(init.body)) });
-    }
-    return { ok: true, status: 200, json: async () => ({ ok: true }) };
-  }) as unknown as typeof fetch;
-  return posts;
-}
 
 /** Builds an empty AppView, overridden per test. */
 function appView(overrides: Partial<AppView> = {}): AppView {
@@ -38,6 +24,7 @@ function appView(overrides: Partial<AppView> = {}): AppView {
     deckMeta: {},
     currentMap: {},
     suggestedMap: {},
+    likedMap: {},
     currentCards: [],
     deckCards: [],
     givenCards: [],
@@ -53,24 +40,47 @@ describe('MTG Adapter', () => {
     expect(STORAGE_KEYS.mtgDeck).toBe('swipe-mtg-deck');
   });
 
-  it('endpoints returns correct paths', () => {
-    const ep = mtgAdapter.endpoints();
-    expect(ep.suggestions).toBe('/mtg/suggestions.json');
-    expect(ep.suggested).toBe('/mtg/suggested.json');
-    expect(ep.liked).toBe('/mtg/liked.json');
-    expect(ep.postSuggestions).toBe('/mtg/suggestions');
-    expect(ep.postSuggested).toBe('/mtg/suggested');
-    expect(ep.postLiked).toBe('/mtg/liked');
+  it('seedImports maps every shipped seed file onto its sections', () => {
+    expect(mtgAdapter.seedImports()).toEqual([
+      { file: 'mtg/suggestions.json', feature: 'cards', section: SECTION.current, field: 'current' },
+      { file: 'mtg/suggestions.json', feature: '', section: SECTION.deck, field: 'deck' },
+      { file: 'mtg/suggestions.json', feature: '', section: SECTION.meta, field: 'meta' },
+      { file: 'mtg/commander-suggestions.json', feature: 'commanders', section: SECTION.current, field: 'current' },
+      { file: 'mtg/suggested.json', feature: 'cards', section: SECTION.suggested, field: 'suggested' },
+      { file: 'mtg/liked.json', feature: 'cards', section: SECTION.liked, field: 'liked' },
+      { file: 'mtg/commander-suggested.json', feature: 'commanders', section: SECTION.suggested, field: 'suggested' },
+      { file: 'mtg/commander-liked.json', feature: 'commanders', section: SECTION.liked, field: 'liked' },
+    ]);
   });
 
-  it('endpoints with feature=commanders returns commander paths', () => {
-    const ep = mtgAdapter.endpoints('commanders');
-    expect(ep.suggestions).toBe('/mtg/commander-suggestions.json');
-    expect(ep.suggested).toBe('/mtg/commander-suggested.json');
-    expect(ep.liked).toBe('/mtg/commander-liked.json');
-    expect(ep.postSuggestions).toBe('/mtg/commander-suggestions');
-    expect(ep.postSuggested).toBe('/mtg/commander-suggested');
-    expect(ep.postLiked).toBe('/mtg/commander-liked');
+  it('buildWrites returns no writes without an active key', () => {
+    expect(mtgAdapter.buildWrites(appView())).toEqual([]);
+  });
+
+  it('buildWrites writes the active key lists, merging over the existing maps', () => {
+    const app = appView({
+      feature: 'commanders',
+      archLink: 'd1',
+      currentCards: ['Urza'],
+      suggested: ['Teferi'],
+      liked: ['Atraxa'],
+      suggestedMap: { d0: ['Kept'] },
+      likedMap: { d0: ['Kept liked'] },
+      currentMap: { d0: ['Kept current'] },
+    });
+    // Section writes replace whole records: without the merge, every persist
+    // would wipe the other keys' lists.
+    expect(mtgAdapter.buildWrites(app)).toEqual([
+      { family: 'mtg', feature: 'commanders', section: SECTION.suggested, data: { d0: ['Kept'], d1: ['Teferi'] } },
+      { family: 'mtg', feature: 'commanders', section: SECTION.liked, data: { d0: ['Kept liked'], d1: ['Atraxa'] } },
+      { family: 'mtg', feature: 'commanders', section: SECTION.current, data: { d0: ['Kept current'], d1: ['Urza'] } },
+    ]);
+  });
+
+  it('buildWrites keeps liked items in suggested (MTG full-block-list semantics)', () => {
+    const app = appView({ archLink: 'd1', suggested: ['A', 'B'], liked: ['B'] });
+    const writes = mtgAdapter.buildWrites(app);
+    expect(writes.find((w) => w.section === SECTION.suggested)?.data).toEqual({ d1: ['A', 'B'] });
   });
 
   it('pickerLabel prefers deckMeta name, falls back to the slug', () => {
@@ -110,27 +120,6 @@ describe('MTG Adapter', () => {
     });
     expect(mtgAdapter.pickerCandidates(app)).toEqual(['d1', 'd3', 'd9']);
   });
-
-  it('saves post to the endpoint of the active feature with the right body', async () => {
-    const posts = capturePosts();
-
-    const app = appView({
-      feature: 'commanders',
-      archLink: 'd1',
-      currentCards: ['Urza'],
-      suggested: ['Teferi'],
-      liked: ['Atraxa'],
-    });
-    await mtgAdapter.saveCurrentCards(app);
-    await mtgAdapter.saveSuggested(app);
-    await mtgAdapter.saveLiked(app);
-
-    expect(posts).toEqual([
-      { url: '/mtg/commander-suggestions', body: { archLink: 'd1', cards: ['Urza'] } },
-      { url: '/mtg/commander-suggested', body: { archLink: 'd1', suggested: ['Teferi'] } },
-      { url: '/mtg/commander-liked', body: { archLink: 'd1', liked: ['Atraxa'] } },
-    ]);
-  });
 });
 
 describe('Geschenke Adapter', () => {
@@ -139,14 +128,35 @@ describe('Geschenke Adapter', () => {
     expect(STORAGE_KEYS.geschenkePerson).toBe('swipe-geschenke-person');
   });
 
-  it('endpoints returns correct paths', () => {
-    const ep = geschenkeAdapter.endpoints();
-    expect(ep.suggestions).toBe('/geschenke/suggestions.json');
-    expect(ep.suggested).toBe('/geschenke/suggested.json');
-    expect(ep.liked).toBe('/geschenke/liked.json');
-    expect(ep.postSuggestions).toBe('/geschenke/suggestions');
-    expect(ep.postSuggested).toBe('/geschenke/suggested');
-    expect(ep.postLiked).toBe('/geschenke/liked');
+  it('seedImports maps every shipped seed file onto its sections', () => {
+    expect(geschenkeAdapter.seedImports()).toEqual([
+      { file: 'geschenke/suggestions.json', feature: '', section: SECTION.current, field: 'current' },
+      { file: 'geschenke/suggestions.json', feature: '', section: SECTION.given, field: 'given' },
+      { file: 'geschenke/suggestions.json', feature: '', section: SECTION.meta, field: 'meta' },
+      { file: 'geschenke/suggested.json', feature: '', section: SECTION.suggested, field: 'suggested' },
+      { file: 'geschenke/liked.json', feature: '', section: SECTION.liked, field: 'liked' },
+    ]);
+  });
+
+  it('buildWrites returns no writes without an active key', () => {
+    expect(geschenkeAdapter.buildWrites(appView())).toEqual([]);
+  });
+
+  it('buildWrites filters liked out of suggested AND merges over the existing maps', () => {
+    const app = appView({
+      personKey: 'oma',
+      currentCards: [{ name: 'Puzzle' }],
+      suggested: [{ name: 'Candle' }, { name: 'Flowers' }],
+      liked: [{ name: 'flowers' }], // case-insensitive match removes it
+      suggestedMap: { ben: [{ name: 'Kept' }] },
+      likedMap: { ben: [{ name: 'Kept liked' }] },
+      currentMap: { ben: [{ name: 'Kept current' }] },
+    });
+    expect(geschenkeAdapter.buildWrites(app)).toEqual([
+      { family: 'geschenke', feature: '', section: SECTION.suggested, data: { ben: [{ name: 'Kept' }], oma: [{ name: 'Candle' }] } },
+      { family: 'geschenke', feature: '', section: SECTION.liked, data: { ben: [{ name: 'Kept liked' }], oma: [{ name: 'flowers' }] } },
+      { family: 'geschenke', feature: '', section: SECTION.current, data: { ben: [{ name: 'Kept current' }], oma: [{ name: 'Puzzle' }] } },
+    ]);
   });
 
   it('pickerLabel prefers the meta name, falls back to the key', () => {
@@ -179,25 +189,5 @@ describe('Geschenke Adapter', () => {
       personKey: 'ben',
     });
     expect(geschenkeAdapter.pickerCandidates(app)).toEqual(['oma', 'lisa', 'ben']);
-  });
-
-  it('saves post the right bodies — suggested excludes liked gifts', async () => {
-    const posts = capturePosts();
-
-    const app = appView({
-      personKey: 'oma',
-      currentCards: [{ name: 'Puzzle' }],
-      suggested: [{ name: 'Candle' }, { name: 'Flowers' }],
-      liked: [{ name: 'flowers' }], // case-insensitive match removes it
-    });
-    await geschenkeAdapter.saveCurrentCards(app);
-    await geschenkeAdapter.saveSuggested(app);
-    await geschenkeAdapter.saveLiked(app);
-
-    expect(posts).toEqual([
-      { url: '/geschenke/suggestions', body: { key: 'oma', cards: [{ name: 'Puzzle' }] } },
-      { url: '/geschenke/suggested', body: { key: 'oma', suggested: [{ name: 'Candle' }] } },
-      { url: '/geschenke/liked', body: { key: 'oma', liked: [{ name: 'flowers' }] } },
-    ]);
   });
 });

@@ -3,7 +3,9 @@
 An interactive "Tinder" for suggestions — Magic cards, commanders and gift
 ideas — in one app. One item at a time: like or reject. Swiped items land in
 the block-list (already suggested); liked items additionally land in the saved
-list. Both lists are persisted as JSON files through the local server.
+list. Both lists are persisted in the browser's IndexedDB — browser-only; the
+server is static **for the app** during the transition (the legacy HTTP data
+API stays until R5 but the app no longer uses it).
 
 Built with **Angular 19 + TypeScript** (strict, standalone components, signals)
 and a **Three.js** stage: a calm stone-and-copper card-gallery world —
@@ -36,9 +38,11 @@ node serve.mjs          # → http://localhost:4173
 
 Then open **http://localhost:4173**.
 
-> The app must be opened via the local server — it reads and writes the state
-> files in `data/<family>/*.json` through the server API. Opening the built
-> HTML directly (file://) shows an error overlay.
+> The app must be opened via the local server — it fetches its seed assets
+> (`/seed/`) and card data through it. State itself lives in the browser's
+> IndexedDB (browser-only transition — the `data/` files are legacy until
+> R5, REQUIREMENTS §4.1). Opening the built HTML directly (file://) shows
+> an error overlay.
 
 For development with hot reload, run the server **and** `npm start` in
 parallel — the dev server proxies `/mtg` and `/geschenke` to port 4173 (see
@@ -46,9 +50,14 @@ parallel — the dev server proxies `/mtg` and `/geschenke` to port 4173 (see
 
 ## Data files
 
-All runtime files live in `data/<family>/` (seed copies in `data/seed/` are
-the immutable starting point; `serve.mjs` can reset `data/` back to the seed
-via `POST /__test/reset`).
+> **Transition note (R1b):** the app's runtime data lives in the browser's
+> IndexedDB (REQUIREMENTS §4.1). The files below are the legacy server
+> contract and the seed source until R5; their schemas double as the shape
+> of the browser database records.
+
+The legacy runtime files live in `data/<family>/` (seed copies in
+`data/seed/` are the immutable starting point; `serve.mjs` can reset `data/`
+back to the seed via `POST /__test/reset`).
 
 ### MTG (keyed by Archidekt link)
 
@@ -136,7 +145,7 @@ swipe-anything/
 │   │   ├── modes/         #   Registry-driven category adapters (normalize, bookkeeping, copy format)
 │   │   ├── pool.ts        #   Pool construction (current − deck/given − suggested)
 │   │   └── session.ts     #   Swipe session (current/undo, decision bookkeeping)
-│   ├── data/              # Adapters (endpoints, saves), storage keys, fetch, DataService (signals)
+│   ├── data/              # Adapters (seed imports, writes), storage keys, seed, db (IndexedDB), DataService (signals)
 │   ├── scene/             # Three.js stage: gallery monoliths, cursor water + card mirror,
 │   │                      #   horizon mountains, sun, sky, motes, post pipeline (grain/aberration/vignette),
 │   │                      #   cursor ring, SceneService (rAF loop, pointer, lifecycle)
@@ -148,7 +157,7 @@ swipe-anything/
 ├── scripts/               # Data tooling (load-deck, build-pool, start-collection, add-person)
 ├── test/                  # Vitest unit tests (core/, data/)
 ├── e2e/                   # Playwright specs + page objects
-├── data/                  # Runtime data + seed/ (gitignored except seed)
+├── data/                  # Legacy runtime data + seed/ (gitignored except seed)
 ├── REQUIREMENTS.md        # Behavioral ground truth — keep it up to date!
 └── .agents/skills/        # Repo skills: repo-work, codebase-architect, LLM-fill skills
 ```
@@ -167,8 +176,8 @@ swipe-anything/
 4. **Block-list**: `suggested[key]` in `data/<family>/suggested.json`.
 5. **Pool**: `current − deck/given − suggested`.
 6. **Swipe** (like/nope): the item is removed from `current`, added to
-   `suggested` — when liked, additionally to `liked`. All files are rewritten
-   immediately via the server.
+   `suggested` — when liked, additionally to `liked`. The three sections
+   are persisted in one IndexedDB transaction (REQUIREMENTS §3.3).
 7. **Undo**: the item is transferred back into `current` and removed from
    `suggested` (and `liked`).
 8. **Card data** (MTG: images, prices, EDHREC rank) is loaded lazily from the

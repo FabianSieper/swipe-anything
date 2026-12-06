@@ -9,7 +9,7 @@
  * used to stay focusable while invisible).
  */
 import { test, expect } from '@playwright/test';
-import { openApp, resetData } from './helpers';
+import { openApp } from './helpers';
 
 /** True when the focused element is the body or inside `sel`. */
 function focusedInside(page: import('@playwright/test').Page, sel: string): Promise<boolean> {
@@ -20,14 +20,11 @@ function focusedInside(page: import('@playwright/test').Page, sel: string): Prom
 }
 
 test.describe('Focus containment', () => {
-  test.beforeEach(async ({ request }) => {
-    await resetData(request);
-  });
-
   test('the start dialog makes the app shell inert and traps Tab', async ({ page }) => {
     await page.goto('/');
     const select = page.locator('.mode-select');
-    await expect(select).toBeVisible();
+    // Cold boot imports the seed assets on the way — budget like openApp's.
+    await expect(select).toBeVisible({ timeout: 15_000 });
 
     // The shell behind the dialog is inert (no focus, no AT exposure).
     await expect

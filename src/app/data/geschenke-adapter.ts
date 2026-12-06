@@ -1,10 +1,15 @@
 /**
  * Geschenke mode adapter — gift ideas (keyed by person slug).
+ *
+ * Family specifics living here (D30): gifts are objects with optional rich
+ * fields, and the suggested/liked lists stay DISJOINT case-insensitively —
+ * `suggested` holds only the not-liked gifts (the server used to filter
+ * this on every write; the client now does it in buildWrites, D35).
  */
 
-import type { AppView, ModeAdapter, ModeEndpoints } from './adapter';
+import type { AppView, ModeAdapter, SeedImport } from './adapter';
 import type { SwipeItem, SwipeItemObject } from '../core/model/item';
-import { postJSON } from './fetch';
+import { SECTION, type SectionWrite } from './db';
 
 /**
  * Normalizes a gift for case-insensitive comparison.
@@ -28,15 +33,42 @@ function isLiked(app: AppView, gift: SwipeItem): boolean {
 export const geschenkeAdapter: ModeAdapter = {
   id: 'geschenke',
 
-  endpoints(): ModeEndpoints {
-    return {
-      suggestions: '/geschenke/suggestions.json',
-      suggested: '/geschenke/suggested.json',
-      liked: '/geschenke/liked.json',
-      postSuggestions: '/geschenke/suggestions',
-      postSuggested: '/geschenke/suggested',
-      postLiked: '/geschenke/liked',
-    };
+  seedImports(): SeedImport[] {
+    // All sections are feature-less (''): geschenke has no feature knob.
+    return [
+      { file: 'geschenke/suggestions.json', feature: '', section: SECTION.current, field: 'current' },
+      { file: 'geschenke/suggestions.json', feature: '', section: SECTION.given, field: 'given' },
+      { file: 'geschenke/suggestions.json', feature: '', section: SECTION.meta, field: 'meta' },
+      { file: 'geschenke/suggested.json', feature: '', section: SECTION.suggested, field: 'suggested' },
+      { file: 'geschenke/liked.json', feature: '', section: SECTION.liked, field: 'liked' },
+    ];
+  },
+
+  buildWrites(app: AppView): SectionWrite<SwipeItem[]>[] {
+    const key = app.personKey;
+    if (!key) return [];
+    // suggested.json holds only not-liked gifts (disjoint from liked).
+    const notLiked = app.suggested.filter((gift) => !isLiked(app, gift));
+    return [
+      {
+        family: geschenkeAdapter.id,
+        feature: '',
+        section: SECTION.suggested,
+        data: { ...app.suggestedMap, [key]: notLiked },
+      },
+      {
+        family: geschenkeAdapter.id,
+        feature: '',
+        section: SECTION.liked,
+        data: { ...app.likedMap, [key]: app.liked },
+      },
+      {
+        family: geschenkeAdapter.id,
+        feature: '',
+        section: SECTION.current,
+        data: { ...app.currentMap, [key]: app.currentCards },
+      },
+    ];
   },
 
   pickerLabel(app: AppView, key: string): string {
@@ -68,20 +100,6 @@ export const geschenkeAdapter: ModeAdapter = {
     });
     if (app.personKey && out.indexOf(app.personKey) === -1) out.push(app.personKey);
     return out;
-  },
-
-  saveCurrentCards(app: AppView): Promise<unknown> {
-    return postJSON('/geschenke/suggestions', { key: app.personKey, cards: app.currentCards }, '/geschenke/suggestions');
-  },
-
-  saveSuggested(app: AppView): Promise<unknown> {
-    /* suggested.json holds only not-liked gifts (disjoint from liked.json) */
-    const notLiked = app.suggested.filter((gift) => !isLiked(app, gift));
-    return postJSON('/geschenke/suggested', { key: app.personKey, suggested: notLiked }, '/geschenke/suggested');
-  },
-
-  saveLiked(app: AppView): Promise<unknown> {
-    return postJSON('/geschenke/liked', { key: app.personKey, liked: app.liked }, '/geschenke/liked');
   },
 
   isKeyActive(app: AppView, key: string): boolean {

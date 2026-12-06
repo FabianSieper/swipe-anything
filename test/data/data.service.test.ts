@@ -2,9 +2,68 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { DataService } from '../../src/app/data/data.service';
 import { UiService } from '../../src/app/ui/ui.service';
-import { mtgAdapter } from '../../src/app/data/mtg-adapter';
-import { geschenkeAdapter } from '../../src/app/data/geschenke-adapter';
 import { setStoredMtgDeck, setStoredGeschenkePerson } from '../../src/app/data/storage';
+import { STRINGS } from '../../src/app/i18n/strings';
+import {
+  closeDatabase,
+  DB_NAME,
+  getAppState,
+  getSection,
+  putAppState,
+  putSection,
+  SECTION,
+} from '../../src/app/data/db';
+
+/**
+ * DataService unit tests — browser-only data layer (R1b).
+ *
+ * Pools live in IndexedDB (fake-indexeddb via vitest setupFiles), so tests
+ * seed sections directly (putSection) and assert persisted state by reading
+ * sections back. Fetch is faked ONLY for the seed marker: a matching
+ * `seedVersion` makes ensureSeeded short-circuit, so the data paths never
+ * touch the network. The seed-import describe exercises the import itself.
+ *
+ * Timer trap (design §10 F1-B): fake-indexeddb schedules via `setImmediate`.
+ * The DEFAULT `vi.useFakeTimers()` fakes setImmediate too and every IDB
+ * operation would hang — so fake timers only fake setTimeout/clearTimeout/Date.
+ * Fire-and-forget persists are drained with real setImmediate turns
+ * (drainIdb), never with microtask flushes. The three describes without
+ * timer paths (seed import, first-visit, stored-key fallback) deliberately
+ * run with REAL timers — the restriction only matters where fake timers are
+ * installed at all.
+ */
+
+/**
+ * writeSections spy — default: the REAL implementation (pass-through). The
+ * persist-failure tests flip it to reject once, then re-arm. Needed because
+ * ESM exports are read-only and cannot be spied on directly. `real` holds
+ * the actual implementation once the mock factory has run — vi.hoisted keeps
+ * the holder above the imports, because the factory executes during the
+ * import phase (a plain top-level `let` would hit its TDZ).
+ */
+const dbSpy = vi.hoisted(() => ({
+  writeSections: vi.fn(),
+  real: null as null | ((writes: unknown[]) => Promise<void>),
+}));
+
+vi.mock('../../src/app/data/db', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/app/data/db')>();
+  dbSpy.real = actual.writeSections as unknown as (writes: unknown[]) => Promise<void>;
+  dbSpy.writeSections.mockImplementation(actual.writeSections);
+  return { ...actual, writeSections: dbSpy.writeSections };
+});
+
+/** Re-arm the pass-through before every test (a previous one may have left
+ *  a one-shot rejection queued) and reset the call log after. The global
+ *  unstub also catches a copy test failing mid-body (its navigator stub
+ *  would otherwise leak into the following tests). */
+beforeEach(() => {
+  dbSpy.writeSections.mockImplementation(dbSpy.real!);
+});
+afterEach(() => {
+  dbSpy.writeSections.mockReset();
+  vi.unstubAllGlobals();
+});
 
 /**
  * Builds a DataService inside an injection context (it injects UiService).
@@ -18,104 +77,161 @@ function createService(): DataService {
   return runInInjectionContext(injector, () => new DataService());
 }
 
-/** One recorded fetch (GET or POST). */
+/** One recorded fetch. */
 interface RecordedRequest {
-  method: string;
   url: string;
-  body: unknown;
 }
 
+/** The seed marker every pre-seeded database carries (mockFetch default). */
+const MARKER = 'test-marker';
+
+const DECK = 'https://archidekt.com/decks/1';
+const DECK2 = 'https://archidekt.com/decks/2';
+const DECK3 = 'https://archidekt.com/decks/3';
+
 /**
- * Minimal fetch mock: routes a request URL to a JSON fixture and records
- * every request (method + url + parsed body).
+ * Fetch mock for the seed assets: `/seed/seed-version.json` always answers
+ * with `seedVersion`; `routes` optionally serves seed files (URL → JSON).
+ * Everything else 404s. Records every request URL.
  */
-function mockFetch(routes: Record<string, any>): RecordedRequest[] {
+function mockFetch(routes: Record<string, unknown> = {}, seedVersion = MARKER): RecordedRequest[] {
   const requests: RecordedRequest[] = [];
-  globalThis.fetch = (async (input: any, init: any) => {
+  globalThis.fetch = (async (input: any) => {
     const url = String(input);
-    const method = (init && init.method) || 'GET';
-    requests.push({
-      method,
-      url,
-      body: init && init.body != null ? JSON.parse(String(init.body)) : null,
-    });
-    for (const key of Object.keys(routes)) {
-      if (url === key || url.startsWith(key)) {
-        const body = routes[key];
-        return { ok: true, status: 200, json: async () => body };
-      }
+    requests.push({ url });
+    if (url === '/seed/seed-version.json') {
+      return { ok: true, status: 200, json: async () => ({ seedVersion }) };
+    }
+    const body = routes[url];
+    if (body !== undefined) {
+      return { ok: true, status: 200, json: async () => body };
     }
     return { ok: false, status: 404, json: async () => ({ error: 'not found' }) };
   }) as unknown as typeof fetch;
   return requests;
 }
 
-/**
- * Flushes pending promise continuations. Fake timers do not touch the real
- * microtask queue, so promise chains (e.g. the serialized persist queue)
- * need explicit draining.
- */
-async function flushPromises(): Promise<void> {
-  for (let i = 0; i < 25; i += 1) await Promise.resolve();
+/** Drops the cached connection and the database, so tests start clean. */
+async function resetDatabase(): Promise<void> {
+  await closeDatabase();
+  await new Promise<void>((resolve) => {
+    const request = indexedDB.deleteDatabase(DB_NAME);
+    request.onsuccess = () => resolve();
+    request.onblocked = () => resolve();
+    request.onerror = () => resolve();
+  });
 }
 
-const DECK = 'https://archidekt.com/decks/1';
+/**
+ * Drains fire-and-forget IndexedDB work (persist) with REAL setImmediate
+ * turns — works under the restricted fake timers too (setImmediate stays
+ * real), and unlike a microtask flush it actually lets IDB events land.
+ */
+async function drainIdb(): Promise<void> {
+  for (let i = 0; i < 16; i += 1) await new Promise((resolve) => setImmediate(resolve));
+}
 
-const MTG_ROUTES = {
-  '/mtg/suggestions.json': {
+/**
+ * Fake timers WITHOUT setImmediate/queueMicrotask — fake-indexeddb needs
+ * them real or every IDB operation hangs (design §10 F1-B).
+ */
+const FAKE_TIMERS: { toFake: Array<'setTimeout' | 'clearTimeout' | 'Date'> } = {
+  toFake: ['setTimeout', 'clearTimeout', 'Date'],
+};
+
+/* ── MTG fixture (cards feature + shared deck/meta) ─────────────── */
+
+const MTG_CURRENT: Record<string, string[]> = {
+  [DECK]: ['Sol Ring', 'Counterspell', 'Lightning Bolt', 'Birds of Paradise'],
+  [DECK2]: ['Second Deck Card'],
+};
+const MTG_DECK: Record<string, string[]> = {
+  [DECK]: ['Sol Ring', 'Mountain'],
+  [DECK2]: ['Second Deck'],
+};
+const MTG_META: Record<string, unknown> = {
+  [DECK]: { name: 'Test Deck', commander: 'Atraxa', colors: ['G', 'W'] },
+  [DECK2]: { name: 'Second Deck' },
+};
+const MTG_SUGGESTED: Record<string, string[]> = { [DECK]: ['Counterspell'], [DECK2]: [] };
+const MTG_LIKED: Record<string, string[]> = { [DECK]: [], [DECK2]: [] };
+
+/** Writes the standard MTG fixture into IDB (per-section overrides allowed). */
+async function seedMtg(
+  overrides: {
+    current?: Record<string, unknown>;
+    suggested?: Record<string, unknown>;
+    liked?: Record<string, unknown>;
+    deck?: Record<string, unknown>;
+    meta?: Record<string, unknown>;
+  } = {},
+): Promise<void> {
+  await putAppState({ seedVersion: MARKER });
+  await putSection({ family: 'mtg', feature: 'cards', section: SECTION.current, data: overrides.current ?? MTG_CURRENT });
+  await putSection({ family: 'mtg', feature: 'cards', section: SECTION.suggested, data: overrides.suggested ?? MTG_SUGGESTED });
+  await putSection({ family: 'mtg', feature: 'cards', section: SECTION.liked, data: overrides.liked ?? MTG_LIKED });
+  await putSection({ family: 'mtg', feature: '', section: SECTION.deck, data: overrides.deck ?? MTG_DECK });
+  await putSection({ family: 'mtg', feature: '', section: SECTION.meta, data: overrides.meta ?? MTG_META });
+}
+
+/* ── Geschenke fixture ──────────────────────────────────────────── */
+
+const GESCHENKE_CURRENT: Record<string, unknown> = {
+  oma: [{ name: 'Puzzle', description: '1000 pieces' }],
+};
+const GESCHENKE_GIVEN: Record<string, unknown> = { oma: [{ name: 'Book' }] };
+const GESCHENKE_META: Record<string, unknown> = {
+  oma: { name: 'Oma Erika', occasion: 'Geburtstag', budget: 50 },
+};
+const GESCHENKE_SUGGESTED: Record<string, unknown> = { oma: [{ name: 'Candle' }] };
+const GESCHENKE_LIKED: Record<string, unknown> = { oma: [{ name: 'Flowers' }] };
+
+async function seedGeschenke(): Promise<void> {
+  await putAppState({ seedVersion: MARKER });
+  await putSection({ family: 'geschenke', feature: '', section: SECTION.current, data: GESCHENKE_CURRENT });
+  await putSection({ family: 'geschenke', feature: '', section: SECTION.given, data: GESCHENKE_GIVEN });
+  await putSection({ family: 'geschenke', feature: '', section: SECTION.meta, data: GESCHENKE_META });
+  await putSection({ family: 'geschenke', feature: '', section: SECTION.suggested, data: GESCHENKE_SUGGESTED });
+  await putSection({ family: 'geschenke', feature: '', section: SECTION.liked, data: GESCHENKE_LIKED });
+}
+
+/**
+ * Minimal but complete stand-in for the shipped seed files (all 9 that the
+ * adapters' seedImports reference) — used by the seed-import describe.
+ */
+const SEED_ROUTES: Record<string, unknown> = {
+  '/seed/mtg/suggestions.json': {
     version: 1,
     current: { [DECK]: ['Sol Ring', 'Counterspell', 'Lightning Bolt', 'Birds of Paradise'] },
     deck: { [DECK]: ['Sol Ring', 'Mountain'] },
     meta: { [DECK]: { name: 'Test Deck', commander: 'Atraxa', colors: ['G', 'W'] } },
   },
-  '/mtg/suggested.json': { version: 1, suggested: { [DECK]: ['Counterspell'] } },
-  '/mtg/liked.json': { version: 1, liked: { [DECK]: [] } },
-  // The POST endpoints (no .json) — the real serve.mjs routes them; the
-  // persist chain aborts on a non-ok response, so they must resolve.
-  '/mtg/suggestions': { ok: true },
-  '/mtg/suggested': { ok: true },
-  '/mtg/liked': { ok: true },
-};
-
-/**
- * Commander files mirror production: their `deck` sections stay empty — the
- * deck list always comes from the shared suggestions.json (the 4th fetch).
- */
-const COMMANDER_ROUTES = {
-  ...MTG_ROUTES,
-  '/mtg/commander-suggestions.json': {
+  '/seed/mtg/commander-suggestions.json': {
     version: 1,
     current: { [DECK]: ['Atraxa', 'Urza'] },
     deck: {},
     meta: {},
   },
-  '/mtg/commander-suggested.json': { version: 1, suggested: { [DECK]: [] } },
-  '/mtg/commander-liked.json': { version: 1, liked: { [DECK]: [] } },
-  // Bare POST endpoints (must come AFTER the .json GET keys so the GETs keep
-  // matching the file routes, not the POST stubs).
-  '/mtg/commander-suggestions': { ok: true },
-  '/mtg/commander-suggested': { ok: true },
-  '/mtg/commander-liked': { ok: true },
-};
-
-const GESCHENKE_ROUTES = {
-  '/geschenke/suggestions.json': {
+  '/seed/mtg/suggested.json': { version: 1, suggested: { [DECK]: ['Counterspell'] } },
+  '/seed/mtg/liked.json': { version: 1, liked: { [DECK]: [] } },
+  '/seed/mtg/commander-suggested.json': { version: 1, suggested: { [DECK]: [] } },
+  '/seed/mtg/commander-liked.json': { version: 1, liked: { [DECK]: [] } },
+  '/seed/geschenke/suggestions.json': {
     version: 1,
-    current: { oma: [{ name: 'Puzzle', description: '1000 pieces' }] },
+    current: { oma: [{ name: 'Puzzle' }] },
     given: { oma: [{ name: 'Book' }] },
     meta: { oma: { name: 'Oma Erika', occasion: 'Geburtstag', budget: 50 } },
   },
-  '/geschenke/suggested.json': { version: 1, suggested: { oma: [{ name: 'Candle' }] } },
-  '/geschenke/liked.json': { version: 1, liked: { oma: [{ name: 'Flowers' }] } },
+  '/seed/geschenke/suggested.json': { version: 1, suggested: { oma: [{ name: 'Candle' }] } },
+  '/seed/geschenke/liked.json': { version: 1, liked: { oma: [{ name: 'Flowers' }] } },
 };
 
 describe('DataService — MTG', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    mockFetch(MTG_ROUTES);
-    vi.spyOn(mtgAdapter, 'saveCurrentCards').mockResolvedValue({ ok: true });
-    vi.spyOn(mtgAdapter, 'saveSuggested').mockResolvedValue({ ok: true });
-    vi.spyOn(mtgAdapter, 'saveLiked').mockResolvedValue({ ok: true });
+  beforeEach(async () => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    mockFetch();
+    await resetDatabase();
+    await seedMtg();
   });
 
   afterEach(() => {
@@ -130,7 +246,7 @@ describe('DataService — MTG', () => {
     expect(service.category()).toBe('mtg-cards');
     expect(service.family()).toBe('mtg');
     expect(service.state().archLink).toBe(DECK);
-    expect(service.state().decks).toEqual([DECK]);
+    expect(service.state().decks).toEqual([DECK, DECK2]);
     expect(service.currentCards()).toEqual(['Sol Ring', 'Counterspell', 'Lightning Bolt', 'Birds of Paradise']);
     expect(service.suggested()).toEqual(['Counterspell']);
     expect(service.liked()).toEqual([]);
@@ -140,16 +256,26 @@ describe('DataService — MTG', () => {
     expect(service.error()).toBeNull();
   });
 
-  it('fetches the shared deck list only once in the cards feature', async () => {
-    const requests = mockFetch(MTG_ROUTES);
+  it('reads only the active feature sections (feature-key isolation)', async () => {
+    // The commanders pool must never leak into a cards load (and the other
+    // way around) — the feature is part of every section id.
+    await putSection({
+      family: 'mtg',
+      feature: 'commanders',
+      section: SECTION.current,
+      data: { [DECK]: ['Commander Only'] },
+    });
+    await putSection({ family: 'mtg', feature: 'cards', section: SECTION.current, data: { [DECK]: ['Card One'] } });
+    await putSection({ family: 'mtg', feature: '', section: SECTION.deck, data: { [DECK]: ['Deck Card'] } });
+
     const service = createService();
     await service.load();
 
-    const shared = requests.filter((r) => r.url === '/mtg/suggestions.json');
-    expect(shared).toHaveLength(1);
+    expect(service.currentCards()).toEqual(['Card One']);
+    expect(service.total()).toBe(1);
   });
 
-  it('decide("like") advances the session and updates liked/suggested/currentCards', async () => {
+  it('decide("like") advances the session and persists the liked section', async () => {
     const service = createService();
     await service.load();
 
@@ -160,24 +286,24 @@ describe('DataService — MTG', () => {
     expect(service.suggested()).toEqual(['Counterspell', 'Lightning Bolt']);
     expect(service.currentCards()).toEqual(['Sol Ring', 'Counterspell', 'Birds of Paradise']);
     expect(service.state().undoStack).toEqual([{ name: 'Lightning Bolt', index: 2 }]);
-    // Persist is serialized (the flush runs on the promise queue), so the
-    // save calls land only after the microtasks drain.
-    await flushPromises();
-    expect(mtgAdapter.saveLiked).toHaveBeenCalled();
+
+    // The fire-and-forget persist lands in IDB — the untouched DECK2 list
+    // survives because buildWrites merges over the existing maps.
+    await drainIdb();
+    expect(await getSection('mtg', 'cards', SECTION.liked)).toEqual({
+      [DECK]: ['Lightning Bolt'],
+      [DECK2]: [],
+    });
 
     vi.advanceTimersByTime(400);
     expect(service.animating()).toBe(false);
   });
 
   it('decide removes the exact swiped entry — duplicate names keep their copies', async () => {
-    mockFetch({
-      ...MTG_ROUTES,
-      '/mtg/suggestions.json': {
-        version: 1,
-        current: { [DECK]: ['Lightning Bolt', 'Birds of Paradise', 'Lightning Bolt'] },
-        deck: { [DECK]: [] },
-        meta: {},
-      },
+    await seedMtg({
+      current: { [DECK]: ['Lightning Bolt', 'Birds of Paradise', 'Lightning Bolt'] },
+      deck: { [DECK]: [] },
+      meta: { [DECK]: {} },
     });
     const service = createService();
     await service.load();
@@ -195,51 +321,17 @@ describe('DataService — MTG', () => {
       'Birds of Paradise',
       'Lightning Bolt',
     ]);
-  });
+    await drainIdb(); // undo's persist settles
 
-  it('persists every decision via POST with the mode bodies', async () => {
-    // Drop the beforeEach adapter spies — the real postJSON path must run
-    // against the fetch mock so the wire bodies are pinned.
-    vi.restoreAllMocks();
-    const requests = mockFetch(MTG_ROUTES);
-    const service = createService();
-    await service.load();
-    requests.length = 0; // ignore the load GETs
-
-    service.decide('like');
-    await flushPromises(); // drain the serialized persist chain
-
-    const posts = requests.filter((r) => r.method === 'POST');
-    expect(posts).toEqual(
-      expect.arrayContaining([
-        {
-          method: 'POST',
-          url: '/mtg/suggestions',
-          body: { archLink: DECK, cards: ['Sol Ring', 'Counterspell', 'Birds of Paradise'] },
-        },
-        {
-          method: 'POST',
-          url: '/mtg/suggested',
-          body: { archLink: DECK, suggested: ['Counterspell', 'Lightning Bolt'] },
-        },
-        {
-          method: 'POST',
-          url: '/mtg/liked',
-          body: { archLink: DECK, liked: ['Lightning Bolt'] },
-        },
-      ])
-    );
-  });
-
-  it('surfaces a save failure as a toast', async () => {
-    vi.spyOn(mtgAdapter, 'saveLiked').mockRejectedValue(new Error('boom'));
-    const service = createService();
-    await service.load();
-
-    service.decide('like');
-    await vi.advanceTimersByTimeAsync(0); // flush the persist microtasks
-    expect(service.toasts()).toHaveLength(1);
-    expect(service.toasts()[0].message).toContain('boom');
+    // Both persists (swipe, then undo) committed in creation order — the
+    // IDB carries the POST-undo state. This is the replacement for the old
+    // serialization-chain test: IDB transactions on one store run in
+    // creation order, so a fast swipe→undo cannot stale-overwrite (no
+    // chain needed). Reversed order would leave the pruned/liked state.
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual({
+      [DECK]: ['Lightning Bolt', 'Birds of Paradise', 'Lightning Bolt'],
+    });
+    expect(await getSection('mtg', 'cards', SECTION.liked)).toEqual({ [DECK]: [], [DECK2]: [] });
   });
 
   it('undo() restores the card to its original position', async () => {
@@ -255,6 +347,7 @@ describe('DataService — MTG', () => {
     expect(service.suggested()).toEqual(['Counterspell']);
     expect(service.liked()).toEqual([]);
     expect(service.state().undoStack).toEqual([]);
+    await drainIdb();
   });
 
   it('exposes picker items with label/meta/initials', async () => {
@@ -262,7 +355,7 @@ describe('DataService — MTG', () => {
     await service.load();
 
     const items = service.pickerItems();
-    expect(items).toHaveLength(1);
+    expect(items).toHaveLength(2);
     expect(items[0].label).toBe('Test Deck');
     expect(items[0].initials).toBe('TD');
     expect(items[0].active).toBe(true);
@@ -270,13 +363,33 @@ describe('DataService — MTG', () => {
   });
 
   it('surfaces a load error through the error signal', async () => {
-    mockFetch({}); // everything 404s
+    // Database with a matching marker but no sections: the deck list is
+    // empty — the load error names the agent, not a script.
+    await resetDatabase();
+    await putAppState({ seedVersion: MARKER });
+
     const service = createService();
     await service.load();
 
     expect(service.error()).not.toBeNull();
     expect(service.error()!.title).toBe('App unreachable');
+    expect(service.error()!.message).toContain('agent');
     expect(service.loading()).toBe(false);
+  });
+
+  it('auto re-zoom leaves a zoom the user opened during the fly-off alone', async () => {
+    const service = createService();
+    await service.load();
+    service.updateState((s) => ({ ...s, wasZoomed: true }));
+
+    service.decide('like');
+    // The user presses Space mid fly-off: the zoom opens by hand.
+    service.updateState((s) => ({ ...s, zoomed: true }));
+    vi.advanceTimersByTime(400);
+
+    // The re-zoom timer must not toggle that manual zoom shut again.
+    expect(service.state().zoomed).toBe(true);
+    await drainIdb();
   });
 
   it('copies a card in the mtg format (1x <name>)', async () => {
@@ -287,17 +400,18 @@ describe('DataService — MTG', () => {
 
     await service.copyItem('Sol Ring');
     expect(writeText).toHaveBeenCalledWith('1x Sol Ring');
-    vi.unstubAllGlobals();
   });
 });
 
 describe('DataService — commanders feature', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    mockFetch(COMMANDER_ROUTES);
-    vi.spyOn(mtgAdapter, 'saveCurrentCards').mockResolvedValue({ ok: true });
-    vi.spyOn(mtgAdapter, 'saveSuggested').mockResolvedValue({ ok: true });
-    vi.spyOn(mtgAdapter, 'saveLiked').mockResolvedValue({ ok: true });
+  beforeEach(async () => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    mockFetch();
+    await resetDatabase();
+    await seedMtg();
+    await putSection({ family: 'mtg', feature: 'commanders', section: SECTION.current, data: { [DECK]: ['Atraxa', 'Urza'] } });
+    await putSection({ family: 'mtg', feature: 'commanders', section: SECTION.suggested, data: { [DECK]: [] } });
+    await putSection({ family: 'mtg', feature: 'commanders', section: SECTION.liked, data: { [DECK]: [] } });
   });
 
   afterEach(() => {
@@ -305,53 +419,39 @@ describe('DataService — commanders feature', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads commander endpoints and also fetches the shared deck list', async () => {
-    const requests = mockFetch(COMMANDER_ROUTES);
+  it('loads the commanders pools and the SHARED deck/meta (feature "")', async () => {
     const service = createService();
     await service.setCategory('mtg-commanders');
 
     expect(service.feature()).toBe('commanders');
-    // Pool = commander suggestions minus the shared deck (Sol Ring/Mountain
-    // are not commanders, so nothing is excluded here).
     expect(service.currentCardName()).toBe('Atraxa');
-
-    const urls = requests.map((r) => r.url);
-    expect(urls).toContain('/mtg/commander-suggestions.json');
-    expect(urls).toContain('/mtg/commander-suggested.json');
-    expect(urls).toContain('/mtg/commander-liked.json');
-    // The 4th fetch: the shared deck file still provides the deck list/meta.
-    expect(urls).toContain('/mtg/suggestions.json');
+    // The deck list comes from the shared (feature-less) deck section.
+    expect(service.state().decks).toEqual([DECK, DECK2]);
+    expect(service.state().deckCards).toEqual(['Sol Ring', 'Mountain']);
   });
 
-  it('posts to the commander endpoints after a feature switch', async () => {
-    vi.restoreAllMocks(); // real adapter saves → real postJSON → fetch mock
-    const requests = mockFetch(COMMANDER_ROUTES);
+  it('persists into the COMMANDER sections after a feature switch', async () => {
     const service = createService();
     await service.setCategory('mtg-commanders');
-    requests.length = 0;
 
     service.decide('like');
-    await flushPromises(); // drain the serialized persist chain
+    await drainIdb();
 
-    const urls = requests.filter((r) => r.method === 'POST').map((r) => r.url);
-    // Progress files (suggested/liked) save BEFORE the pruned current: a
-    // failed progress save must never prune current — otherwise the swiped
-    // card would exist in no file at all (data.service.ts persist()).
-    expect(urls).toEqual([
-      '/mtg/commander-suggested',
-      '/mtg/commander-liked',
-      '/mtg/commander-suggestions',
-    ]);
+    expect(await getSection('mtg', 'commanders', SECTION.suggested)).toEqual({ [DECK]: ['Atraxa'] });
+    expect(await getSection('mtg', 'commanders', SECTION.liked)).toEqual({ [DECK]: ['Atraxa'] });
+    expect(await getSection('mtg', 'commanders', SECTION.current)).toEqual({ [DECK]: ['Urza'] });
+    // The cards feature's sections are untouched.
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual(MTG_CURRENT);
+    expect(await getSection('mtg', 'cards', SECTION.suggested)).toEqual(MTG_SUGGESTED);
   });
 });
 
 describe('DataService — Geschenke', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    mockFetch(GESCHENKE_ROUTES);
-    vi.spyOn(geschenkeAdapter, 'saveCurrentCards').mockResolvedValue({ ok: true });
-    vi.spyOn(geschenkeAdapter, 'saveSuggested').mockResolvedValue({ ok: true });
-    vi.spyOn(geschenkeAdapter, 'saveLiked').mockResolvedValue({ ok: true });
+  beforeEach(async () => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    mockFetch();
+    await resetDatabase();
+    await seedGeschenke();
   });
 
   afterEach(() => {
@@ -391,19 +491,103 @@ describe('DataService — Geschenke', () => {
 
     await service.copyItem({ name: 'Puzzle', description: '1000 pieces' });
     expect(writeText).toHaveBeenCalledWith('- Puzzle');
-    vi.unstubAllGlobals();
   });
 });
-/** All suggestions files present but every pool empty — a true first visit. */
-const EMPTY_POOLS_ROUTES = {
-  '/mtg/suggestions.json': { version: 1, current: {}, deck: {}, meta: {} },
-  '/mtg/commander-suggestions.json': { version: 1, current: {}, deck: {}, meta: {} },
-  '/geschenke/suggestions.json': { version: 1, current: {}, given: {}, meta: {} },
-};
+
+describe('DataService — seed import', () => {
+  beforeEach(async () => {
+    await resetDatabase();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('imports the seed into a fresh database and stores the marker', async () => {
+    // The commander-liked file carries a LIST where a key→value map belongs
+    // (hand-edited seed data can do that): the import must skip the field
+    // instead of copying array indices as phantom pool keys ('0', '1', …).
+    const routes = {
+      ...SEED_ROUTES,
+      '/seed/mtg/commander-liked.json': { version: 1, liked: ['a', 'b'] },
+    };
+    const requests = mockFetch(routes, 'seed-v2');
+    const service = createService();
+    await service.load();
+
+    // The seed booted the app: the seeded deck is active.
+    expect(service.currentCardName()).toBe('Lightning Bolt');
+    expect(service.state().decks).toEqual([DECK]);
+    expect(await getAppState()).toMatchObject({ seedVersion: 'seed-v2' });
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual({
+      [DECK]: ['Sol Ring', 'Counterspell', 'Lightning Bolt', 'Birds of Paradise'],
+    });
+    expect(await getSection('geschenke', '', SECTION.meta)).toEqual({
+      oma: { name: 'Oma Erika', occasion: 'Geburtstag', budget: 50 },
+    });
+    // The array-shaped field was skipped — no phantom index keys.
+    expect(await getSection('mtg', 'commanders', SECTION.liked)).toEqual({});
+    // The marker was fetched exactly once.
+    expect(requests.filter((r) => r.url === '/seed/seed-version.json')).toHaveLength(1);
+  });
+
+  it('merge-safe re-import (D33): existing keys win, the seed only adds', async () => {
+    // Old marker + user-modified data in IDB.
+    await putAppState({ seedVersion: 'seed-v1' });
+    await putSection({
+      family: 'mtg',
+      feature: 'cards',
+      section: SECTION.current,
+      data: { [DECK]: ['User Swiped Pool'], [DECK2]: ['User Added'] },
+    });
+    await putSection({ family: 'geschenke', feature: '', section: SECTION.current, data: { oma: [] } });
+    // The new build's seed: DECK changed, DECK3 is new.
+    const routes = {
+      ...SEED_ROUTES,
+      '/seed/mtg/suggestions.json': {
+        version: 1,
+        current: {
+          [DECK]: ['Seed Deck Changed'],
+          [DECK3]: ['Seed Added'],
+        },
+        deck: { [DECK]: ['Sol Ring'], [DECK3]: ['Seed Deck'] },
+        meta: { [DECK]: { name: 'Test Deck' }, [DECK3]: { name: 'Seed Deck' } },
+      },
+    };
+    mockFetch(routes, 'seed-v2');
+
+    const service = createService();
+    await service.load();
+
+    // Existing keys keep their values — user/agent data always wins.
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual({
+      [DECK]: ['User Swiped Pool'],
+      [DECK2]: ['User Added'],
+      [DECK3]: ['Seed Added'],
+    });
+    expect(await getSection('geschenke', '', SECTION.current)).toEqual({ oma: [] });
+    expect((await getAppState()).seedVersion).toBe('seed-v2');
+  });
+
+  it('a matching marker skips the import entirely', async () => {
+    const requests = mockFetch(SEED_ROUTES, MARKER);
+    await putAppState({ seedVersion: MARKER });
+    await putSection({ family: 'mtg', feature: '', section: SECTION.deck, data: { [DECK]: ['x'] } });
+
+    const service = createService();
+    await service.load();
+
+    // Only the marker was fetched — no seed file, no import.
+    expect(requests.map((r) => r.url)).toEqual(['/seed/seed-version.json']);
+    // …and the stored data is untouched (no replace-write behind the skip).
+    expect(await getSection('mtg', '', SECTION.deck)).toEqual({ [DECK]: ['x'] });
+  });
+});
 
 describe('DataService — first-visit check', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
+  beforeEach(async () => {
+    mockFetch();
+    await resetDatabase();
   });
 
   afterEach(() => {
@@ -411,21 +595,34 @@ describe('DataService — first-visit check', () => {
   });
 
   it('flags firstVisit=true when every registered pool is empty', async () => {
-    mockFetch(EMPTY_POOLS_ROUTES);
+    await putAppState({ seedVersion: MARKER }); // seeded, but no pools
     const service = createService();
     await service.checkFirstVisit();
     expect(service.firstVisit()).toBe(true);
   });
 
   it('flags firstVisit=false when any pool carries items', async () => {
-    mockFetch({
-      ...EMPTY_POOLS_ROUTES,
-      '/geschenke/suggestions.json': {
-        version: 1,
-        current: { oma: [{ name: 'Puzzle' }] },
-        given: {},
-        meta: {},
-      },
+    await putAppState({ seedVersion: MARKER });
+    await putSection({
+      family: 'geschenke',
+      feature: '',
+      section: SECTION.current,
+      data: { oma: [{ name: 'Puzzle' }] },
+    });
+    const service = createService();
+    await service.checkFirstVisit();
+    expect(service.firstVisit()).toBe(false);
+  });
+
+  it('flags firstVisit=false when only an MTG feature pool carries items', async () => {
+    // Pins the MTG feature keys (cards/commanders) in the registry-driven
+    // section lookup — a `feature ?? ''` slip would strand this pool.
+    await putAppState({ seedVersion: MARKER });
+    await putSection({
+      family: 'mtg',
+      feature: 'cards',
+      section: SECTION.current,
+      data: { [DECK]: ['x'] },
     });
     const service = createService();
     await service.checkFirstVisit();
@@ -433,39 +630,43 @@ describe('DataService — first-visit check', () => {
   });
 
   it('fails open to the normal start screen when the check cannot run', async () => {
-    // Every fetch fails (server unreachable mid-boot): the check must not
-    // leave the screen in the silent logo-only state — it settles to false
-    // so the tiles render and a tile click surfaces the real load error.
-    mockFetch({});
+    // The marker fetch fails (server unreachable mid-boot): the check must
+    // not leave the screen in the silent logo-only state — it settles to
+    // false so the tiles render and a tile click surfaces the real error.
+    mockFetch({}); // everything 404s, marker included
     const service = createService();
     await service.checkFirstVisit();
     expect(service.firstVisit()).toBe(false);
   });
 
   it('checks exactly once per page load', async () => {
-    const requests = mockFetch(EMPTY_POOLS_ROUTES);
+    const requests = mockFetch();
+    await putAppState({ seedVersion: MARKER });
     const service = createService();
     await service.checkFirstVisit();
     await service.checkFirstVisit();
-    const suggestionFetches = requests.filter((r) => r.url.endsWith('suggestions.json'));
-    expect(suggestionFetches).toHaveLength(3);
+    expect(requests.filter((r) => r.url === '/seed/seed-version.json')).toHaveLength(1);
+
+    // The memoized flag does not recompute: data added after the check does
+    // not flip it within the same page load.
+    await putSection({ family: 'mtg', feature: 'cards', section: SECTION.current, data: { [DECK]: ['x'] } });
+    await service.checkFirstVisit();
+    expect(service.firstVisit()).toBe(true);
   });
 });
 
 /**
- * Critical review 2 — persistence ordering. The server applies POSTs in
- * arrival order (last write wins), so persist generations must be serialized
- * (a fast swipe→undo cannot stale-overwrite) and the pruned `current` must
- * only save after the progress files (a failed progress save can then only
- * put the card back into the pool, never lose it from every file).
+ * Persistence (R1b): one swipe decision is ONE IndexedDB transaction over
+ * current+suggested+liked (atomic by construction — the old POST-ordering
+ * machinery is gone). Failures surface as toasts; a full browser disk gets
+ * the dedicated quota hint.
  */
-describe('DataService — persist ordering', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    mockFetch(MTG_ROUTES);
-    vi.spyOn(mtgAdapter, 'saveCurrentCards').mockResolvedValue({ ok: true });
-    vi.spyOn(mtgAdapter, 'saveSuggested').mockResolvedValue({ ok: true });
-    vi.spyOn(mtgAdapter, 'saveLiked').mockResolvedValue({ ok: true });
+describe('DataService — persistence (atomic writes, failure toasts)', () => {
+  beforeEach(async () => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    mockFetch();
+    await resetDatabase();
+    await seedMtg();
   });
 
   afterEach(() => {
@@ -473,80 +674,70 @@ describe('DataService — persist ordering', () => {
     vi.restoreAllMocks();
   });
 
-  it('serializes persist generations — a fast undo cannot be stale-overwritten', async () => {
+  it('decide persists current+suggested+liked as one write set', async () => {
     const service = createService();
     await service.load();
 
-    // Hold the first generation's saveLiked open until released.
-    let releaseFirst!: () => void;
-    const firstGate = new Promise<void>((resolve) => {
-      releaseFirst = resolve;
+    service.decide('like');
+    await drainIdb();
+
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual({
+      [DECK]: ['Sol Ring', 'Counterspell', 'Birds of Paradise'],
+      [DECK2]: ['Second Deck Card'], // the untouched key survives the merge
     });
-    let likedCalls = 0;
-    vi.spyOn(mtgAdapter, 'saveLiked').mockImplementation(() => {
-      likedCalls += 1;
-      return likedCalls === 1 ? firstGate : Promise.resolve({ ok: true });
+    expect(await getSection('mtg', 'cards', SECTION.suggested)).toEqual({
+      [DECK]: ['Counterspell', 'Lightning Bolt'],
+      [DECK2]: [],
     });
-
-    service.decide('like'); // persist generation 1 queued
-    await flushPromises(); // flush1 dispatches: saveLiked called, now pending
-    vi.advanceTimersByTime(400); // fly-off done, undo allowed again
-    service.undo(); // persist generation 2 queued behind generation 1
-    await flushPromises(); // flush2 is blocked by the still-pending chain
-
-    // Generation 2 must not dispatch while generation 1 is still in flight:
-    // uns serialized dispatches could land out of order at the server, and
-    // the older state would win (the swipe silently reverts on reload).
-    expect(likedCalls).toBe(1);
-
-    releaseFirst();
-    await flushPromises(); // flush1 completes → flush2 dispatches
-    expect(likedCalls).toBe(2);
+    expect(await getSection('mtg', 'cards', SECTION.liked)).toEqual({
+      [DECK]: ['Lightning Bolt'],
+      [DECK2]: [],
+    });
   });
 
-  it('never prunes `current` when a progress file fails to save', async () => {
-    // If suggested.json cannot be saved, the pruned current POST must not
-    // follow: the swiped card would exist in no file (gone from pool AND
-    // panels after a reload). Aborting keeps it in current.json instead.
-    vi.spyOn(mtgAdapter, 'saveSuggested').mockRejectedValue(new Error('disk full'));
-    const currentSave = vi.spyOn(mtgAdapter, 'saveCurrentCards').mockResolvedValue({ ok: true });
+  it('a quota failure surfaces the dedicated quota hint', async () => {
+    const quotaError = new Error('The quota has been exceeded.');
+    quotaError.name = 'QuotaExceededError';
+    dbSpy.writeSections.mockRejectedValueOnce(quotaError);
 
     const service = createService();
     await service.load();
     service.decide('like');
-    await flushPromises();
+    await drainIdb();
 
-    expect(currentSave).not.toHaveBeenCalled();
-    expect(service.toasts()[0].message).toContain('disk full');
+    expect(service.toasts()).toHaveLength(1);
+    expect(service.toasts()[0].message).toBe(STRINGS.mtg.saveFailedQuota);
+    // The rejected write changed nothing — the three sections commit
+    // together or not at all (the rollback mechanism itself is proven in
+    // db.test.ts; this pins the service-level consequence).
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual(MTG_CURRENT);
+    expect(await getSection('mtg', 'cards', SECTION.suggested)).toEqual(MTG_SUGGESTED);
+    expect(await getSection('mtg', 'cards', SECTION.liked)).toEqual(MTG_LIKED);
   });
 
-  it('auto re-zoom leaves a zoom the user opened during the fly-off alone', async () => {
+  it('a generic failure surfaces the save-failed toast', async () => {
+    dbSpy.writeSections.mockRejectedValueOnce(new Error('boom'));
+
     const service = createService();
     await service.load();
-    service.updateState((s) => ({ ...s, wasZoomed: true }));
-
     service.decide('like');
-    // The user presses Space mid fly-off: the zoom opens by hand.
-    service.updateState((s) => ({ ...s, zoomed: true }));
-    vi.advanceTimersByTime(400);
+    await drainIdb();
 
-    // The re-zoom timer must not toggle that manual zoom shut again.
-    expect(service.state().zoomed).toBe(true);
+    expect(service.toasts()).toHaveLength(1);
+    expect(service.toasts()[0].message).toContain('boom');
   });
 });
 
 /**
- * Critical review 2 — stored-key fallback. A stored key with no data (an
- * emptied deck, a meta-only person, the sibling MTG feature's key sharing
- * the storage slot) must not win over a data-carrying fallback — that
- * stranded the user on an empty "All done" while a filled pool sat in the
- * picker.
+ * Stored-key fallback: a stored key with no data (an emptied deck, a
+ * meta-only person, the sibling MTG feature's key sharing the storage slot)
+ * must not win over a data-carrying fallback — that stranded the user on an
+ * empty "All done" while a filled pool sat in the picker.
  */
 describe('DataService — stored key fallback', () => {
   let storage: Record<string, string>;
 
-  beforeEach(() => {
-    vi.useFakeTimers();
+  beforeEach(async () => {
     storage = {};
     // storage.ts reads window.localStorage — emulate it (vitest runs node).
     globalThis.window = {
@@ -560,26 +751,36 @@ describe('DataService — stored key fallback', () => {
         },
       },
     } as unknown as Window & typeof globalThis;
+    mockFetch();
+    await resetDatabase();
   });
 
   afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
     delete (globalThis as { window?: unknown }).window;
+    vi.restoreAllMocks();
   });
 
   it('MTG: a stored but empty deck yields to a data-carrying one', async () => {
     const EMPTY_DECK = 'https://archidekt.com/decks/empty';
     const FULL_DECK = 'https://archidekt.com/decks/full';
-    mockFetch({
-      '/mtg/suggestions.json': {
-        version: 1,
-        current: { [EMPTY_DECK]: [], [FULL_DECK]: ['Sol Ring', 'Lightning Bolt'] },
-        deck: { [EMPTY_DECK]: [], [FULL_DECK]: ['Sol Ring'] },
-        meta: { [EMPTY_DECK]: { name: 'Emptied Deck' }, [FULL_DECK]: { name: 'Full Deck' } },
-      },
-      '/mtg/suggested.json': { version: 1, suggested: { [EMPTY_DECK]: [], [FULL_DECK]: [] } },
-      '/mtg/liked.json': { version: 1, liked: {} },
+    await putAppState({ seedVersion: MARKER });
+    await putSection({
+      family: 'mtg',
+      feature: 'cards',
+      section: SECTION.current,
+      data: { [EMPTY_DECK]: [], [FULL_DECK]: ['Sol Ring', 'Lightning Bolt'] },
+    });
+    await putSection({
+      family: 'mtg',
+      feature: '',
+      section: SECTION.deck,
+      data: { [EMPTY_DECK]: [], [FULL_DECK]: ['Sol Ring'] },
+    });
+    await putSection({
+      family: 'mtg',
+      feature: '',
+      section: SECTION.meta,
+      data: { [EMPTY_DECK]: { name: 'Emptied Deck' }, [FULL_DECK]: { name: 'Full Deck' } },
     });
     setStoredMtgDeck(EMPTY_DECK); // e.g. an agent emptied the last-used deck
 
@@ -591,15 +792,18 @@ describe('DataService — stored key fallback', () => {
   });
 
   it('Geschenke: a stored meta-only person yields to one with data', async () => {
-    mockFetch({
-      '/geschenke/suggestions.json': {
-        version: 1,
-        current: { metaperson: [], oma: [{ name: 'Puzzle' }] },
-        given: {},
-        meta: { metaperson: { name: 'Meta Only' }, oma: { name: 'Oma Erika' } },
-      },
-      '/geschenke/suggested.json': { version: 1, suggested: {} },
-      '/geschenke/liked.json': { version: 1, liked: {} },
+    await putAppState({ seedVersion: MARKER });
+    await putSection({
+      family: 'geschenke',
+      feature: '',
+      section: SECTION.current,
+      data: { metaperson: [], oma: [{ name: 'Puzzle' }] },
+    });
+    await putSection({
+      family: 'geschenke',
+      feature: '',
+      section: SECTION.meta,
+      data: { metaperson: { name: 'Meta Only' }, oma: { name: 'Oma Erika' } },
     });
     setStoredGeschenkePerson('metaperson');
 

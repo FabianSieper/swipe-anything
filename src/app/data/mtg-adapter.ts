@@ -1,9 +1,15 @@
 /**
  * MTG mode adapter — card suggestions (keyed by Archidekt link).
+ *
+ * Family specifics living here (D30): cards are plain strings, the deck and
+ * meta lists are shared across both features (sectionId feature ''), and a
+ * swipe writes the FULL block-list into `suggested` (liked items stay in it —
+ * the export/`disliked` semantics depend on that, §6.6).
  */
 
-import type { AppView, ModeAdapter, ModeEndpoints } from './adapter';
-import { postJSON } from './fetch';
+import type { AppView, ModeAdapter, SeedImport } from './adapter';
+import type { SwipeItem } from '../core/model/item';
+import { SECTION, type SectionWrite } from './db';
 
 /**
  * MTG mode adapter.
@@ -11,16 +17,48 @@ import { postJSON } from './fetch';
 export const mtgAdapter: ModeAdapter = {
   id: 'mtg',
 
-  endpoints(feature?: string): ModeEndpoints {
-    const prefix = feature === 'commanders' ? 'commander-' : '';
-    return {
-      suggestions: `/mtg/${prefix}suggestions.json`,
-      suggested: `/mtg/${prefix}suggested.json`,
-      liked: `/mtg/${prefix}liked.json`,
-      postSuggestions: `/mtg/${prefix}suggestions`,
-      postSuggested: `/mtg/${prefix}suggested`,
-      postLiked: `/mtg/${prefix}liked`,
-    };
+  seedImports(): SeedImport[] {
+    // The base suggestions.json carries the per-feature card pool plus the
+    // SHARED deck/meta lists (feature ''); the commander file contributes
+    // only its card pool (its own deck/meta fields ship empty and are
+    // intentionally not imported).
+    return [
+      { file: 'mtg/suggestions.json', feature: 'cards', section: SECTION.current, field: 'current' },
+      { file: 'mtg/suggestions.json', feature: '', section: SECTION.deck, field: 'deck' },
+      { file: 'mtg/suggestions.json', feature: '', section: SECTION.meta, field: 'meta' },
+      { file: 'mtg/commander-suggestions.json', feature: 'commanders', section: SECTION.current, field: 'current' },
+      { file: 'mtg/suggested.json', feature: 'cards', section: SECTION.suggested, field: 'suggested' },
+      { file: 'mtg/liked.json', feature: 'cards', section: SECTION.liked, field: 'liked' },
+      { file: 'mtg/commander-suggested.json', feature: 'commanders', section: SECTION.suggested, field: 'suggested' },
+      { file: 'mtg/commander-liked.json', feature: 'commanders', section: SECTION.liked, field: 'liked' },
+    ];
+  },
+
+  buildWrites(app: AppView): SectionWrite<SwipeItem[]>[] {
+    const key = app.archLink;
+    if (!key) return [];
+    const feature = app.feature;
+    return [
+      {
+        family: mtgAdapter.id,
+        feature,
+        section: SECTION.suggested,
+        // Full block-list: liked items stay in suggested (MTG semantics).
+        data: { ...app.suggestedMap, [key]: app.suggested },
+      },
+      {
+        family: mtgAdapter.id,
+        feature,
+        section: SECTION.liked,
+        data: { ...app.likedMap, [key]: app.liked },
+      },
+      {
+        family: mtgAdapter.id,
+        feature,
+        section: SECTION.current,
+        data: { ...app.currentMap, [key]: app.currentCards },
+      },
+    ];
   },
 
   pickerLabel(app: AppView, key: string): string {
@@ -58,21 +96,6 @@ export const mtgAdapter: ModeAdapter = {
     });
     if (app.archLink && out.indexOf(app.archLink) === -1) out.push(app.archLink);
     return out;
-  },
-
-  saveCurrentCards(app: AppView): Promise<unknown> {
-    const ep = mtgAdapter.endpoints(app.feature);
-    return postJSON(ep.postSuggestions, { archLink: app.archLink, cards: app.currentCards }, '/mtg/suggestions');
-  },
-
-  saveSuggested(app: AppView): Promise<unknown> {
-    const ep = mtgAdapter.endpoints(app.feature);
-    return postJSON(ep.postSuggested, { archLink: app.archLink, suggested: app.suggested }, '/mtg/suggested');
-  },
-
-  saveLiked(app: AppView): Promise<unknown> {
-    const ep = mtgAdapter.endpoints(app.feature);
-    return postJSON(ep.postLiked, { archLink: app.archLink, liked: app.liked }, '/mtg/liked');
   },
 
   isKeyActive(app: AppView, key: string): boolean {

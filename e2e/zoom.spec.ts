@@ -8,13 +8,9 @@
 import { test, expect } from '@playwright/test';
 import { ZoomPage } from './pages/zoom.page';
 import { StagePage } from './pages/stage.page';
-import { openApp, resetData } from './helpers';
+import { openApp } from './helpers';
 
 test.describe('Zoom overlay', () => {
-  test.beforeEach(async ({ request }) => {
-    await resetData(request);
-  });
-
   test('Space opens and closes the zoom', async ({ page }) => {
     await openApp(page, 'geschenke');
 

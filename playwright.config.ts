@@ -2,10 +2,15 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * The e2e suite runs against the real stack: serve.mjs serves the built app
- * from dist/ AND the data API (the app has no backend of its own). Tests
- * mutate persisted data (swipes write liked/suggested lists), so they run
- * serially and reset the data to the seed snapshots in a beforeEach hook
- * (see e2e/helpers.ts → POST /__test/reset).
+ * from dist/ (including the /seed assets the app imports into its browser
+ * database) AND the still-live server contract (until R5).
+ *
+ * Browser-only (R1b): the app keeps ALL user data in the browser
+ * (IndexedDB) — a fresh Playwright context is a fresh database that
+ * auto-seeds on boot. App-facing specs shape it through the IDB helpers
+ * (clearPools / injectPool / readSection in e2e/helpers.ts); the server
+ * data reset (POST /__test/reset) is kept ONLY for the pure-API specs.
+ * Tests still run serially (shared dev server, shared seed snapshots).
  */
 export default defineConfig({
   testDir: './e2e',

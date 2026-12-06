@@ -9,13 +9,9 @@
 
 import { test, expect } from '@playwright/test';
 import { StagePage } from './pages/stage.page';
-import { openApp, resetData } from './helpers';
+import { openApp } from './helpers';
 
 test.describe('Cursor ring', () => {
-  test.beforeEach(async ({ page }) => {
-    await resetData(page.request);
-  });
-
   test('the DOM ring rides the cursor over the card and hides off it', async ({ page }) => {
     await openApp(page);
     const box = (await page.locator('.card.top').boundingBox())!;

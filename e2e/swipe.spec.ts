@@ -7,13 +7,9 @@
 
 import { test, expect } from '@playwright/test';
 import { StagePage } from './pages/stage.page';
-import { openApp, resetData, dragCard } from './helpers';
+import { openApp, dragCard } from './helpers';
 
 test.describe('Swipe flows', () => {
-  test.beforeEach(async ({ request }) => {
-    await resetData(request);
-  });
-
   test('user can like a card', async ({ page }) => {
     await openApp(page);
 
@@ -159,15 +155,12 @@ test.describe('Swipe flows', () => {
 });
 
 test.describe('Mode-select gating', () => {
-  test.beforeEach(async ({ request }) => {
-    await resetData(request);
-  });
-
   test('keyboard shortcuts are inert while the mode-select is shown', async ({ page }) => {
     await page.goto('/');
 
     const select = page.locator('.mode-select');
-    await expect(select).toBeVisible();
+    // Cold boot imports the seed assets on the way — budget like openApp's.
+    await expect(select).toBeVisible({ timeout: 15_000 });
 
     // The data loads in the background even while the start screen is up —
     // wait for it, so the assertions below prove the shortcuts stay inert.

@@ -10,13 +10,9 @@
 import { test, expect } from '@playwright/test';
 import { StagePage } from './pages/stage.page';
 import { PanelPage } from './pages/panel.page';
-import { openApp, resetData, readClipboard, grantClipboard, installClipboardHook } from './helpers';
+import { openApp, readClipboard, grantClipboard, installClipboardHook } from './helpers';
 
 test.describe('Copy list', () => {
-  test.beforeEach(async ({ request }) => {
-    await resetData(request);
-  });
-
   test('user can copy liked list', async ({ page, context }) => {
     await grantClipboard(context);
     // WebKit has no clipboard-read permission — capture the app's writes.

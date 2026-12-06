@@ -1,14 +1,18 @@
 /**
  * E2E tests — the agent management endpoints (REQUIREMENTS.md §6.7):
  * DELETE /__agent/key | /__agent/category | /__agent/progress | /__agent/all
- * — clear, delete and reset, all agent-driven, no destructive UI. The
- * manifest documents them; every operation is idempotent and picked up by
- * the app on the next page load.
+ * — clear, delete and reset, all agent-driven, no destructive UI.
+ *
+ * Browser-only (R1b): these endpoints operate on the STALE server files —
+ * the app reads/writes the browser database (IndexedDB) exclusively now,
+ * so none of them affects app behaviour until the contract is rebuilt
+ * (R2). The endpoint tests below pin the server contract until then; the
+ * how-to test shapes the browser database directly.
  */
 
 import { test, expect } from '@playwright/test';
 import { join } from 'node:path';
-import { resetData } from './helpers';
+import { resetData, clearPools } from './helpers';
 
 /** MTG keys are Archidekt URLs — they need query encoding. */
 const PROBE_DECK = 'https://archidekt.com/decks/mgmt-probe';
@@ -175,16 +179,20 @@ test.describe('Agent management', () => {
     expect(Object.keys(sugg.current)).toContain('p2');
   });
 
-  test('wipe-all returns the app to the first-visit how-to', async ({ page, request }) => {
-    const res = await request.delete('/__agent/all');
-    expect(res.ok()).toBeTruthy();
-    const body = await res.json();
-    expect(body.ok).toBe(true);
-    expect(body.keysRemoved).toBeGreaterThanOrEqual(1); // the seed keys
-
-    // Every pool is empty → the start screen shows the how-to card (§2.5).
+  // Browser-only (R1b): DELETE /__agent/all only clears the STALE server
+  // files — the app no longer reads them, so the endpoint cannot drive the
+  // how-to state anymore. Its route round-trip stays covered by the
+  // manifest test below; what the app reacts to is the browser database
+  // (the in-app wipe UI arrives in R2b).
+  test('emptying every pool returns the app to the first-visit how-to', async ({ page }) => {
+    // Boot first so the database exists (cold boot seeds on the way), then
+    // wipe every family's pools.
     await page.goto('/');
-    await expect(page.locator('.howto-card')).toBeVisible();
+    await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
+    await clearPools(page);
+    await page.goto('/');
+    // Every pool is empty → the start screen shows the how-to card (§2.5).
+    await expect(page.locator('.howto-card')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('.mode-option')).toHaveCount(0);
   });
 

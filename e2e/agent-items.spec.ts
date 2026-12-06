@@ -1,13 +1,19 @@
 /**
- * E2E tests — the rich item schema (REQUIREMENTS.md §6): the agent attaches
- * optional fields per item (description, tags, image, icon, price), person
- * meta over HTTP and images via upload — and a real swipe must not strip
- * them (the full promise: agent fills → user swipes → data persists).
+ * E2E tests — the rich item schema (REQUIREMENTS.md §6): items carry
+ * optional fields (description, tags, image, icon, price) and a real swipe
+ * must not strip them (the full promise: agent fills → user swipes → data
+ * persists).
+ *
+ * Browser-only (R1b) split: the server-contract tests below (POST bodies,
+ * image upload, manifest, server-side normalization) stay as they are — the
+ * server lives until R5. The two app-facing tests shape the BROWSER
+ * database instead (injectPool) and read the persisted result back from
+ * IndexedDB; the card image rides along as a data URL until the real asset
+ * flow lands (R2/R5).
  */
 
 import { test, expect } from '@playwright/test';
-import { resetData } from './helpers';
-import { openApp } from './helpers';
+import { resetData, openApp, injectPool, readSection } from './helpers';
 
 /** Minimal real PNG (8-byte signature is enough for a serve round-trip). */
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
@@ -84,22 +90,27 @@ test.describe('Agent rich items', () => {
     }
   });
 
-  test('the card face renders icon, image and tags', async ({ page, request }) => {
-    // Upload a real image so the <img> actually loads from the server.
-    const up = await request.post('/__agent/image', {
-      headers: { 'content-type': 'image/png' },
-      data: PNG,
-    });
-    const { url } = await up.json();
+  test('the card face renders icon, image and tags', async ({ page }) => {
+    // Interim asset flow (R1b): the image rides along as a data URL — the
+    // browser database has no upload endpoint yet (R2/R5 bring the real
+    // asset flow). The card face renders whatever the item's image field
+    // carries, so a data URL exercises the same rendering path.
+    const dataUrl = `data:image/png;base64,${PNG.toString('base64')}`;
 
-    await request.post('/geschenke/suggestions', {
-      data: {
-        key: 'rich-probe',
-        cards: [
-          { name: 'Kerze', icon: '🕯️' },
-          { name: 'Tasse', image: url, tags: ['wohnen', 'duft'] },
-        ],
-      },
+    // Boot first (the database must exist), then inject the person. An
+    // empty meta entry makes the key a picker candidate whose label falls
+    // back to the key. A cold boot seeds on the way — budget like openApp's.
+    await page.goto('/');
+    await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
+    await injectPool(page, {
+      family: 'geschenke',
+      feature: '',
+      key: 'rich-probe',
+      items: [
+        { name: 'Kerze', icon: '🕯️' },
+        { name: 'Tasse', image: dataUrl, tags: ['wohnen', 'duft'] },
+      ],
+      extraSections: { meta: {} },
     });
     await openApp(page, 'geschenke');
     await page.locator('.picker-btn').click();
@@ -113,20 +124,24 @@ test.describe('Agent rich items', () => {
     // Swipe to item 2: image + tag chips.
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('.card.top .card-name')).toHaveText('Tasse');
-    await expect(page.locator('.card.top img.gift-img')).toHaveAttribute('src', url);
+    await expect(page.locator('.card.top img.gift-img')).toHaveAttribute('src', dataUrl);
     await expect(page.locator('.card.top .tag-chips li')).toHaveText(['wohnen', 'duft']);
   });
 
-  test('a swipe keeps the rich fields end to end', async ({ page, request }) => {
-    await request.post('/geschenke/suggestions', {
-      data: {
-        key: 'rich-probe',
-        cards: [{ name: 'Kerze', tags: ['wohnen'], image: 'https://example.com/k.png', icon: '🕯️' }],
-      },
+  test('a swipe keeps the rich fields end to end', async ({ page }) => {
+    // Boot first (the database must exist), then inject the person.
+    await page.goto('/');
+    await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
+    await injectPool(page, {
+      family: 'geschenke',
+      feature: '',
+      key: 'rich-probe',
+      items: [{ name: 'Kerze', tags: ['wohnen'], image: 'https://example.com/k.png', icon: '🕯️' }],
+      extraSections: { meta: {} },
     });
     await openApp(page, 'geschenke');
 
-    // Switch to the agent-created person through the picker.
+    // Switch to the injected person through the picker.
     await page.locator('.picker-btn').click();
     await page.locator('.picker-menu-item', { hasText: 'rich-probe' }).click();
 
@@ -134,22 +149,24 @@ test.describe('Agent rich items', () => {
     // the stack, or the like keydown lands while the stage is still busy.
     await expect(page.locator('.card-name')).toHaveText('Kerze');
 
-    // Like the card; the app persists the liked list via the server.
+    // Like the card; the app persists the liked list into the browser
+    // database.
     await page.keyboard.press('ArrowRight');
 
-    // The save is async — poll until the liked file carries the item.
+    // The persist is async — poll the liked section until it carries the
+    // item (the IDB counterpart of the old liked.json poll).
     await expect
       .poll(
         async () => {
-          const liked = await (await request.get('/geschenke/liked.json')).json();
-          return (liked.liked['rich-probe'] || []).length;
+          const liked = await readSection(page, 'geschenke', '', 'liked');
+          return ((liked?.['rich-probe'] as unknown[]) ?? []).length;
         },
         { timeout: 10_000 }
       )
       .toBe(1);
 
-    const liked = await (await request.get('/geschenke/liked.json')).json();
-    const gift = liked.liked['rich-probe'][0];
+    const liked = await readSection(page, 'geschenke', '', 'liked');
+    const gift = (liked?.['rich-probe'] as Array<Record<string, unknown>>)[0];
     expect(gift.name).toBe('Kerze');
     expect(gift.tags).toEqual(['wohnen']);
     expect(gift.image).toBe('https://example.com/k.png');
