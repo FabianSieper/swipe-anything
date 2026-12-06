@@ -104,6 +104,38 @@ export function howToForLang(lang: string | undefined | null): HowToStrings {
 }
 
 /**
+ * The storage-gate card (R4, D84): the full-screen replacement for the
+ * app when the pre-boot storage check fails. Like the how-to card it
+ * follows the browser language (it replaces the app before any family
+ * is picked).
+ */
+export interface GateStrings {
+  title: string;
+  /** What happened + what to do: allow site data, close other tabs. */
+  hint: string;
+  /** The single recovery action — reloads, which re-runs the gate. */
+  retry: string;
+}
+
+export const GATE: Record<'en' | 'de', GateStrings> = {
+  en: {
+    title: 'Storage unavailable',
+    hint: 'The app keeps your swipes in this browser, but storage is blocked or unavailable here. Allow site data (cookies) for this page, close other tabs of the app, then try again.',
+    retry: 'Try again',
+  },
+  de: {
+    title: 'Speicher nicht verfügbar',
+    hint: 'Die App legt deine Swipes im Browser ab, doch der Speicher ist hier blockiert oder nicht verfügbar. Erlaube Website-Daten (Cookies) für diese Seite, schließe andere Tabs der App und versuche es erneut.',
+    retry: 'Erneut versuchen',
+  },
+};
+
+/** Picks the gate-card strings from a browser language tag. */
+export function gateForLang(lang: string | undefined | null): GateStrings {
+  return String(lang || '').toLowerCase().startsWith('de') ? GATE.de : GATE.en;
+}
+
+/**
  * The string tables, keyed by mode.
  */
 export const STRINGS: Record<Mode, ModeStrings> = {

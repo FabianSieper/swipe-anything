@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { howToForLang, HOWTO, STRINGS, PASTE, pasteForLang } from '../../src/app/i18n/strings';
+import {
+  howToForLang,
+  HOWTO,
+  STRINGS,
+  PASTE,
+  pasteForLang,
+  gateForLang,
+  GATE,
+} from '../../src/app/i18n/strings';
 
 describe('how-to language picking', () => {
   it('picks German for de* tags (any case)', () => {
@@ -45,5 +53,18 @@ describe('paste-modal strings', () => {
     // the en/de parity at runtime too.
     expect(Object.keys(PASTE.en).sort()).toEqual(Object.keys(PASTE.de).sort());
     expect(Object.keys(PASTE.en.errors).sort()).toEqual(Object.keys(PASTE.de.errors).sort());
+  });
+});
+
+describe('storage-gate strings', () => {
+  it('picks German for de* tags, English otherwise (like the how-to)', () => {
+    expect(gateForLang('de')).toBe(GATE.de);
+    expect(gateForLang('de-CH')).toBe(GATE.de);
+    expect(gateForLang('en-GB')).toBe(GATE.en);
+    expect(gateForLang(null)).toBe(GATE.en);
+  });
+
+  it('ships both tables with the same keys', () => {
+    expect(Object.keys(GATE.en).sort()).toEqual(Object.keys(GATE.de).sort());
   });
 });

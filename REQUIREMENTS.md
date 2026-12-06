@@ -77,6 +77,15 @@ swipes and the WebGL stage must behave identically (§8).
    the tiles (the error overlay only appears once the user is inside
    the app), so a partially-filled app stays reachable. The app becomes
    usable once a pool is filled through the paste contract.
+6. **Storage gate** (R4, D84): before the app boots, a pre-boot check
+   verifies the browser can actually persist — a strict localStorage
+   probe (private modes throw) and the real database open raced against
+   a ~5 s timeout (covers a missing `indexedDB`, an upgrade blocked by a
+   stale tab, and hangs). On failure a full-screen card replaces the app
+   (browser language, like the how-to card): allow site data, close other
+   tabs, and one recovery action — retry, which reloads and re-runs the
+   gate. The card has no data-layer dependency; the app is never booted
+   into a silently broken state.
 
 ## 3. Swipe session (all categories)
 
@@ -474,9 +483,11 @@ swipes and the WebGL stage must behave identically (§8).
 ## 8. Verification seams
 
 - **Unit (Vitest)**: `test/core`, `test/data` — pool, session machine,
-  bookkeeping, copy formats, adapters/storage.
+  bookkeeping, copy formats, adapters/storage, the storage gate's failure
+  matrix (probe throw, open reject/hang/sync-throw, warm connection).
 - **E2E (Playwright)**: swipe flows, mode-select gating, zoom, panels, copy,
-  picker, category switching, empty state, the stage lifecycle (canvas
+  picker, category switching, empty state, the storage-gate card (shadowed
+  storage, both engines), the stage lifecycle (canvas
   renders in both engines, or a WebGL failure is flagged explicitly via
   `html[data-scene="unavailable"]`) — against `serve.mjs` + built app.
   App-facing specs run against the **browser-local IndexedDB**: every test

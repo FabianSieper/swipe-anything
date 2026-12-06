@@ -105,7 +105,10 @@ npm run test:e2e                 # Playwright e2e (api serial + app parallel)
 
 **Safari (WebKit) and Chrome (Chromium).** The app-facing e2e specs run
 the full flow in both engines — including localStorage persistence across
-reload. First run on a new machine: `npx playwright install webkit chromium`.
+reload. A storage gate (R4) replaces the app with a full-screen
+explanation card when the browser blocks IndexedDB/localStorage — it
+never boots into a silently broken state. First run on a new machine:
+`npx playwright install webkit chromium`.
 
 ## Architecture
 

@@ -140,7 +140,7 @@ export function openDatabase(): Promise<IDBPDatabase<SwipeDb>> {
 
 /**
  * Closes the cached connection (and forgets it, so the next openDatabase()
- * reconnects). Used by tests and by the storage gate's recovery path.
+ * reconnects). Used by the unit tests.
  */
 export async function closeDatabase(): Promise<void> {
   const pending = dbPromise;
