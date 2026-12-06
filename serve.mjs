@@ -686,7 +686,7 @@ function toCsv(items) {
   return "\uFEFF" + lines.join("\r\n") + "\r\n";
 }
 
-/** Same filename logic as the client's exportFileName (keep in sync). */
+/** RFC 6266 download filename for the list export endpoint. */
 function exportFileName(category, key, list, format) {
   const slug =
     String(key)
@@ -1137,7 +1137,7 @@ function handleAgentManifest(res) {
       '2. POST /<family>/suggestions with the category\'s keyField and a cards array (itemSchema).',
       '3. A brand-new key auto-registers itself (MTG: empty deck entry in the shared suggestions file; Geschenke: empty meta entry) and appears in the app picker; existing deck lists/meta are never touched.',
       '4. Reload the page (the next load picks the pool up); swipes write back to suggested/liked automatically and persist.',
-      '5. Export any list as JSON or CSV: GET /__agent/export?category=…&key=…&list=…&format=… — the app\'s topbar export menu downloads the same lists for the user.',
+      '5. Export any list as JSON or CSV: GET /__agent/export?category=…&key=…&list=…&format=…',
       '6. Manage state: DELETE /__agent/key (one deck/person), /__agent/category (every key), /__agent/progress (swipe state only — everything becomes swipable again) or /__agent/all (everything; the app returns to its how-to state) — see management.',
     ],
     persistence: 'data/<family>/*.json on the server, atomic writes, shared by browser and agent.',

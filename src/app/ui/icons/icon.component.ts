@@ -19,7 +19,6 @@ export type IconName =
   | 'crown'
   | 'sound'
   | 'sound-off'
-  | 'download'
   | 'paste'
   | 'copy';
 
@@ -72,11 +71,6 @@ export type IconName =
           <path d="M11 5 6 9H2v6h4l5 4V5Z" />
           <path d="m22 9-6 6" />
           <path d="m16 9 6 6" />
-        }
-        @case ('download') {
-          <path d="M12 3v12" />
-          <path d="m7 10 5 5 5-5" />
-          <path d="M5 21h14" />
         }
         @case ('paste') {
           <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />

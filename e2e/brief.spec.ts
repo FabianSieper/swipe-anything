@@ -1,5 +1,5 @@
 /**
- * E2E tests — the Agenten-Brief button (REQUIREMENTS.md §3 item 16,
+ * E2E tests — the Agenten-Brief button (REQUIREMENTS.md §3 item 15,
  * §6 item 10): the topbar read-back entry next to the paste button.
  * One click copies the active key's self-contained contract-3 document
  * to the clipboard; the privacy note (D59) lives in the button title.
@@ -114,7 +114,7 @@ test.describe('Agent brief button', () => {
 
   test('the start screen carries no brief button (no active key)', async ({ page }) => {
     // Fresh context → the how-to card (D73/D64); without a key there is
-    // no brief to copy, so the topbar shows no entry (§3 item 16).
+    // no brief to copy, so the topbar shows no entry (§3 item 15).
     await page.goto('/');
     await waitForStartScreen(page);
     await expect(page.locator('[data-brief]')).toHaveCount(0);

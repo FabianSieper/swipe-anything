@@ -17,7 +17,6 @@ import { DataService } from '../../data/data.service';
 import { UiService } from '../ui.service';
 import { SoundService } from '../sound.service';
 import { PickerComponent } from '../picker/picker.component';
-import { ExportComponent } from '../export/export.component';
 import { IconComponent } from '../icons/icon.component';
 import { pasteForLang } from '../../i18n/strings';
 import type { CategoryId, SwipeCategory } from '../../data/categories';
@@ -25,7 +24,7 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
 @Component({
   selector: 'swipe-topbar',
   standalone: true,
-  imports: [CommonModule, PickerComponent, ExportComponent, IconComponent],
+  imports: [CommonModule, PickerComponent, IconComponent],
   template: `
     <header class="topbar">
       <div class="logo" aria-label="swipe-anything">
@@ -91,13 +90,11 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
         @if (data.pickerVisible()) {
           <swipe-picker />
         }
-        <swipe-export />
 
-        <!-- Paste entry (D65: next to the copy-ish export button; the start
-             card carries the pre-category entry, D64). Opens the append
-             frame — the picker's «new group» entry opens the create-group
-             one (D80c). The modal it opens owns the keyboard while shown
-             (REQUIREMENTS §6 item 9). -->
+        <!-- Paste entry (D65): opens the append frame — the picker's
+             «new group» entry opens the create-group one (D80c). The
+             modal it opens owns the keyboard while shown (REQUIREMENTS
+             §6 item 9). -->
         <button
           class="icon-btn"
           type="button"
@@ -112,7 +109,7 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
              self-contained contract-3 document (§6 item 10). The title is
              the privacy note (D59); busy disables it (M7); without an
              active key there is no brief entry (the start card carries
-             none, §3 item 16). -->
+             none, §3 item 15). -->
         @if (data.currentKey()) {
           <button
             class="icon-btn"

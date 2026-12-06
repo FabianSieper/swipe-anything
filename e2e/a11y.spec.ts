@@ -4,9 +4,7 @@
  * The start screen is a modal dialog (REQUIREMENTS §2.1) and the zoom overlay
  * is modal-like (§3.7): while either is up, the app shell behind must be
  * `inert` so Tab/AT cannot reach background controls (the reviewer could
- * switch category *behind* the still-open start dialog). And closed menus
- * must keep their buttons out of the tab order (the export format buttons
- * used to stay focusable while invisible).
+ * switch category *behind* the still-open start dialog).
  */
 import { test, expect } from '@playwright/test';
 import { openApp, waitForStartScreen, injectPool } from './helpers';
@@ -88,20 +86,6 @@ test.describe('Focus containment', () => {
       }
     }
     expect(escapees).toEqual([]);
-  });
-
-  test('closed export menu keeps its buttons out of the tab order', async ({ page }) => {
-    await openApp(page);
-    const tabindex = () =>
-      page.evaluate(
-        () => document.querySelector('.export-format-btn')?.getAttribute('tabindex')
-      );
-
-    expect(await tabindex()).toBe('-1'); // closed: not tabbable
-    await page.locator('[data-export]').click();
-    expect(await tabindex()).toBe('0'); // open: tabbable
-    await page.keyboard.press('Escape');
-    expect(await tabindex()).toBe('-1');
   });
 
   test('picking a tile drops focus so an immediate Space zooms', async ({ page }) => {

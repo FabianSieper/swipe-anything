@@ -152,40 +152,25 @@ and the WebGL stage must behave identically (§8).
     150 ms after release (drags never tick). The topbar sound button
     mutes/unmutes it (persisted in localStorage). Silent until the first user
     gesture, per browser autoplay policy.
-14. **Export**: the topbar export menu downloads the active list — unswiped,
-    swiped, liked or disliked — as JSON or CSV, fetched from the agent export
-    endpoint (§6.6). *Transition note (R1b, D34):* the endpoint computes
-    from the server's `data/` files, which no longer receive swipe updates
-    — the exported lists are **stale**: they reflect the server state of the
-    last HTTP fill, not the browser state the app actually shows. The menu
-    stays visible until the client-side port (step 2.3) computes the lists
-    from the browser database; it is never production-visible before then
-    (the Pi deploys at the R5 milestone). While the menu is open the global
-    swipe shortcuts stand down (like the picker/category menus). Closed
-    menus keep their buttons out of the tab order (`tabindex="-1"`), the
-    open one moves focus into it.
-15. **Paste modal (the fill entry)**: the topbar paste icon (D65, next to
-    the export button) opens a dialog where the user pastes the agent's
-    JSON payload (§6 item 9); the picker menu's «New group» entry
-    (D80c) opens the same dialog in a create-group frame — its own
-    title and hint, the payload handling identical — while the topbar
-    entry keeps the append frame. The start card does NOT open this
-    modal — it fills inline (§2 item 5, R2b-3); the modal is the in-app
-    top-bar entry once a group exists. Modal conventions like the
-    category select/zoom:
-    `role=dialog` + `aria-modal`, focus lands in the textarea, Tab cycles
-    inside, Escape closes — focus returns to the trigger (the topbar
-    paste button, or the picker chip when the entry opened the dialog) —
-    the shell behind turns inert, global shortcuts stand down (§2 item 4).
-    Strings follow the browser language — the modal is family-independent
+14. **Paste modal (the fill entry)**: the topbar paste icon (D65) opens a
+    dialog where the user pastes the agent's JSON payload (§6 item 9); the
+    picker menu's «New group» entry (D80c) opens the same dialog in a
+    create-group frame — its own title and hint, the payload handling identical
+    — while the topbar entry keeps the append frame. The start card does NOT
+    open this modal — it fills inline (§2 item 5, R2b-3); the modal is the
+    in-app top-bar entry once a group exists. Modal conventions like the
+    category select/zoom: `role=dialog` + `aria-modal`, focus lands in the
+    textarea, Tab cycles inside, Escape closes — focus returns to the trigger
+    (the topbar paste button, or the picker chip when the entry opened the
+    dialog) — the shell behind turns inert, global shortcuts stand down (§2 item
+    4). Strings follow the browser language — the modal is family-independent
     (the payload carries its own family). The outcome reports inline in a
-    persistent `role=status` live region:
-    success "N added[, M skipped]" clears the textarea for the next paste
-    of a batch; errors keep the text for fixing and map the §6 item 9
-    codes to de/en strings. While an import is queued/running the dialog
-    locks its close — a second concurrent import cannot be started from
-    the UI.
-16. **Brief button (the read-back entry)**: next to the paste icon (D65)
+    persistent `role=status` live region: success "N added[, M skipped]" clears
+    the textarea for the next paste of a batch; errors keep the text for fixing
+    and map the §6 item 9 codes to de/en strings. While an import is
+    queued/running the dialog locks its close — a second concurrent import
+    cannot be started from the UI.
+15. **Brief button (the read-back entry)**: next to the paste icon (D65)
     the topbar carries the brief button (§6 item 10) — one click copies
     the active key's Agenten-Brief to the clipboard. Its title and
     aria-label are the privacy note (D59 — the user shares actively); it
@@ -295,7 +280,7 @@ and the WebGL stage must behave identically (§8).
 > self-contained **Agenten-Brief** the user hands back to the agent (R2b).
 > The earlier CDP sketch (`window.agentImport` / `window.agentExport`) was
 > superseded by this pivot; the endpoints are removed in R5.
-> Items 2–3 and 7–8 therefore describe legacy behaviour that still works
+> Items 2–3 and 6–8 therefore describe legacy behaviour that still works
 > against the server files but is inert for the app.
 >
 > **Deliberate change (R1b, D35):** the app's IDB write path stores raw
@@ -352,7 +337,7 @@ and the WebGL stage must behave identically (§8).
    superseded closes its connection instead of deadlocking the upgrade.
 5. **User-facing surface**: the HTTP contract has no UI and stays inert
    for the app (R5). The deliberate agent-facing surface is the paste entry — a
-   user-operated dialog (topbar button D65, §3.15) carrying the agent's
+   user-operated dialog (topbar button D65, §3.14) carrying the agent's
    payload; the start card fills inline with the same contract (§2 item 5,
    R2b-3). Beyond these, no agent machinery in the UI.
 6. **Export**: `GET /__agent/export?category=<id>&key=<k>&list=<unswiped|swiped|liked|disliked>&format=<json|csv>`
@@ -362,14 +347,13 @@ and the WebGL stage must behave identically (§8).
    block-list); swiped = suggested ∪ liked; liked = liked; disliked =
    suggested − liked. Items keep their rich
    fields; CSV uses the columns `name,description,tags,image,icon,price`
-   (tags joined with `; `, UTF-8 BOM for Excel). The topbar export menu
-   (§3.14) downloads the same lists for the user. *Transition note
+   (tags joined with `; `, UTF-8 BOM for Excel). The topbar export menu is
+   gone (R2b-5, D80d): the user's copy paths are the panels' copy buttons
+   (§3 item 9) and the Agenten-Brief (§6 item 10) — no human-facing CSV
+   export remains, the deliberate trade of D80d. *Transition note
    (R1b, D34):* the endpoint computes from the server's `data/` files —
    the app's live state (browser database) is invisible to it, so the
-   exported lists are stale w.r.t. the app (§3.14). The client-side
-   topbar export (step 2.3) covers the user's copy; the agent read-back is
-   the Agenten-Brief (R2b) — the CDP sketch (`window.agentExport()`) was
-   superseded by the paste-in/brief-out pivot (D56–D72).
+   exported lists are stale w.r.t. the app; the endpoint is removed in R5.
 7. **Management**: `DELETE /__agent/key?category&key` removes one key from
    every file of its family (pools + the auto-registered deck/meta/given
    entries; MTG keys live in both features — one delete covers both),
@@ -431,7 +415,7 @@ and the WebGL stage must behave identically (§8).
    (D76): ≤ 1 MB raw, ≤ 500 items, image URL ≤ 2 KB (field drop). Failures
    return locale-neutral codes (`busy`, `too-large`, `invalid-json`,
    `invalid-payload`, `forbidden-fields`, `feature`, `storage-failed`),
-   mapped to de/en strings (§3.15; browser language, like the how-to card).
+   mapped to de/en strings (§3.14; browser language, like the how-to card).
    Post-import the merge commits in ONE
    IndexedDB transaction and mirrors into live state in the same task (a
    later swipe can't clobber it), then the view switches to the imported
@@ -444,7 +428,7 @@ and the WebGL stage must behave identically (§8).
    enqueue-time one), so it commits without pulling its merge into the
    active view — items surface on the next load/switch. Data stays safe;
    the paste modal sidesteps this: it locks its close while an import is
-   queued/running (§3.15), so a second concurrent import cannot be started
+   queued/running (§3.14), so a second concurrent import cannot be started
    from the UI. *Transition note (R2a):* the data/logic core (R2a-1), the
    paste modal with its a11y + localized strings (R2a-2) and the empty
    start with the start card's fill entry (R2a-3) have landed; the agent
@@ -471,7 +455,7 @@ and the WebGL stage must behave identically (§8).
    clipboard reuses the copy-failed toast. *Transition note (R2b):* the
    data layer and the clipboard method (R2b-1) and the topbar button —
    privacy title, busy guard, absent on the start card — have landed
-   (R2b-2, §3 item 16).
+   (R2b-2, §3 item 15).
 
 ## 7. Non-goals
 
@@ -498,10 +482,6 @@ and the WebGL stage must behave identically (§8).
   fixtures so content-dependent premises hold), and the server reset
   (`POST /__test/reset`) serves only the API specs that test the legacy
   contract.
-  The topbar export-menu E2E stays `test.skip` until step 2.3 (D29/D34):
-  the menu currently serves stale server data, and the coverage it forgoes
-  (download filenames, keyboard stand-down, CSV) returns with the
-  client-side port.
   The whole suite runs in **both supported engines** (Chromium and WebKit):
   localStorage persistence across reloads, pointer-driven swipes and the
   stage must behave identically. WebKit cannot grant `clipboard-write` (its

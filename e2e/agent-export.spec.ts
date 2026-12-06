@@ -3,10 +3,9 @@
  * GET /__agent/export returns the four swipe lists (unswiped / swiped /
  * liked / disliked) as JSON or CSV.
  *
- * Browser-only (R1b): the app no longer reads the server — the export MENU
- * stays visible until the client-side port (step 2.3) but serves the STALE
- * server state (D34). The API tests below pin the server contract until
- * R5; the one menu test is skipped until 2.3 resurrects it against IDB.
+ * Browser-only (R1b) + menu removal (R2b-5, D80d): the app no longer reads
+ * the server and the topbar export menu is gone — the API tests below pin
+ * the server contract until R5 (the endpoint is removed then).
  *
  * List semantics mirror the app's pool rules (§4): swiped cards leave the
  * pool (geschenke keeps suggested/liked disjoint, MTG the full block-list),
@@ -20,7 +19,7 @@
 import { test, expect } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { resetData, openApp } from './helpers';
+import { resetData } from './helpers';
 
 const EXPORT_URL = '/__agent/export';
 
@@ -206,56 +205,5 @@ test.describe('Agent export', () => {
     expect(manifest.export.get).toMatch(/^GET \/__agent\/export/);
     expect(manifest.export.query.list).toContain('unswiped');
     expect(manifest.export.query.list).toContain('disliked');
-  });
-
-  // SKIPPED in R1b (browser-only switch, D29): the test fills a person via
-  // the server API, but the app no longer reads the server — the picker
-  // never sees 'export-probe', so the two halves of the test no longer
-  // describe one app state. A rewrite IS possible (injectPool for the app
-  // side + the POST for the still-live export endpoint), but the exported
-  // list would then be computed from data the app never sees — not the
-  // promise worth keeping. The menu flow returns with the client-side port
-  // (step 2.3), where this test is resurrected against the browser
-  // database. Coverage gap documented in REQUIREMENTS §8 (D29/D34).
-  test.skip('the topbar export menu downloads the same list', async ({ page, request }) => {
-    await request.post('/geschenke/suggestions', {
-      data: { key: 'export-probe', cards: [{ name: 'Kerze' }, { name: 'Tasse' }] },
-    });
-    await openApp(page, 'geschenke');
-    await page.locator('.picker-btn').click();
-    await page.locator('.picker-menu-item', { hasText: 'export-probe' }).click();
-    await expect(page.locator('.card.top .card-name')).toHaveText('Kerze');
-
-    // Open the export menu, pick the unswiped list → JSON download.
-    await page.locator('[data-export]').click();
-    await expect(page.locator('.export-menu.open')).toBeVisible();
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.locator('.export-option', { hasText: 'Noch offene Ideen' }).click(),
-    ]);
-    expect(download.suggestedFilename()).toBe('swipe-geschenke-export-probe-unswiped.json');
-    const stream = await download.createReadStream();
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream as AsyncIterable<Buffer>) chunks.push(chunk);
-    const items = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    expect(items.map((item: { name: string }) => item.name)).toEqual(['Kerze', 'Tasse']);
-
-    // While the menu is closed again the swipe shortcuts work; reopening it
-    // lets the global handler stand down (ArrowRight must not swipe).
-    await page.locator('[data-export]').click();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.locator('.card.top .card-name')).toHaveText('Kerze');
-
-    // The CSV format applies to the next download too.
-    await page.locator('.export-format-btn', { hasText: 'CSV' }).click();
-    const [csvDownload] = await Promise.all([
-      page.waitForEvent('download'),
-      page.locator('.export-option', { hasText: 'Noch offene Ideen' }).click(),
-    ]);
-    expect(csvDownload.suggestedFilename()).toBe('swipe-geschenke-export-probe-unswiped.csv');
-
-    await page.locator('[data-export]').click();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.export-menu.open')).toHaveCount(0);
   });
 });

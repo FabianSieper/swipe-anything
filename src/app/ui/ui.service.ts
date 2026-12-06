@@ -76,14 +76,6 @@ export class UiService {
     this._categoryMenuOpen.set(open);
   }
 
-  /* ── export menu (topbar list export) ───────────────────────── */
-  private readonly _exportMenuOpen = signal(false);
-  readonly exportMenuOpen = this._exportMenuOpen.asReadonly();
-
-  setExportMenuOpen(open: boolean): void {
-    this._exportMenuOpen.set(open);
-  }
-
   /* ── paste modal (contract 3 fill entry, D65) ───────────────── */
   private readonly _pasteModalOpen = signal(false);
   readonly pasteModalOpen = this._pasteModalOpen.asReadonly();
