@@ -1268,6 +1268,16 @@ export class DataService implements OnDestroy {
     this.showToast(ok ? strings.briefCopied : strings.copyFailed);
   }
 
+  /**
+   * Writes text to the clipboard (the app's fallback chain) and reports
+   * whether it worked — no toast here. Callers on a browser-language
+   * surface (the start card, which has no family yet) localize the
+   * feedback themselves; family-scoped copy methods toast inline.
+   */
+  async copyText(text: string): Promise<boolean> {
+    return writeClipboard(text);
+  }
+
   showToast(message: string): void {
     this._toastCounter += 1;
     const id = this._toastCounter;

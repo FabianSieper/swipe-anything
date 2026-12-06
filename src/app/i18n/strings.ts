@@ -76,24 +76,30 @@ export interface ModeStrings {
  */
 export interface HowToStrings {
   title: string;
+  /** The fill flow in one breath: copy instructions → agent → paste JSON. */
   hint: string;
-  agentLabel: string;
-  /** The start card's fill entry (D64): opens the paste modal. */
-  pasteButton: string;
+  /** Start-card button: copies the agent guide (the /agent.md content). */
+  copyInstructionsButton: string;
+  /** Toast after the instructions copy succeeded. */
+  instructionsCopied: string;
+  /** Browser-language copy-failure toast (the start card has no family). */
+  copyFailed: string;
 }
 
 export const HOWTO: Record<'en' | 'de', HowToStrings> = {
   en: {
     title: 'Nothing to swipe yet',
-    hint: 'Ask your local AI agent to fill this app — it discovers everything it needs on its own. After it filled the app, reload this page.',
-    agentLabel: 'Agent entry point',
-    pasteButton: 'Paste JSON',
+    hint: 'Copy the instructions to your AI agent, describe roughly what you want to swipe, and paste the JSON it gives you back — the app fills instantly, no reload.',
+    copyInstructionsButton: 'Copy instructions for the agent',
+    instructionsCopied: 'Instructions copied — hand them to your agent',
+    copyFailed: 'Copy failed — please copy manually',
   },
   de: {
     title: 'Noch nichts zum Swipen',
-    hint: 'Bitte deinen lokalen KI-Agenten, diese App zu füllen — er findet alles selbstständig. Danach diese Seite neu laden.',
-    agentLabel: 'Agent-Einstieg',
-    pasteButton: 'JSON einfügen',
+    hint: 'Kopiere die Anweisungen zu deinem KI-Agenten, beschreibe ihm grob, was du swipen willst, und füge das JSON ein, das er dir gibt — die App füllt sich sofort, ohne Neuladen.',
+    copyInstructionsButton: 'Anweisungen für den Agenten kopieren',
+    instructionsCopied: 'Anweisungen kopiert — gib sie deinem Agenten',
+    copyFailed: 'Kopieren fehlgeschlagen — bitte manuell kopieren',
   },
 };
 
@@ -240,7 +246,7 @@ export interface PasteStrings {
 export const PASTE: Record<'en' | 'de', PasteStrings> = {
   en: {
     title: 'Add suggestions',
-    hint: 'Paste the JSON your agent gave you. It is checked and appended — nothing existing is overwritten.',
+    hint: 'Paste the JSON your agent gave you — your items are appended and your swipes are kept. An optional groupContext field sets the group note (it overwrites; if absent, the note stays).',
     placeholder: '{"contract": 3, "family": …}',
     insertButton: 'Add',
     closeButton: 'Close',
@@ -262,7 +268,7 @@ export const PASTE: Record<'en' | 'de', PasteStrings> = {
   },
   de: {
     title: 'Vorschläge einfügen',
-    hint: 'Füge das JSON ein, das dir dein Agent gegeben hat. Es wird geprüft und ergänzt — Vorhandenes wird nicht überschrieben.',
+    hint: 'Füge das JSON ein, das dir dein Agent gegeben hat — deine Items werden ergänzt und deine Swipes bleiben erhalten. Ein optionales groupContext-Feld setzt die Gruppen-Notiz (es überschreibt sie; fehlt das Feld, bleibt die Notiz).',
     placeholder: '{"contract": 3, "family": …}',
     insertButton: 'Einfügen',
     closeButton: 'Schließen',

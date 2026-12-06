@@ -60,13 +60,15 @@ and the WebGL stage must behave identically (§8).
    new categories are detected automatically), the start screen shows
    the how-to card instead of the category tiles — wider than a card,
    centred, app-like paper styling, not swipable, and a ring surface for
-   the cursor ring. The card names the agent entry point
-   (`GET /__agent`), follows the browser language (de/en) and carries
-   the **fill entry** (D64): a paste button opening the paste modal
-   (contract 3, §6 item 9) over the start screen — the start dialog
-   turns inert while the modal is up; a successful import dismisses the
-   start screen and lands on the imported pool (design §4.3), a failed
-   or cancelled paste returns to the card. The condition is a
+   the cursor ring. The card follows the browser language (de/en) and
+   carries the **fill flow inline** (R2b-3): a button that copies the
+   agent guide (the `/agent.md` content) to the clipboard — the
+   discovery channel (D69) in one click — and below it a JSON field
+   where the user pastes the contract-3 payload the agent returned
+   (§6 item 9). A successful import dismisses the start screen and
+   lands on the imported pool (design §4.3); a rejected or no-op paste
+   keeps the card and reports inline in a persistent `role=status`
+   region. The condition is a
    **reactive derivation from the real pools** (design §4.3): computed
    at boot and refreshed after every successful paste import — not a
    one-shot flag. While the boot check is in flight the screen shows
@@ -74,10 +76,7 @@ and the WebGL stage must behave identically (§8).
    screen survives boot errors: a broken default category never covers
    the tiles (the error overlay only appears once the user is inside
    the app), so a partially-filled app stays reachable. The app becomes
-   usable once a pool is filled through the paste contract. *Transition
-   note (R1b):* the card still advertises the HTTP agent contract and
-   "reload this page", but filling through it no longer reaches the
-   app — the copy is corrected in R4.4 and accepted until then.
+   usable once a pool is filled through the paste contract.
 
 ## 3. Swipe session (all categories)
 
@@ -162,9 +161,10 @@ and the WebGL stage must behave identically (§8).
     menus keep their buttons out of the tab order (`tabindex="-1"`), the
     open one moves focus into it.
 15. **Paste modal (the fill entry)**: the topbar paste icon (D65, next to
-    the export button; the start card carries the pre-category entry,
-    D64) opens a dialog where the user pastes the agent's JSON
-    payload (§6 item 9). Modal conventions like the category select/zoom:
+    the export button) opens a dialog where the user pastes the agent's
+    JSON payload (§6 item 9). The start card does NOT open this modal — it
+    fills inline (§2 item 5, R2b-3); the modal is the in-app top-bar entry
+    once a group exists. Modal conventions like the category select/zoom:
     `role=dialog` + `aria-modal`, focus lands in the textarea, Tab cycles
     inside, Escape closes, the shell behind turns inert, global shortcuts
     stand down (§2 item 4). Strings follow the browser language — the
@@ -341,10 +341,10 @@ and the WebGL stage must behave identically (§8).
    stale tab can clobber a newer one; a tab whose database version is
    superseded closes its connection instead of deadlocking the upgrade.
 5. **User-facing surface**: the HTTP contract has no UI and stays inert
-   for the app (R5). The one deliberate agent-facing surface is the paste
-   entry — a user-operated dialog (topbar button D65; start card D64,
-   §3.15) carrying the agent's payload; beyond it, no agent machinery
-   in the UI.
+   for the app (R5). The deliberate agent-facing surface is the paste entry — a
+   user-operated dialog (topbar button D65, §3.15) carrying the agent's
+   payload; the start card fills inline with the same contract (§2 item 5,
+   R2b-3). Beyond these, no agent machinery in the UI.
 6. **Export**: `GET /__agent/export?category=<id>&key=<k>&list=<unswiped|swiped|liked|disliked>&format=<json|csv>`
    returns one list of the active key. The lists mirror the pool rules:
    unswiped = `current[key]` − deck/given − suggested − liked (the app's

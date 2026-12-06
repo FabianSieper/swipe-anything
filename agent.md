@@ -5,8 +5,9 @@ commanders and gift ideas. It runs entirely in the user's browser —
 every pool and every swipe decision lives in the browser's database
 (IndexedDB). **There is no server to talk to and nothing to reload**:
 you fill the app by handing the user one JSON payload, and the user
-pastes it into the app (the paste button sits in the top bar, and on
-the start card before the first category is picked).
+pastes it into the app — when the app is still empty the start card
+has a field to paste into directly; once a group exists, the paste
+button in the top bar opens the dialog.
 
 This file is the single source of truth for that payload — contract 3.
 If the app rejects a payload because of the contract version, you are

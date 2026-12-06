@@ -1517,31 +1517,11 @@ swipe-stage {
   margin: 0 0 1.4rem;
 }
 
-.howto-agent {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-  padding: 0.4rem 0.9rem;
-  border-radius: 999px;
-  background: rgba(38, 35, 32, 0.05);
-  border: 1px solid rgba(38, 35, 32, 0.08);
-}
-
-.howto-agent code {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  text-transform: none;
-  letter-spacing: 0;
-  font-size: 0.78rem;
-  color: var(--ink);
-}
-
-/* The start card's fill entry (D64): the paste modal's ink-pill language,
-   centred under the agent chip — the card's primary action. */
-.howto-paste {
+/* The start card's fill flow (R2b-3): copy the agent guide, then paste the
+   JSON the agent returns — the inline twin of the paste modal (same ink-pill
+   CTA and mono textarea language, minus the dialog chrome). */
+.howto-copy-instructions,
+.howto-insert {
   display: block;
   margin: 1.2rem auto 0;
   border: none;
@@ -1553,11 +1533,48 @@ swipe-stage {
   font-weight: 600;
   padding: 0.55rem 1.5rem;
   cursor: pointer;
-  transition: background 0.18s var(--ease);
+  transition: background 0.18s var(--ease), opacity 0.18s var(--ease);
 }
 
-.howto-paste:hover {
+.howto-copy-instructions:hover,
+.howto-insert:hover:not(:disabled) {
   background: var(--accent-deep);
+}
+
+.howto-insert:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.howto-json-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 1.2rem;
+  min-height: 120px;
+  resize: vertical;
+  border: 1px solid rgba(38, 35, 20, 0.14);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--ink);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  padding: 0.7rem 0.8rem;
+}
+
+/* Persistent live region (like .paste-result): reserves a line so the
+   outcome never shifts the layout and stays in the a11y tree. The doubled
+   selector outranks the generic .howto-card p margins for this paragraph. */
+.howto-card .howto-result {
+  min-height: 1.3em;
+  margin: 0.7rem 0 0;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.howto-card .howto-result.error {
+  color: var(--accent-deep);
 }
 
 .mode-select-options {

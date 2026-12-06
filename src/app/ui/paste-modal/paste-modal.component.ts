@@ -7,12 +7,12 @@
  * family-independent — the payload carries its own family — so its strings
  * follow the browser language, like the how-to card.
  *
- * Two entry points (D65): the topbar button (app view) and the start
- * card's paste button (D64) — the modal renders ABOVE the start screen
- * (styles.scss z-index) and is the pre-category fill path. A successful
- * import from there follows the design §4.3 transition: the data layer
- * reveals the imported pool (category/key switch, D61), the dialog closes
- * and the start screen dismisses — the user lands on the imported cards.
+ * The entry point (D65): the topbar paste button in the app view. The
+ * empty start card no longer opens this modal — it fills inline with
+ * the same contract (REQUIREMENTS §2 item 5, R2b-3); this modal is the
+ * in-app fill path once a group exists. A successful import reveals the
+ * imported pool live (category/key switch, D61) and reports inline — the
+ * dialog stays open for the next paste of a batch.
  *
  * Accessibility (repo convention like mode-select/zoom): a real dialog
  * (role/aria-modal, focus lands in the textarea, Tab cycles inside),
@@ -181,12 +181,10 @@ export class PasteModalComponent {
     // Hand focus back to the trigger — deferred one macrotask so Angular
     // has removed the shell's `inert` attribute first: an inert subtree
     // rejects focus() (the topbar menu defers its focus moves the same way).
-    // The trigger is the topbar button in the app view — or the start
-    // card's paste button while the start screen is still up (cancel/Escape
-    // there); focusing the inert topbar button instead would drop focus.
-    const selector = this.ui.modeSelectDismissed() ? '.topbar [data-paste]' : '.howto-paste';
+    // The only trigger is the topbar button — the start card fills inline
+    // since R2b-3, so the modal is never open over the start screen.
     setTimeout(() => {
-      document.querySelector<HTMLElement>(selector)?.focus();
+      document.querySelector<HTMLElement>('.topbar [data-paste]')?.focus();
     }, 0);
   }
 
@@ -212,25 +210,10 @@ export class PasteModalComponent {
       this.result.set({ kind: 'ok', imported: outcome.imported, skipped: outcome.skipped });
       // A batch is several pastes: clear the textarea for the next payload.
       this.text.set('');
-      // Design §4.3 transition: a successful import from the start card
-      // lands live — the data layer already switched category/key onto the
-      // imported pool (D61/§2.5.7), so close the dialog and dismiss the
-      // start screen in one step. Only once the reactive first-visit flag
-      // settled false: a no-op import (nothing new) keeps both — the pools
-      // are still empty and the start card stays honest. The topbar flow
-      // (start screen already dismissed) keeps the dialog open: the inline
-      // result is the feedback and the textarea stays ready for the next
-      // paste of the batch.
-      if (!this.ui.modeSelectDismissed() && this.data.firstVisit() === false) {
-        this.ui.setPasteModalOpen(false);
-        this.ui.dismissModeSelect();
-        // Focus lands on nothing: the dialog's own buttons are soon-hidden
-        // elements that would eat the next Space/Enter through native
-        // activation (the mode-select choose() pattern) — drop to <body>.
-        const active = document.activeElement;
-        if (active instanceof HTMLElement) active.blur();
-        return; // no textarea re-focus below — the dialog is gone
-      }
+      // The dialog stays open for the next paste — the inline result
+      // above is the feedback (REQUIREMENTS §6 item 9). The start card
+      // fills inline and dismisses itself (R2b-3); this modal no longer
+      // sits over the start screen.
     } else {
       // Keep the pasted text — the user may want to fix the payload.
       this.result.set({ kind: 'error', message: this.paste().errors[outcome.error] });

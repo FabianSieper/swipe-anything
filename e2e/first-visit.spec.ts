@@ -1,22 +1,36 @@
 /**
- * E2E tests — the first-visit how-to card (REQUIREMENTS.md §2) and the
- * app's empty start (D73): with no pool carrying a single item — the
+ * E2E tests — the first-visit start card (REQUIREMENTS.md §2) and the
+ * app's empty start (D73): with no group carrying a single item — the
  * fresh-start default since the seed removal — the start screen shows the
- * how-to card with its paste entry (D64) instead of the category tiles.
- * A successful import dismisses the screen and lands on the imported
- * pool (design §4.3); emptying every pool brings the card back.
+ * how-to card instead of the category tiles. The card carries the whole
+ * fill flow inline (R2b-3): a button that copies the agent guide and a
+ * JSON field. A successful import dismisses the screen and lands on the
+ * imported pool (design §4.3); emptying every pool brings the card back.
  *
  * Browser-only (R1b): the pools live in the browser database (IndexedDB) —
  * the tests empty/fill them via clearPools/injectPool, always AFTER the
  * first boot (the database must exist before the versionless helper open
  * would poison it, F2-B).
+ *
+ * The locale is pinned to en-US so the inline result/error and the toast
+ * strings are stable — the start card follows the browser language, like
+ * the paste modal.
  */
 
 import { test, expect } from '@playwright/test';
-import { clearPools, injectPool, waitForStartScreen } from './helpers';
+import {
+  clearPools,
+  injectPool,
+  waitForStartScreen,
+  grantClipboard,
+  installClipboardHook,
+  readClipboard,
+} from './helpers';
+
+test.use({ locale: 'en-US' });
 
 test.describe('First-visit how-to', () => {
-  test('a fresh start shows the how-to card with its paste entry', async ({ page }) => {
+  test('a fresh start shows the how-to card with its inline fill flow', async ({ page }) => {
     // The app starts EMPTY (D73 — no auto-seed): a fresh context lands on
     // the how-to card instead of the category tiles.
     await page.goto('/');
@@ -24,10 +38,13 @@ test.describe('First-visit how-to', () => {
     const howto = page.locator('.howto-card');
     await expect(howto).toBeVisible();
     await expect(page.locator('.mode-option')).toHaveCount(0);
-    // The card points at the agent contract and carries the fill entry
-    // (D64 — the paste modal opens over the start screen).
-    await expect(howto).toContainText('/__agent');
-    await expect(page.locator('.howto-paste')).toBeVisible();
+    // The card carries the fill flow inline (R2b-3): a copy-instructions
+    // button and a JSON field — no paste modal, no stale /__agent pointer.
+    await expect(page.locator('.howto-copy-instructions')).toBeVisible();
+    await expect(page.locator('.howto-json-input')).toBeVisible();
+    await expect(howto).not.toContainText('/__agent');
+    // The insert button starts disabled — nothing pasted yet.
+    await expect(page.locator('.howto-insert')).toBeDisabled();
     // The empty-pool load error must not steal the screen (the how-to IS
     // the empty state).
     await expect(page.locator('.overlay.show')).toHaveCount(0);
@@ -62,24 +79,17 @@ test.describe('First-visit how-to', () => {
     await expect(page.locator('.mode-option')).toHaveCount(0);
   });
 
-  test("the start card's paste entry fills the app and lands on the imported pool", async ({
+  test("the start card's JSON field fills the app and lands on the imported pool", async ({
     page,
   }) => {
     await page.goto('/');
     await waitForStartScreen(page);
     await expect(page.locator('.howto-card')).toBeVisible();
 
-    // The fill entry opens the paste modal OVER the start screen (D64):
-    // the start dialog turns inert so only one dialog owns the a11y tree.
-    await page.locator('.howto-paste').click();
-    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
-    await expect(page.locator('.mode-select')).toHaveAttribute('inert', '');
-    await expect(page.locator('.paste-input')).toBeFocused();
-
-    // A contract-3 payload imports and lands live (design §4.3): the
-    // dialog closes, the start screen dismisses and the imported pool is
-    // on screen — no reload.
-    await page.locator('.paste-input').fill(
+    // A contract-3 payload imports inline and lands live (design §4.3): the
+    // start screen dismisses and the imported pool is on screen — no reload,
+    // no modal.
+    await page.locator('.howto-json-input').fill(
       JSON.stringify({
         contract: 3,
         family: 'geschenke',
@@ -90,34 +100,48 @@ test.describe('First-visit how-to', () => {
         ],
       }),
     );
-    await page.locator('.paste-insert').click();
+    await expect(page.locator('.howto-insert')).toBeEnabled();
+    await page.locator('.howto-insert').click();
 
-    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
     await expect(page.locator('.mode-select')).toHaveClass(/dismissed/);
     await expect(page.locator('.card.top .card-name')).toHaveText('Kerze');
     await expect(page.locator('.progress-label')).toContainText('/ 2');
     await expect(page.locator('.overlay.show')).toHaveCount(0);
   });
 
-  test('cancelling the paste from the start card keeps the card and returns focus', async ({
-    page,
-  }) => {
+  test('an invalid payload keeps the start card and reports inline', async ({ page }) => {
     await page.goto('/');
     await waitForStartScreen(page);
     await expect(page.locator('.howto-card')).toBeVisible();
 
-    // Escape closes the modal without an import: the start screen stands
-    // (the card IS the empty state) and focus returns to the paste entry —
-    // the topbar trigger would sit inert behind the start screen, so
-    // close() routes the focus by state (D77(f)).
-    await page.locator('.howto-paste').click();
-    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
-    await expect(page.locator('.mode-select')).not.toHaveClass(/dismissed/);
-    await expect(page.locator('.mode-select')).not.toHaveAttribute('inert', '');
+    await page.locator('.howto-json-input').fill('this is not a payload');
+    await page.locator('.howto-insert').click();
+
+    // The card stays (the import was rejected) and the error reports inline
+    // in the persistent live region; the pasted text is kept for fixing.
     await expect(page.locator('.howto-card')).toBeVisible();
-    await expect(page.locator('.howto-paste')).toBeFocused();
+    await expect(page.locator('.howto-result')).toHaveClass(/error/);
+    await expect(page.locator('.howto-result')).toHaveText(
+      'Could not find readable JSON in this paste.',
+    );
+    await expect(page.locator('.howto-json-input')).toHaveValue('this is not a payload');
+    await expect(page.locator('.mode-select')).not.toHaveClass(/dismissed/);
+  });
+
+  test('the copy-instructions button copies the agent guide', async ({ page, context }) => {
+    await grantClipboard(context);
+    // WebKit has no clipboard-read permission — capture the app's writes.
+    if (test.info().project.name === 'webkit') await installClipboardHook(page);
+    await page.goto('/');
+    await waitForStartScreen(page);
+
+    await page.locator('.howto-copy-instructions').click();
+    await expect(page.locator('.toast.show')).toContainText('Instructions copied');
+
+    // The copied text is the agent guide (the /agent.md content).
+    const copied = await readClipboard(page);
+    expect(copied).toContain('swipe-anything');
+    expect(copied).toContain('contract');
   });
 
   test('a broken default category must not block the start screen', async ({ page }) => {
