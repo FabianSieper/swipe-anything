@@ -105,6 +105,24 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
           (click)="ui.setPasteModalOpen(true)"
         ><swipe-icon name="paste" [size]="19" /></button>
 
+        <!-- Agenten-Brief (R2b, design §3.4): the read-back entry next to
+             the paste button — one click copies the active key's
+             self-contained contract-3 document (§6 item 10). The title is
+             the privacy note (D59); busy disables it (M7); without an
+             active key there is no brief entry (the start card carries
+             none, §3 item 16). -->
+        @if (data.currentKey()) {
+          <button
+            class="icon-btn"
+            type="button"
+            data-brief
+            [title]="strings().briefTitle"
+            [attr.aria-label]="strings().briefTitle"
+            [disabled]="data.loading() || data.animating()"
+            (click)="data.copyBrief()"
+          ><swipe-icon name="copy" [size]="19" /></button>
+        }
+
         <button
           class="icon-btn"
           type="button"

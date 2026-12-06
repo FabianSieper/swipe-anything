@@ -464,9 +464,15 @@ button {
   transition: all 0.2s var(--ease);
 }
 
-.icon-btn:hover {
+.icon-btn:hover:not(:disabled) {
   background: var(--tint);
   transform: translateY(-1px);
+}
+
+/* Disabled icon buttons (e.g. the brief button while busy, M7) — same
+   dimming language as the decision buttons. */
+.icon-btn:disabled {
+  opacity: 0.45;
 }
 
 .badge-count {
