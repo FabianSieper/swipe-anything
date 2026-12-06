@@ -433,6 +433,30 @@ and the WebGL stage must behave identically (§8).
    paste modal with its a11y + localized strings (R2a-2) and the empty
    start with the start card's fill entry (R2a-3) have landed; the agent
    brief (the output half) is R2b.
+10. **Agent brief (contract 3 — the browser read-back path)**: the output
+    half of the pivot (D59–D72): one action copies a self-contained JSON
+    document to the clipboard — `{ contract: 3, family, feature, key,
+    groupContext, instructions, unswiped, swiped, liked, disliked,
+    deck | given }`, in that field order; the dedup basis rides as `deck`
+    (MTG) or `given` (geschenke) — never both, never `meta`.
+    `instructions` is the full agent guide: the SSOT constant of §6 item 1,
+    byte-identical. `feature` is the MTG feature ('cards'/'commanders') or
+    null for geschenke; `groupContext` is the feature-less `context`
+    section's note for the key — null when unset (D75, §4.2). The four
+    lists compute from the live signals of the active key: unswiped =
+    current − deck/given − suggested − liked (buildPool, item identity);
+    swiped = suggested ∪ liked (identity-deduped); liked = liked; disliked
+    = suggested − liked. Identity-less items drop from unswiped/swiped/
+    disliked and stay raw in liked (F8 edge). Items leave in contract-3
+    shape: MTG plain strings, gifts projected onto the D74 whitelist (no
+    icon, no unknown fields). Privacy (D59): structured meta (budget/
+    occasion) never enters the document — the top-level field list is
+    exact. Clipboard serialization is 2-space indented; a refused
+    clipboard reuses the copy-failed toast. *Transition note (R2b):* the
+    data layer and the clipboard method have landed (R2b-1); the topbar
+    button with its privacy title — disabled while loading/animating,
+    absent on the start card (no key) — ships with the UI increment
+    (R2b-2).
 
 ## 7. Non-goals
 

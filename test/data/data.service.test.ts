@@ -4,6 +4,7 @@ import { DataService } from '../../src/app/data/data.service';
 import { UiService } from '../../src/app/ui/ui.service';
 import { setStoredGeschenkePerson, setStoredMtgDeck } from '../../src/app/data/storage';
 import { STRINGS } from '../../src/app/i18n/strings';
+import { AGENT_INSTRUCTIONS } from '../../src/app/data/agent-instructions';
 import {
   closeDatabase,
   DB_NAME,
@@ -1296,5 +1297,203 @@ describe('DataService — paste import review fixes', () => {
     // The commit landed → the flag recomputed even though the reveal stood
     // down: the W2 branch does not skip the refresh (D77(e)).
     expect(service.firstVisit()).toBe(false);
+  });
+});
+
+describe('DataService — Agenten-Brief (copyBrief, R2b-1)', () => {
+  beforeEach(async () => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    mockFetch();
+    await resetDatabase();
+    await seedMtg();
+    await seedGeschenke();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** Stubs the clipboard; `text()` returns the single copied document. */
+  function stubClipboard(): { text: () => string } {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    return {
+      text: () => {
+        expect(writeText).toHaveBeenCalledTimes(1);
+        return writeText.mock.calls[0][0] as string;
+      },
+    };
+  }
+
+  it('copies the MTG brief: schema, live lists, deck basis, no meta', async () => {
+    const clipboard = stubClipboard();
+    const service = createService();
+    await service.load();
+
+    await service.copyBrief();
+
+    const brief = JSON.parse(clipboard.text());
+    expect(brief.contract).toBe(3);
+    expect(brief.family).toBe('mtg');
+    expect(brief.feature).toBe('cards');
+    expect(brief.key).toBe(DECK);
+    // The guide rides in full — the SSOT constant, byte-identical.
+    expect(brief.instructions).toBe(AGENT_INSTRUCTIONS);
+    // Fixture: 4 current cards; Sol Ring is deck, Counterspell suggested.
+    expect(brief.unswiped).toEqual(['Lightning Bolt', 'Birds of Paradise']);
+    expect(brief.swiped).toEqual(['Counterspell']);
+    expect(brief.liked).toEqual([]);
+    expect(brief.disliked).toEqual(['Counterspell']);
+    expect(brief.deck).toEqual(['Sol Ring', 'Mountain']);
+    expect(brief.given).toBeUndefined();
+    expect(brief.groupContext).toBeNull();
+    // The success toast confirms the copy (M7).
+    expect(service.toasts().at(-1)?.message).toBe(STRINGS.mtg.briefCopied);
+  });
+
+  it('copies the geschenke brief: feature null, given basis, meta never leaks', async () => {
+    const clipboard = stubClipboard();
+    const service = createService();
+    await service.setCategory('geschenke');
+
+    await service.copyBrief();
+
+    const brief = JSON.parse(clipboard.text());
+    expect(brief.family).toBe('geschenke');
+    expect(brief.feature).toBeNull();
+    expect(brief.key).toBe('oma');
+    expect(brief.unswiped).toEqual([{ name: 'Puzzle', description: '1000 pieces' }]);
+    // The live merged view: suggested [Candle, Flowers], liked [Flowers].
+    expect(brief.swiped).toEqual([{ name: 'Candle' }, { name: 'Flowers' }]);
+    expect(brief.liked).toEqual([{ name: 'Flowers' }]);
+    expect(brief.disliked).toEqual([{ name: 'Candle' }]);
+    expect(brief.given).toEqual([{ name: 'Book' }]);
+    expect(brief.deck).toBeUndefined();
+    // D59 privacy: the fixture's meta (budget 50, occasion) stays out — the
+    // top-level key list is exact, so nothing extra can sneak in.
+    expect(Object.keys(brief)).toEqual([
+      'contract',
+      'family',
+      'feature',
+      'key',
+      'groupContext',
+      'instructions',
+      'unswiped',
+      'swiped',
+      'liked',
+      'disliked',
+      'given',
+    ]);
+  });
+
+  it('carries the group context from the context section (trimmed)', async () => {
+    await putSection({
+      family: 'mtg',
+      feature: '',
+      section: SECTION.context,
+      data: { [DECK]: '  Commander nights  ' },
+    });
+    const clipboard = stubClipboard();
+    const service = createService();
+    await service.load();
+
+    await service.copyBrief();
+
+    expect(JSON.parse(clipboard.text()).groupContext).toBe('Commander nights');
+  });
+
+  it('swipe-2 → brief: the lists reflect the two decisions (K1)', async () => {
+    const clipboard = stubClipboard();
+    const service = createService();
+    await service.load();
+
+    // Session pool: Lightning Bolt + Birds of Paradise (Sol Ring is deck,
+    // Counterspell suggested). One like, one nope — the fly-off must land
+    // between them (a second decide stands down while animating).
+    expect(service.decide('like')).toBe(true);
+    vi.advanceTimersByTime(400);
+    expect(service.decide('nope')).toBe(true);
+    await drainIdb();
+
+    await service.copyBrief();
+
+    const brief = JSON.parse(clipboard.text());
+    expect(brief.unswiped).toEqual([]);
+    // The fixture's pre-swiped Counterspell rides along with the two fresh
+    // decisions — the brief reflects the WHOLE live state.
+    expect(brief.swiped).toEqual(['Counterspell', 'Lightning Bolt', 'Birds of Paradise']);
+    expect(brief.liked).toEqual(['Lightning Bolt']);
+    expect(brief.disliked).toEqual(['Counterspell', 'Birds of Paradise']);
+  });
+
+  it('is a no-op without an active key', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    // No load() — no category active, so there is no key to brief about.
+    const service = createService();
+    await service.copyBrief();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('reports the copy failure when the clipboard refuses', async () => {
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+    const service = createService();
+    await service.load();
+
+    await service.copyBrief();
+
+    expect(service.toasts().at(-1)?.message).toBe(STRINGS.mtg.copyFailed);
+  });
+
+  it('still copies when the context read fails — groupContext null, fail open', async () => {
+    const clipboard = stubClipboard();
+    const service = createService();
+    await service.load();
+
+    // The one-shot rejection lands on copyBrief's context read (the load's
+    // reads already happened). The brief must go out regardless (D79b).
+    dbSpy.getSection.mockRejectedValueOnce(new Error('idb down'));
+    await service.copyBrief();
+
+    const brief = JSON.parse(clipboard.text());
+    expect(brief.groupContext).toBeNull();
+    expect(brief.key).toBe(DECK);
+    expect(service.toasts().at(-1)?.message).toBe(STRINGS.mtg.briefCopied);
+  });
+
+  it('treats a whitespace-only context as unset (null)', async () => {
+    await putSection({
+      family: 'mtg',
+      feature: '',
+      section: SECTION.context,
+      data: { [DECK]: '   ' },
+    });
+    const clipboard = stubClipboard();
+    const service = createService();
+    await service.load();
+
+    await service.copyBrief();
+
+    expect(JSON.parse(clipboard.text()).groupContext).toBeNull();
+  });
+
+  it('the commanders brief carries feature "commanders"', async () => {
+    await putSection({ family: 'mtg', feature: 'commanders', section: SECTION.current, data: { [DECK]: ['Atraxa', 'Urza'] } });
+    await putSection({ family: 'mtg', feature: 'commanders', section: SECTION.suggested, data: { [DECK]: [] } });
+    await putSection({ family: 'mtg', feature: 'commanders', section: SECTION.liked, data: { [DECK]: [] } });
+    const clipboard = stubClipboard();
+    const service = createService();
+    await service.setCategory('mtg-commanders');
+
+    await service.copyBrief();
+
+    const brief = JSON.parse(clipboard.text());
+    expect(brief.feature).toBe('commanders');
+    expect(brief.unswiped).toEqual(['Atraxa', 'Urza']);
+    // The shared deck basis rides along (feature-less section).
+    expect(brief.deck).toEqual(['Sol Ring', 'Mountain']);
   });
 });

@@ -46,6 +46,7 @@ import {
   type PasteImportPlan,
   type PasteImportErrorCode,
 } from './paste-import';
+import { buildBrief, serializeBrief } from './brief';
 import { createSerialQueue } from './import-queue';
 import {
   getStoredMode,
@@ -1218,6 +1219,53 @@ export class DataService implements OnDestroy {
     const text = MODES[this.family()].formatCopyText(suggested);
     const ok = await writeClipboard(text);
     this.showToast(ok ? strings.copyToast(suggested.length) : strings.copyFailed);
+  }
+
+  /**
+   * Copies the Agenten-Brief (design §3, D59–D72) to the clipboard: a
+   * self-contained contract-3 document — the full agent guide, the group
+   * note and the four swipe lists plus the dedup basis of the active key.
+   * An agent that receives it needs neither the app nor any server state.
+   * No active key → no brief (the start card carries no brief button).
+   *
+   * Snapshot semantics: the lists are the state AT THE CLICK (state
+   * updates replace the arrays, never mutate in place), so a swipe landing
+   * during the context read below cannot alter the brief — the group note
+   * may come back a breath fresher, which is harmless. The busy guards
+   * (loading/animating) live in the button, per design §3.4/M7 — this
+   * method stays callable from anywhere and simply copies what it sees.
+   */
+  async copyBrief(): Promise<void> {
+    const key = this.currentKey();
+    if (!key) return;
+    const family = this.family();
+    const strings = STRINGS[family];
+    const s = this._state(); // click-time snapshot — see docblock
+
+    // The group note lives in the feature-less context section (D75) — read
+    // it fresh. A failed read must not block the brief: the lists come from
+    // memory, and a missing note is honest (null), not a reason to refuse.
+    let groupContext: string | null = null;
+    try {
+      const context = await getSection<string>(family, '', SECTION.context);
+      const raw = context?.[key];
+      if (typeof raw === 'string' && raw.trim()) groupContext = raw.trim();
+    } catch {
+      // fail open — the brief goes out without the note
+    }
+
+    const brief = buildBrief({
+      family,
+      feature: family === 'mtg' ? s.feature : null,
+      key,
+      groupContext,
+      current: s.currentCards,
+      suggested: s.suggested,
+      liked: s.liked,
+      basis: family === 'mtg' ? s.deckCards : s.givenCards,
+    });
+    const ok = await writeClipboard(serializeBrief(brief));
+    this.showToast(ok ? strings.briefCopied : strings.copyFailed);
   }
 
   showToast(message: string): void {

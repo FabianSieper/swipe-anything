@@ -41,6 +41,9 @@ export interface ModeStrings {
   noSuggestedToast: string;
   copyFailed: string;
   copiedOne: (n: string) => string;
+  /** Brief button (R2b): privacy note as title/aria-label (D59 — active sharing). */
+  briefTitle: string;
+  briefCopied: string;
   undoNothing: string;
   undoToast: (n: string) => string;
   saveFailed: (m: string) => string;
@@ -127,6 +130,9 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     noSuggestedToast: 'No suggested cards',
     copyFailed: 'Copy failed — please copy manually',
     copiedOne: (n) => 'Copied: ' + n,
+    briefTitle:
+      'Copies the group context + swipe state to the clipboard — you are sharing it actively',
+    briefCopied: 'Brief copied — group context + swipe state are in the clipboard',
     undoNothing: 'Nothing to undo',
     undoToast: (n) => 'Undo: ' + n,
     saveFailed: (m) => 'Save failed: ' + m,
@@ -175,6 +181,9 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     noSuggestedToast: 'Keine Vorschläge',
     copyFailed: 'Kopieren fehlgeschlagen — bitte manuell kopieren',
     copiedOne: (n) => 'Kopiert: ' + n,
+    briefTitle:
+      'Kopiert Gruppen-Kontext + Swipe-Stand in die Zwischenablage — du teilst aktiv',
+    briefCopied: 'Brief kopiert — Gruppen-Kontext + Swipe-Stand liegen in der Zwischenablage',
     undoNothing: 'Nichts zum Rückgängigmachen',
     undoToast: (n) => 'Rückgängig: ' + n,
     saveFailed: (m) => 'Fehler beim Speichern: ' + m,
