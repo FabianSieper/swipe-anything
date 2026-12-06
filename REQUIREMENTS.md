@@ -108,14 +108,11 @@ and the WebGL stage must behave identically (§8).
    `current` and removes it from `suggested`/`liked`; toast confirms, or
    "nothing to undo" when the session is fresh.
 5. **Progress**: `n / m cards|Ideen` label + progress bar.
-6. **Empty state** when the pool is exhausted: localized title/hint (LLM agent
-   must refill the file, then reload — *transition note (R1b):* the hint
-   still says "fill the file" — a file the app no longer reads; filling
-   arrives through the paste-import contract (contract 3, §6 item 9, R2a)
-   and lands live (no reload), copy is corrected in R4.4 like the how-to
-   §2.5). Geschenke additionally shows the session
-   summary (liked · rejected); MTG shows none. There is **no restart
-   button** by design.
+6. **Empty state** when the pool is exhausted: localized title/hint —
+   the hint points at the fill path (ask the agent for a new JSON
+   payload and paste it into the app, §6 item 9; no reload, R2c).
+   Geschenke additionally shows the session summary (liked · rejected);
+   MTG shows none. There is **no restart button** by design.
 7. **Zoom**: `Space` (or the card) opens the zoom overlay with the full card /
    gift text; `←`/`→` decide while zoomed and advance; `Escape` or backdrop
    click closes. `Space` defers to native activation when a *visible*
@@ -213,12 +210,15 @@ and the WebGL stage must behave identically (§8).
    excluded identity; duplicates stay distinct only among the surviving
    entries, and decide() removes the exact swiped entry by index
    (hand-edited duplicates must not lose copies).
-4. Deck loading: `scripts/load-deck.mjs <archidekt-url>`; person creation:
-   `scripts/add-person.mjs`. Suggestions are filled by LLM agent skills
-   (`.agents/skills/mtg-tinder-suggestions/`, `…/geschenke-tinder-suggestions/`).
-   *Transition note (R1b):* scripts and skills still write the server's
-   `data/` files, which the app no longer reads — they are inert until
-   they are re-pointed at the browser contract (step 5.3, D24).
+4. Filling a group: the agent produces a contract-3 payload (agent.md)
+   and the user pastes it (§6 item 9) — a new key auto-registers with
+   the import (empty items register nothing). Suggestions are crafted by
+   the LLM agent skills (`.agents/skills/mtg-tinder-suggestions/`,
+   `…/geschenke-tinder-suggestions/`). The former `scripts/` tooling
+   (load-deck, add-person, start-collection, build-pool) is gone
+   (D24, R2c): it wrote the server's `data/` files, which the app never
+   reads — the agent fetches decks (Archidekt) and card data (Scryfall)
+   with its own tools.
 5. **Card data** (MTG only): images/prices/EDHREC rank load lazily via the
    server proxy `/mtg/card?name=` (Scryfall fallback, in-memory cache); the
    next two card images are preloaded. A card with no data still shows (name +
@@ -438,7 +438,11 @@ and the WebGL stage must behave identically (§8).
    document to the clipboard — `{ contract: 3, family, feature, key,
    groupContext, instructions, unswiped, swiped, liked, disliked,
    deck | given }`, in that field order; the dedup basis rides as `deck`
-   (MTG) or `given` (geschenke) — never both, never `meta`.
+   (MTG) or `given` (geschenke) — never both, never `meta`. In the
+   browser-only app the basis is empty — nothing writes `deck`/`given`
+   (payloads carrying them are rejected, §6 item 9); the formulas'
+   subtraction guards seed-era records, and the agent carries the
+   deck/given exclusion itself (`agent.md`).
    `instructions` is the full agent guide: the SSOT constant of §6 item 1,
    byte-identical. `feature` is the MTG feature ('cards'/'commanders') or
    null for geschenke; `groupContext` is the feature-less `context`
@@ -463,8 +467,8 @@ and the WebGL stage must behave identically (§8).
 - No accounts, no cloud — local server only; offline except the Scryfall CDN.
 - No in-app LLM integration — agents fill the pools through the documented
   contract (§6; the HTTP contract is inert for the app since R1b — the
-  paste-import contract becomes the filling path in R2a); the app never
-  calls a model.
+  paste-import contract is the filling path, R2a); the app never calls
+  a model.
 - No card/gift editing in the app (read & decide tool).
 
 ## 8. Verification seams

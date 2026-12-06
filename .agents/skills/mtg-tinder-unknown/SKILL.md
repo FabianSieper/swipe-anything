@@ -1,6 +1,6 @@
 ---
 name: mtg-tinder-unknown
-description: Fill the suggestion file with unknown, obscure cards that fit the deck. Use when the user chooses the "unknown" mode.
+description: Suggest unknown, obscure cards that fit the MTG Tinder deck. Use when the user chooses the "unknown" mode.
 ---
 
 # Unknown — obscure, little-known cards
@@ -28,15 +28,15 @@ curl -H "User-Agent: swipe-anything (local project)" \
 
 ## Process
 
-1. Read the deck (`deck[archLink]` + `meta[archLink]` in `data/mtg/suggestions.json`) and the block-list (`suggested[archLink]` in `data/mtg/suggested.json`) — these cards must not be suggested again.
+1. Fetch the deck from the Archidekt URL the user gives you (card list + commander + colors) — you fetch it yourself; the app never receives the deck. Read the current state via the brief when it matters (see the main skill `mtg-tinder-suggestions`).
 2. Fetch candidates from Scryfall (see above).
 3. Score each candidate: +3 for the deck theme fit, +2 for the unknown/obscure nature (high EDHREC rank), +1 for an interesting oracle text.
 4. Sort by score (tiebreak: EDHREC rank descending) and take the top 100.
-5. Write the file (see the main skill `mtg-tinder-suggestions`).
+5. Exclude the deck's cards and anything the brief lists, then hand the user the contract-3 payload (see the main skill `mtg-tinder-suggestions`).
 
 ## What to avoid
 
 - Cards with a low EDHREC rank (`<= 150`) — they're too well-known (that's the "ultra fit" mode).
 - Cards without a deck theme fit.
-- Cards that are in the deck or the block-list.
+- Cards that are in the deck or listed in the brief (swiped/liked/disliked — decided; unswiped — already in the pool).
 - Cards that are illegal in Commander or violate the color identity.

@@ -1,6 +1,6 @@
 ---
 name: mtg-tinder-ultra-fit
-description: Fill the suggestion file with ultra-well-fitting cards for the deck — cards that fit the deck's synergies and make it statistically more persistent and consistent. Use when the user chooses the "ultra fit" mode.
+description: Suggest ultra-well-fitting cards for the MTG Tinder deck — cards that fit the deck's synergies and make it statistically more persistent and consistent. Use when the user chooses the "ultra fit" mode.
 ---
 
 # Ultra Fit — Ultra-well-fitting cards
@@ -26,15 +26,15 @@ curl -H "User-Agent: swipe-anything (local project)" \
 
 ## Process
 
-1. Read the deck (`deck[archLink]` + `meta[archLink]` in `data/mtg/suggestions.json`) and the block-list (`suggested[archLink]` in `data/mtg/suggested.json`) — these cards must not be suggested again.
+1. Fetch the deck from the Archidekt URL the user gives you (card list + commander + colors) — you fetch it yourself; the app never receives the deck. Read the current state via the brief when it matters (see the main skill `mtg-tinder-suggestions`).
 2. Fetch candidates from Scryfall (see above).
 3. Score each candidate by synergy relevance (graveyard/draw/ramp/protection/copy/revive/removal/haste keywords) + low EDHREC rank.
 4. Sort by score (tiebreak: EDHREC rank ascending) and take the top 100.
-5. Write the file (see the main skill `mtg-tinder-suggestions`).
+5. Exclude the deck's cards and anything the brief lists, then hand the user the contract-3 payload (see the main skill `mtg-tinder-suggestions`).
 
 ## What to avoid
 
 - Cards with a high EDHREC rank (`> 300`) — too obscure.
 - Cards with random/unpredictable effects (e.g. random targets with no clear synergy).
 - Cards that do not fit the deck's themes.
-- Cards that are in the deck or the block-list.
+- Cards that are in the deck or listed in the brief (swiped/liked/disliked — decided; unswiped — already in the pool).

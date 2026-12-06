@@ -42,7 +42,6 @@ src/app/scene/   Three.js world — framework-agnostic, knows nothing about Angu
 src/app/ui/      thin Angular components + services; delegates logic to services
 src/app/i18n/    per-family string tables (mtg: en, geschenke: de)
 serve.mjs        local server: dist/ + data API + /__test/reset
-scripts/         data tooling (load-deck, add-person, build-pool, …)
 .agents/skills/  repo skills (this directory)
 ```
 
@@ -73,5 +72,6 @@ non-negotiables:
   `REQUIREMENTS.md`; stale descriptions of removed features are deleted on
   sight (they rot faster than they help).
 - LLM-fill skills (`mtg-tinder-*`, `geschenke-tinder-suggestions`) must
-  reference the **current** data paths (`data/<family>/…`, served by
-  `serve.mjs`) — never `dist/…`.
+  tell the **current** story — the paste contract (`agent.md`, contract
+  3) and the brief; never the legacy `data/<family>/…` file story (the
+  app has not read it since R1b).

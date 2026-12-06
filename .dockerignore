@@ -10,10 +10,8 @@ coverage
 e2e/
 test/
 .agents/
-scripts/
 data/mtg
 data/geschenke
 data/assets
-data/pool-snapshot.json
 *.log
 .DS_Store

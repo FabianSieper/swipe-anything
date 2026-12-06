@@ -479,7 +479,9 @@ export class DataService implements OnDestroy {
     const deckMeta = metaResult ?? {};
     const decks = Object.keys(deckSection).sort();
     if (!decks.length) {
-      throw new Error('No deck loaded yet — ask your agent to add one, then reload.');
+      throw new Error(
+        'No deck loaded yet — ask your AI agent for a JSON payload and paste it into the app.'
+      );
     }
 
     const currentMap = current ?? {};
@@ -544,7 +546,7 @@ export class DataService implements OnDestroy {
     });
     if (!people.length) {
       throw new Error(
-        'Keine Person geladen — bitte deinen Agenten bitten, eine zu ergänzen, dann neu laden.'
+        'Keine Person geladen — bitte deinen KI-Agenten um ein JSON-Payload und füge es in der App ein.'
       );
     }
 

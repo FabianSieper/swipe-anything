@@ -128,6 +128,33 @@ There is no `icon` field, and unknown fields are stripped.
 - **No deletes.** An import cannot remove anything; deletions belong to
   the user's own UI inside the app.
 
+## Reading the state back — the brief
+
+You cannot see the app's data. Whenever the current state matters, ask
+the user for the **brief** before promising suggestions: the brief
+button in the top bar (next to the paste button) copies a
+self-contained JSON document to the clipboard, and the user hands it
+to you in chat.
+
+The brief carries `contract: 3` and the same self-identifying fields as
+your payloads (`family`, `feature`, `key`), plus:
+
+- `groupContext` — the group's stored one-line note, `null` when unset.
+- `unswiped`, `swiped`, `liked`, `disliked` — the four swipe lists of
+  the active group, in contract-3 item shape (MTG: plain strings).
+- `deck` (MTG) / `given` (geschenke) — the app's dedup basis. It is
+  empty in a fresh browser: the app never receives the deck or the
+  already-given gifts (payloads carrying them are forbidden —
+  human-protected data). Fetch the deck yourself (the Archidekt URL
+  is the key), ask the user what was already given, and exclude both
+  from your suggestions yourself.
+- `instructions` — this guide, byte for byte.
+
+Exclude everything the brief lists: re-sending an `unswiped` item is
+pointless (the app dedups it), and re-sending a `swiped` item revives
+a card the user already decided. When the state does not matter (a
+plain first fill), you can skip the brief.
+
 ## Images — caveats
 
 - Only `http(s)` URLs survive; anything else drops the image field

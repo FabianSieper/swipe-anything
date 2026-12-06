@@ -1,6 +1,6 @@
 ---
 name: mtg-tinder-wow
-description: Fill the suggestion file with cool, unusual and wow-effect cards for the deck. Use when the user chooses the "cool"/"wow" mode.
+description: Suggest cool, unusual and wow-effect cards for the MTG Tinder deck. Use when the user chooses the "cool"/"wow" mode.
 ---
 
 # Cool / Wow — unusual and interesting cards
@@ -31,14 +31,14 @@ curl -H "User-Agent: swipe-anything (local project)" \
 
 ## Process
 
-1. Read the deck (`deck[archLink]` + `meta[archLink]` in `data/mtg/suggestions.json`) and the block-list (`suggested[archLink]` in `data/mtg/suggested.json`) — these cards must not be suggested again.
+1. Fetch the deck from the Archidekt URL the user gives you (card list + commander + colors) — you fetch it yourself; the app never receives the deck. Read the current state via the brief when it matters (see the main skill `mtg-tinder-suggestions`).
 2. Fetch candidates from Scryfall (see above) + check each candidate's oracle text for unusual effects.
 3. Score each candidate: +3 for the unusual/wow effect, +2 for the deck theme fit, -1 for a high EDHREC rank.
 4. Sort by score and take the top 100.
-5. Write the file (see the main skill `mtg-tinder-suggestions`).
+5. Exclude the deck's cards and anything the brief lists, then hand the user the contract-3 payload (see the main skill `mtg-tinder-suggestions`).
 
 ## What to avoid
 
 - Cards without an unusual/wow effect — they belong to the "ultra fit" mode.
 - Cards that don't fit the deck's themes.
-- Cards that are in the deck or the block-list.
+- Cards that are in the deck or listed in the brief (swiped/liked/disliked — decided; unswiped — already in the pool).

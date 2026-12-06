@@ -549,8 +549,8 @@ async function handleGeschenkeSuggestions(req, res) {
     current[key] = normalizeGifts(parsed.cards);
     const meta = data.meta || {};
     // Auto-register the person (REQUIREMENTS.md §6.2): the meta section is the
-    // Geschenke candidate list; an HTTP-only agent must be able to surface a
-    // new person without scripts/add-person.mjs. Existing meta stays untouched.
+    // Geschenke candidate list; a new person must surface from this HTTP call
+    // alone. Existing meta stays untouched.
     if (!Object.hasOwn(meta, key)) meta[key] = {};
     // Optional meta merge (name/occasion/budget/…) — HTTP-only agents can set
     // it on the same call that fills the pool (REQUIREMENTS.md §6.3).

@@ -1,89 +1,80 @@
 ---
 name: mtg-tinder-suggestions
-description: How an LLM should pack new card suggestions into the MTG Tinder app. Use when the user wants to refill the suggestion file, generate new deck-fitting suggestions, or update the start-collection for a deck.
+description: How an LLM should pack new card suggestions into the MTG Tinder app. Use when the user wants more card suggestions for a deck, new commander suggestions, or a start collection.
 ---
 
 # MTG Tinder — Fill the app with new suggestions
 
-The MTG Tinder app shows cards one at a time as suggestions. The suggestions come from a file: **`data/mtg/suggestions.json`** (cards) or **`data/mtg/commander-suggestions.json`** (commanders). **An LLM agent fills these files** — the app reads them at startup.
+The MTG Tinder app shows cards one at a time as suggestions. **You fill
+the app**: it runs entirely in the user's browser (IndexedDB) — there is
+no server to talk to and nothing to reload. You produce ONE JSON payload
+(contract 3), show it to the user, and the user pastes it into the app —
+the cards land live.
 
-## Data model (all files keyed by Archidekt link)
+The payload contract is documented in full in the repo's **`agent.md`**
+(served at `/agent.md`; every Agenten-Brief embeds it verbatim). Read it
+before your first payload of a session — it is the source of truth and
+tells you what to do on a contract mismatch.
+
+## Payload shape (contract 3, MTG)
 
 ```json
 {
-  "version": 1,
-  "current": { "<archidekt-url>": ["Card Name", "..."] },
-  "deck": { "<archidekt-url>": ["Card Name", "..."] },
-  "meta": { "<archidekt-url>": { "name": "...", "commander": "...", "colors": ["..."], "colorIdentity": ["..."] } }
+  "contract": 3,
+  "family": "mtg",
+  "feature": "cards",
+  "key": "https://archidekt.com/decks/1234567",
+  "items": ["Sol Ring", "Counterspell"]
 }
 ```
 
-- `current[archLink]`: **English card names** currently suggested (the file the LLM fills).
-- `deck[archLink]`: all deck cards (including Removed/To Be Removed) — the block-list for suggestions.
-- `meta[archLink]`: deck metadata (name, commander, colors, colorIdentity).
-- The block-list (`suggested`) lives in `data/mtg/suggested.json`: `{ version, suggested: { archLink: [cards] } }`.
-- The saved list (`liked`) lives in `data/mtg/liked.json`: `{ version, liked: { archLink: [cards] } }`.
-- Commander files: `commander-suggestions.json` / `commander-suggested.json` / `commander-liked.json` — same shape, `current`/`suggested`/`liked` keyed by archLink.
+- `feature`: `"cards"` or `"commanders"` — one deck has two pools; send
+  one payload per feature.
+- `key`: the deck's stable id — an Archidekt deck URL is the convention.
+  A new key auto-registers with the first import that lands items.
+- Items are **plain strings** (English card names). Card art and prices
+  resolve lazily inside the app — never send them.
+- Limits: up to 500 items and ~1 MB per payload; the app reports how
+  many cards were added and how many were skipped (duplicates).
 
 ## Process
 
-1. **Load the deck** (if not yet done): `node scripts/load-deck.mjs "<archidekt-url>"` — writes `deck` + `meta` into `data/mtg/suggestions.json`.
-2. **Read the current state**: `data/mtg/suggestions.json` → `current[archLink]` (what is already suggested); `data/mtg/suggested.json` → `suggested[archLink]` (the block-list — these cards must not be suggested again); `data/mtg/liked.json` → `liked[archLink]` (favorites — also excluded).
+1. **Know the deck**: get the deck's card list (including Removed /
+   To Be Removed) from the Archidekt URL the user gives you — you fetch
+   it yourself (Archidekt page/API); the app never receives the deck.
+   Note the commander and the color identity.
+2. **Know the state**: when the current state matters (a refill, or
+   "what did the user like?"), ask the user for the **brief**: the topbar
+   brief button (next to the paste button) copies a self-contained JSON
+   document — the four swipe lists + groupContext + the full guide — and
+   the user hands it to you in chat. For a plain first fill you can skip
+   it. See agent.md «Reading the state back — the brief».
 3. **Choose new suggestions** (see the mode skills for the criteria):
-   - Color identity: ⊆ the deck's color identity (e.g. `id<=bgw` for a black/green/white deck).
+   - Color identity: ⊆ the deck's color identity (e.g. `id<=bgw`).
    - Commander legal: `f:commander`.
    - No basic lands: `-t:basic`.
-   - Theme relevance: cards that fit the deck's themes (Graveyard, Draw, Mill, Ramp, Protection, Copy, Revive, Removal, Haste). Check the cards' oracles via Scryfall.
+   - Theme relevance: cards that fit the deck's themes (Graveyard, Draw,
+     Mill, Ramp, Protection, Copy, Revive, Removal, Haste). Check the
+     cards' oracles via Scryfall.
    - EDHREC rank: prefer `<= 300`.
-   - Exclusion: deck cards + block-list (`suggested`) + `liked`.
-4. **Write the file**: either directly (filesystem — write the `current[archLink]` array) or via the server (`POST /mtg/suggestions` — see below). The file is the single source of truth for the suggestions.
-5. **Is the app running?** The app only reads the file at startup. If it is running, the user reloads it (or restarts it) to pick up the new suggestions. There is no restart button in the app.
-
-## The planned way — an LLM agent fills the file
-
-The intended flow is that **an LLM agent** chooses the new suggestions (see the mode skills) and writes them into the file. This is not just an optional shortcut — it is the planned way to refill the app.
-
-An optional convenience script also exists, but it is not the plan:
-
-```bash
-node scripts/start-collection.mjs                    # all decks
-node scripts/start-collection.mjs --arch-link <url>  # one deck
-node scripts/start-collection.mjs --arch-link <url> --count 100
-```
-
-This writes `current[archLink]` in `data/mtg/suggestions.json` with N deck-fitting cards.
-
-## Direct write access via the server (if the app is running)
-
-```bash
-curl -X POST -H "Content-Type: application/json" \
-  -d '{"archLink":"<archidekt-url>","cards":["The Great Henge","Urza'"'"'s Saga"]}' \
-  http://localhost:4173/mtg/suggestions
-```
-
-The answer is `{ "ok": true, "cards": N }`.
-
-For commanders: `POST /mtg/commander-suggestions` with `{ "archLink": "<url>", "cards": [...] }`.
+   - Exclusion: the deck's cards + everything the brief lists. Swiped /
+     liked / disliked items are decided — never re-send them. Unswiped
+     items are already in the pool; re-sending them is pointless (the
+     app dedups by name).
+4. **Show the user the payload** and let them paste it — topbar paste
+   button (or the start card's field when the app is still empty). The
+   import lands live, no reload.
+5. **Repeat** with a fresh payload whenever the user wants more — e.g.
+   when the pool runs dry ("All done").
 
 ## Rules
 
 - **English card names** — the app only loads English cards (via `lang:en`).
-- **No duplicates** — no cards from the block-list (`suggested`), the deck, or `liked`.
-- **Not an empty file** — the file should contain a sensible number of cards (e.g. 100 start suggestions).
-- **No missing cards** — all names must be valid Scryfall card names.
-- **Undo behavior** — the app automatically transfers swiped cards into the block-list (`suggested`) and, when liked, additionally into the saved list (`liked`). On undo, they are transferred back into the current suggestions.
-- **No restart** — the app has no restart button; when all suggestions are swiped, the file must be re-collected by an agent.
-
-## File sources
-
-| File | Purpose |
-| --- | --- |
-| `data/mtg/suggestions.json` | Card suggestions (current) + deck + meta — LLM-filled |
-| `data/mtg/suggested.json` | Block-list (already suggested) — managed by the app |
-| `data/mtg/liked.json` | Saved favorites — managed by the app |
-| `data/mtg/commander-suggestions.json` | Commander suggestions (current) — LLM-filled |
-| `data/mtg/commander-suggested.json` | Suggested commanders — managed by the app |
-| `data/mtg/commander-liked.json` | Liked commanders — managed by the app |
-| `data/pool-snapshot.json` | Scryfall snapshot (candidates, build time) |
-| `scripts/load-deck.mjs` | Loads a deck's card list from an Archidekt URL |
-| `scripts/start-collection.mjs` | Optional convenience: generates the start-collection |
+- **Valid Scryfall names** — every item must be a real card name.
+- **No duplicates** — never re-send deck cards or cards the brief lists
+  as swiped/liked/disliked.
+- **Not too few** — aim for a sensible number of cards (e.g. 100 for a
+  start collection).
+- **No deletes** — an import cannot remove anything; deletions belong to
+  the user's own UI inside the app.
+- **No reload** — pasting lands live; never ask the user to reload.
