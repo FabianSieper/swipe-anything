@@ -17,6 +17,11 @@ import { test, expect, Page } from '@playwright/test';
 import { PickerPage } from './pages/picker.page';
 import { openApp, injectPool } from './helpers';
 
+// The picker's «new group» entry opens the paste dialog, whose title and
+// hint follow the browser language — pinned like the paste/how-to specs so
+// the frame assertions are stable.
+test.use({ locale: 'en-US' });
+
 const SECOND_DECK = 'https://archidekt.com/decks/mono-green-commander';
 const SECOND_DECK_LABEL = 'Mono Green Commander';
 const FIXTURE_DECK = 'https://archidekt.com/decks/test-deck';
@@ -161,5 +166,108 @@ test.describe('Picker', () => {
     });
     await openApp(page, 'geschenke');
     await expect(page.locator('.picker-btn')).toBeVisible();
+  });
+
+  test('the menu carries a new-group entry that opens the create-group frame', async ({ page }) => {
+    await openApp(page);
+    await addSecondDeck(page);
+    await openApp(page);
+
+    const picker = new PickerPage(page);
+    await picker.open();
+    // The action sits below the candidate tiles, labelled in the family
+    // language (mtg → en).
+    await expect(picker.newGroupEntry).toContainText('New group');
+    await picker.openNewGroup();
+
+    // The menu closes; the dialog opens in its create-group frame.
+    await expect(page.locator('.picker-menu.open')).toHaveCount(0);
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
+    await expect(page.locator('.paste-title')).toHaveText('Create a new group');
+    await expect(page.locator('.paste-hint')).toContainText('new deck or person');
+
+    // Escape closes; focus returns to the picker chip the entry lives
+    // behind (not the topbar paste button).
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.activeElement?.classList.contains('picker-btn')),
+      )
+      .toBe(true);
+
+    // The topbar entry still opens the append frame — the create-group
+    // mode never leaks into the next session.
+    await page.locator('[data-paste]').click();
+    await expect(page.locator('.paste-title')).toHaveText('Add suggestions');
+  });
+
+  test('the new-group entry is reachable and activatable with the keyboard', async ({ page }) => {
+    await openApp(page);
+    await addSecondDeck(page);
+    await openApp(page);
+
+    const picker = new PickerPage(page);
+    await picker.open();
+    // Opening lands focus on the active deck; the entry follows the
+    // candidate tiles in the tab order — Tab reaches it, Enter activates
+    // it (the picker's arrow cycle stays within the options; the document
+    // handler ignores Enter outside them, so native activation fires).
+    let onEntry = false;
+    for (let i = 0; i < 6 && !onEntry; i++) {
+      await page.keyboard.press('Tab');
+      onEntry = await page.evaluate(
+        () => document.activeElement?.classList.contains('picker-menu-new') ?? false,
+      );
+    }
+    expect(onEntry).toBe(true);
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
+    await expect(page.locator('.paste-title')).toHaveText('Create a new group');
+  });
+
+  test('the geschenke menu labels the entry in the family language', async ({ page }) => {
+    // Two people: the fixture's Oma Erika plus an injected second person
+    // (an empty meta mirrors auto-registration; the label falls back to
+    // the key) — the picker renders with both.
+    await openApp(page, 'geschenke');
+    await injectPool(page, {
+      family: 'geschenke',
+      feature: '',
+      key: 'second-person',
+      items: ['Book'],
+      extraSections: { meta: {} },
+    });
+    await openApp(page, 'geschenke');
+
+    const picker = new PickerPage(page);
+    await picker.open();
+    // The entry is a family string (geschenke → de); the dialog frame
+    // stays browser-language (pinned en-US here) — two independent
+    // surfaces, pinned in one test.
+    await expect(picker.newGroupEntry).toContainText('Neue Gruppe');
+    await picker.openNewGroup();
+    await expect(page.locator('.paste-title')).toHaveText('Create a new group');
+  });
+});
+
+test.describe('Picker — the create-group frame in a German browser', () => {
+  // The dialog frame follows the browser language (like the rest of the
+  // modal); the picker entry stays a family string (mtg → en).
+  test.use({ locale: 'de-DE' });
+
+  test('the create frame is titled and explained in German', async ({ page }) => {
+    await openApp(page);
+    await addSecondDeck(page);
+    await openApp(page);
+
+    const picker = new PickerPage(page);
+    await picker.open();
+    await expect(picker.newGroupEntry).toContainText('New group');
+    await picker.openNewGroup();
+
+    await expect(page.locator('.paste-title')).toHaveText('Neue Gruppe anlegen');
+    await expect(page.locator('.paste-hint')).toContainText('neues Deck oder eine neue Person');
   });
 });

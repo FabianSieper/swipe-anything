@@ -53,6 +53,8 @@ export interface ModeStrings {
   pickerTitle: string;
   pickerLabel: string;
   pickerAria: string;
+  /** Menu entry that opens the paste dialog in its create-group frame. */
+  pickerNewGroup: string;
   btnSuggestedTitle: string;
   btnMatchesTitle: string;
   btnLikeTitle: string;
@@ -147,6 +149,7 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     pickerTitle: 'Active deck',
     pickerLabel: 'Decks',
     pickerAria: 'Decks',
+    pickerNewGroup: 'New group',
     btnSuggestedTitle: 'Already-suggested cards',
     btnMatchesTitle: 'Liked cards',
     btnLikeTitle: 'Like (→)',
@@ -198,6 +201,7 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     pickerTitle: 'Aktive Person',
     pickerLabel: 'Personen',
     pickerAria: 'Personen',
+    pickerNewGroup: 'Neue Gruppe',
     btnSuggestedTitle: 'Bereits vorgeschlagen',
     btnMatchesTitle: 'Gewünschte Ideen',
     btnLikeTitle: 'Gefallen (→)',
@@ -228,6 +232,13 @@ export interface PasteStrings {
   title: string;
   /** One-line explanation of what pasting does. */
   hint: string;
+  /**
+   * The create-group frame (the picker's «new group» entry, D80c): its own
+   * heading and explanation; the payload handling, placeholder, buttons and
+   * errors stay the shared ones.
+   */
+  newGroupTitle: string;
+  newGroupHint: string;
   /** Textarea placeholder — shows the payload's shape. */
   placeholder: string;
   insertButton: string;
@@ -247,6 +258,9 @@ export const PASTE: Record<'en' | 'de', PasteStrings> = {
   en: {
     title: 'Add suggestions',
     hint: 'Paste the JSON your agent gave you — your items are appended and your swipes are kept. An optional groupContext field sets the group note (it overwrites; if absent, the note stays).',
+    newGroupTitle: 'Create a new group',
+    newGroupHint:
+      'Paste the JSON for a new deck or person — the key in the payload creates the group, and an optional groupContext field sets its note. The group joins the picker beside your existing ones.',
     placeholder: '{"contract": 3, "family": …}',
     insertButton: 'Add',
     closeButton: 'Close',
@@ -269,6 +283,9 @@ export const PASTE: Record<'en' | 'de', PasteStrings> = {
   de: {
     title: 'Vorschläge einfügen',
     hint: 'Füge das JSON ein, das dir dein Agent gegeben hat — deine Items werden ergänzt und deine Swipes bleiben erhalten. Ein optionales groupContext-Feld setzt die Gruppen-Notiz (es überschreibt sie; fehlt das Feld, bleibt die Notiz).',
+    newGroupTitle: 'Neue Gruppe anlegen',
+    newGroupHint:
+      'Füge das JSON für ein neues Deck oder eine neue Person ein — der Key im Payload legt die Gruppe an, ein optionales groupContext-Feld setzt ihre Notiz. Die Gruppe erscheint im Picker neben deinen vorhandenen.',
     placeholder: '{"contract": 3, "family": …}',
     insertButton: 'Einfügen',
     closeButton: 'Schließen',

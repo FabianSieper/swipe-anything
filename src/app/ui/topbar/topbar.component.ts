@@ -94,15 +94,17 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
         <swipe-export />
 
         <!-- Paste entry (D65: next to the copy-ish export button; the start
-             card carries the pre-category entry, D64). The modal it opens
-             owns the keyboard while shown (REQUIREMENTS §6 item 9). -->
+             card carries the pre-category entry, D64). Opens the append
+             frame — the picker's «new group» entry opens the create-group
+             one (D80c). The modal it opens owns the keyboard while shown
+             (REQUIREMENTS §6 item 9). -->
         <button
           class="icon-btn"
           type="button"
           data-paste
           [title]="pasteStrings().buttonTitle"
           [attr.aria-label]="pasteStrings().buttonTitle"
-          (click)="ui.setPasteModalOpen(true)"
+          (click)="ui.openPasteModal('append')"
         ><swipe-icon name="paste" [size]="19" /></button>
 
         <!-- Agenten-Brief (R2b, design §3.4): the read-back entry next to

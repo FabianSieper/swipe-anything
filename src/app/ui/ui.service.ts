@@ -17,6 +17,14 @@ export interface PreviewTarget {
   y: number;
 }
 
+/**
+ * The paste dialog's frame (D80c/D81): `append` adds to the active group
+ * (the topbar entry), `create-group` starts a new one (the picker's
+ * «new group» entry). The payload handling is identical — the frame only
+ * frames the intent (title/hint) and picks the close-time focus target.
+ */
+export type PasteFrame = 'append' | 'create-group';
+
 @Injectable({ providedIn: 'root' })
 export class UiService {
   /* ── panels ─────────────────────────────────────────────────── */
@@ -80,8 +88,23 @@ export class UiService {
   private readonly _pasteModalOpen = signal(false);
   readonly pasteModalOpen = this._pasteModalOpen.asReadonly();
 
-  setPasteModalOpen(open: boolean): void {
-    this._pasteModalOpen.set(open);
+  /**
+   * Which frame the open dialog uses (D80c/D81): the topbar entry appends
+   * to the active group, the picker's «new group» entry creates one. A
+   * property of the trigger, not of the dialog — every open sets it
+   * explicitly, so a stale frame can never leak into the next session.
+   */
+  private readonly _pasteFrame = signal<PasteFrame>('append');
+  readonly pasteFrame = this._pasteFrame.asReadonly();
+
+  /** Opens the dialog in the given frame. */
+  openPasteModal(frame: PasteFrame): void {
+    this._pasteFrame.set(frame);
+    this._pasteModalOpen.set(true);
+  }
+
+  closePasteModal(): void {
+    this._pasteModalOpen.set(false);
   }
 
   /* ── start-up mode-select screen ────────────────────────────── */

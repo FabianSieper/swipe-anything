@@ -7,12 +7,15 @@
  * family-independent — the payload carries its own family — so its strings
  * follow the browser language, like the how-to card.
  *
- * The entry point (D65): the topbar paste button in the app view. The
- * empty start card no longer opens this modal — it fills inline with
- * the same contract (REQUIREMENTS §2 item 5, R2b-3); this modal is the
- * in-app fill path once a group exists. A successful import reveals the
- * imported pool live (category/key switch, D61) and reports inline — the
- * dialog stays open for the next paste of a batch.
+ * The entry points (D65): the topbar paste button in the app view opens
+ * the append frame; the picker menu's «new group» entry (D80c) opens the
+ * same dialog in a create-group frame — its own title/hint, the payload
+ * handling identical. The empty start card no longer opens this modal —
+ * it fills inline with the same contract (REQUIREMENTS §2 item 5,
+ * R2b-3); this modal is the in-app fill path once a group exists. A
+ * successful import reveals the imported pool live (category/key switch,
+ * D61) and reports inline — the dialog stays open for the next paste of
+ * a batch.
  *
  * Accessibility (repo convention like mode-select/zoom): a real dialog
  * (role/aria-modal, focus lands in the textarea, Tab cycles inside),
@@ -54,8 +57,8 @@ type PasteResult =
         aria-modal="true"
         aria-labelledby="paste-modal-title"
       >
-        <h2 class="paste-title" id="paste-modal-title">{{ paste().title }}</h2>
-        <p class="paste-hint">{{ paste().hint }}</p>
+        <h2 class="paste-title" id="paste-modal-title">{{ frame().title }}</h2>
+        <p class="paste-hint">{{ frame().hint }}</p>
         <textarea
           #input
           class="paste-input"
@@ -104,6 +107,24 @@ export class PasteModalComponent {
   readonly paste = computed(() =>
     pasteForLang(typeof navigator === 'object' ? navigator.language : undefined),
   );
+
+  /**
+   * The frame follows the trigger (D80c/D81): the topbar entry appends to
+   * the active group, the picker's «new group» entry creates one. Heading,
+   * explanation and the close-time focus target gather here, so the frame
+   * knowledge lives in one place — placeholder, buttons, outcome and
+   * errors stay the shared strings.
+   */
+  readonly frame = computed(() => {
+    const create = this.ui.pasteFrame() === 'create-group';
+    return {
+      title: create ? this.paste().newGroupTitle : this.paste().title,
+      hint: create ? this.paste().newGroupHint : this.paste().hint,
+      // The trigger gets the focus back on close: the picker chip when the
+      // entry opened the dialog, the topbar paste button otherwise.
+      focusSelector: create ? '.topbar .picker-btn' : '.topbar [data-paste]',
+    };
+  });
 
   readonly resultText = computed(() => {
     const r = this.result();
@@ -177,14 +198,13 @@ export class PasteModalComponent {
     // The import owns the dialog until it settles (see module header) —
     // closing mid-import would hide the outcome and allow a concurrent one.
     if (this.pending()) return;
-    this.ui.setPasteModalOpen(false);
+    this.ui.closePasteModal();
     // Hand focus back to the trigger — deferred one macrotask so Angular
     // has removed the shell's `inert` attribute first: an inert subtree
-    // rejects focus() (the topbar menu defers its focus moves the same way).
-    // The only trigger is the topbar button — the start card fills inline
-    // since R2b-3, so the modal is never open over the start screen.
+    // rejects focus() (the topbar menu defers its focus moves the same
+    // way). Which trigger that is lives in `frame().focusSelector`.
     setTimeout(() => {
-      document.querySelector<HTMLElement>('.topbar [data-paste]')?.focus();
+      document.querySelector<HTMLElement>(this.frame().focusSelector)?.focus();
     }, 0);
   }
 

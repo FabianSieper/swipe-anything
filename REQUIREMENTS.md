@@ -136,6 +136,10 @@ and the WebGL stage must behave identically (§8).
     loaded keys; selection persisted (see §2). The button only renders while
     there is more than one candidate — a single filled pool (the common agent
     case: one deck or one person) shows no picker at all.
+    The menu additionally carries a «New group» entry (D80c) that
+    opens the paste dialog in its create-group frame; since the
+    button stays hidden for a single pool, the topbar paste entry
+    remains the way to the second group.
 11. **Keyboard**: `←`/`→` decide, `Space` zoom (focus caveat: §3.7),
     `Escape` closes zoom/panels/picker/overlay.
 12. **Copy toast** after copying: count of copied items (localized).
@@ -162,14 +166,20 @@ and the WebGL stage must behave identically (§8).
     open one moves focus into it.
 15. **Paste modal (the fill entry)**: the topbar paste icon (D65, next to
     the export button) opens a dialog where the user pastes the agent's
-    JSON payload (§6 item 9). The start card does NOT open this modal — it
-    fills inline (§2 item 5, R2b-3); the modal is the in-app top-bar entry
-    once a group exists. Modal conventions like the category select/zoom:
+    JSON payload (§6 item 9); the picker menu's «New group» entry
+    (D80c) opens the same dialog in a create-group frame — its own
+    title and hint, the payload handling identical — while the topbar
+    entry keeps the append frame. The start card does NOT open this
+    modal — it fills inline (§2 item 5, R2b-3); the modal is the in-app
+    top-bar entry once a group exists. Modal conventions like the
+    category select/zoom:
     `role=dialog` + `aria-modal`, focus lands in the textarea, Tab cycles
-    inside, Escape closes, the shell behind turns inert, global shortcuts
-    stand down (§2 item 4). Strings follow the browser language — the
-    modal is family-independent (the payload carries its own family). The
-    outcome reports inline in a persistent `role=status` live region:
+    inside, Escape closes — focus returns to the trigger (the topbar
+    paste button, or the picker chip when the entry opened the dialog) —
+    the shell behind turns inert, global shortcuts stand down (§2 item 4).
+    Strings follow the browser language — the modal is family-independent
+    (the payload carries its own family). The outcome reports inline in a
+    persistent `role=status` live region:
     success "N added[, M skipped]" clears the textarea for the next paste
     of a batch; errors keep the text for fixing and map the §6 item 9
     codes to de/en strings. While an import is queued/running the dialog

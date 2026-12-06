@@ -6,6 +6,13 @@
  * navigation (arrows / Home / End / Enter / Escape), outside-click to close,
  * and drag-to-scroll. Coordinates with the global keyboard handler through
  * `UiService.pickerMenuOpen` so the app shortcuts stand down while it is open.
+ *
+ * The menu also carries a «new group» entry (D80c): it is an action, not a
+ * candidate — it sits outside the listbox itself (arrow keys stay within
+ * the options; Tab reaches the action) and opens the paste dialog in its
+ * create-group frame. The picker itself stays hidden for a single pool
+ * (§3 item 10), so the topbar paste entry remains the way to the second
+ * group.
  */
 
 import { Component, ElementRef, HostListener, OnDestroy, ViewChild, computed, signal } from '@angular/core';
@@ -40,9 +47,17 @@ import { UiService } from '../ui.service';
         </svg>
       </button>
 
-      <div class="picker-menu" #menu [class.open]="open()" role="listbox" [attr.aria-label]="strings().pickerAria">
+      <div class="picker-menu" #menu [class.open]="open()">
         <div class="picker-menu-label">{{ strings().pickerLabel }}</div>
-        <div class="picker-menu-list" #list>
+        <!-- The listbox owns the candidate options only — the «new group»
+             action below sits outside it, so screen readers never meet a
+             non-option inside listbox context. -->
+        <div
+          class="picker-menu-list"
+          #list
+          role="listbox"
+          [attr.aria-label]="strings().pickerAria"
+        >
           @for (item of items(); track item.key) {
             <button
               class="picker-menu-item"
@@ -65,6 +80,19 @@ import { UiService } from '../ui.service';
             </button>
           }
         </div>
+        <!-- The create-group action (D80c): outside the listbox itself
+             (arrow keys stay within the options; Tab reaches the action),
+             opens the paste dialog's new-group frame instead of
+             switching keys. -->
+        <button
+          class="picker-menu-new"
+          type="button"
+          [attr.tabindex]="open() ? 0 : -1"
+          (click)="onNewGroupClick()"
+        >
+          <span class="picker-menu-new-plus" aria-hidden="true">+</span>
+          <span>{{ strings().pickerNewGroup }}</span>
+        </button>
       </div>
     </div>
   `,
@@ -119,6 +147,17 @@ export class PickerComponent implements OnDestroy {
   onItemClick(key: string): void {
     if (this.dragState?.moved) return;
     this.select(key);
+  }
+
+  /**
+   * The «new group» entry (D80c): closes the menu and opens the paste
+   * dialog in its create-group frame. Same drag suppression as the
+   * candidates — a scroll gesture ending on the entry is not a click.
+   */
+  onNewGroupClick(): void {
+    if (this.dragState?.moved) return;
+    this.setOpen(false);
+    this.ui.openPasteModal('create-group');
   }
 
   /* ── drag to scroll ─────────────────────────────────────────── */
