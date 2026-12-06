@@ -106,17 +106,17 @@ describe('sections', () => {
 
 describe('app state', () => {
   it('defaults on a fresh database', async () => {
-    expect(await getAppState()).toEqual({ id: APP_STATE_ID, schemaVersion: DB_VERSION, seedVersion: null });
+    expect(await getAppState()).toEqual({ id: APP_STATE_ID, schemaVersion: DB_VERSION });
   });
 
-  it('persists and merges the seed version marker', async () => {
-    await putAppState({ seedVersion: 'abc123' });
-    expect((await getAppState()).seedVersion).toBe('abc123');
-    // A later patch must not drop the schema version.
-    await putAppState({ seedVersion: 'def456' });
-    const state = await getAppState();
-    expect(state.seedVersion).toBe('def456');
-    expect(state.schemaVersion).toBe(DB_VERSION);
+  it('persists patches merged over the current record', async () => {
+    // The seed marker field was removed with the seed import (D73) — the
+    // record is just id + schema version now.
+    await putAppState({ schemaVersion: 42 });
+    expect(await getAppState()).toEqual({ id: APP_STATE_ID, schemaVersion: 42 });
+    // A later patch must not drop the record id.
+    await putAppState({ schemaVersion: 43 });
+    expect(await getAppState()).toEqual({ id: APP_STATE_ID, schemaVersion: 43 });
   });
 });
 

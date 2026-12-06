@@ -2,12 +2,12 @@
  * Data service — the app's single source of truth.
  *
  * Browser-only refactor: all user data lives in the browser's IndexedDB
- * (db.ts). The service seeds the database from the shipped seed assets
- * (seed.ts, once per build marker), owns the swipe session, persists every
- * decision as one atomic IndexedDB transaction, fetches card art (server
- * proxy → Scryfall fallback → cache — the proxy goes away in R5) and
- * exposes everything as signals for the UI. UI components delegate all
- * data work here.
+ * (db.ts). The app starts empty (D73 — no seed): every pool is filled
+ * through the paste-import contract (§6 item 9). The service owns the
+ * swipe session, persists every decision as one atomic IndexedDB
+ * transaction, fetches card art (server proxy → Scryfall fallback → cache
+ * — the proxy goes away in R5) and exposes everything as signals for the
+ * UI. UI components delegate all data work here.
  *
  * Data model: every swipe category (see `categories.ts`) resolves to a data
  * family — MTG keyed by Archidekt link, Geschenke keyed by person slug. The
@@ -40,7 +40,6 @@ import type { AppView, DeckMeta, ModeAdapter, PersonMeta } from './adapter';
 import { mtgAdapter } from './mtg-adapter';
 import { geschenkeAdapter } from './geschenke-adapter';
 import { getSection, readSections, writeSections, sectionId, SECTION, type SectionWrite } from './db';
-import { ensureSeeded } from './seed';
 import {
   parsePastePayload,
   mergeImportedItems,
@@ -158,7 +157,8 @@ export class DataService implements OnDestroy {
   /**
    * First-visit detection (REQUIREMENTS.md §2): null while checking, true
    * when no category pool carries a single item (the how-to card shows),
-   * false otherwise. Checked once per page load.
+   * false otherwise. Set once at boot and refreshed after every successful
+   * paste import — a reactive derivation from the real pools (design §4.3).
    */
   private readonly _firstVisit = signal<boolean | null>(null);
   readonly firstVisit = this._firstVisit.asReadonly();
@@ -192,13 +192,6 @@ export class DataService implements OnDestroy {
    * import commit (the K2.3 clobber, residual window).
    */
   private _pendingImports = 0;
-  /**
-   * The one-shot seed import (ensureSeeded), cached PER SERVICE INSTANCE:
-   * load() and checkFirstVisit() both await it, so no pool is ever read
-   * before the database carries the seed. A rejection is cached too — a
-   * broken deploy stays broken until reload instead of retry-storming.
-   */
-  private _seeded: Promise<void> | null = null;
 
   private readonly adapters: Record<Mode, ModeAdapter> = {
     mtg: mtgAdapter,
@@ -393,30 +386,36 @@ export class DataService implements OnDestroy {
   /* ── loading ────────────────────────────────────────────────── */
 
   /**
-   * The one-shot seed import, shared by load() and checkFirstVisit(): no
-   * pool is ever read before the database carries the seed (a fresh
-   * database would otherwise flash an empty-pool first-visit state).
-   * Cached per service instance — see the _seeded field.
-   */
-  private ensureSeededOnce(): Promise<void> {
-    if (!this._seeded) {
-      this._seeded = ensureSeeded(Object.values(this.adapters));
-    }
-    return this._seeded;
-  }
-
-  /**
-   * One-shot first-visit check: reads every registered category's current
-   * section and flags the how-to state when all pools are empty.
-   * Fail open: if the check itself cannot run (seed import or read fails
-   * mid-boot), the flag settles to false — the normal start screen renders,
-   * and a tile click surfaces the real load error. The screen must never
-   * stay in the silent logo-only state.
+   * One-shot boot check: reads every registered category's current section
+   * and flags the how-to state when all pools are empty. The app starts
+   * with an empty database (D73 — no seed import), so a fresh browser
+   * lands on the how-to card by design. Fail open: if the check itself
+   * cannot run (a read fails mid-boot), the flag settles to false — the
+   * normal start screen renders, and a tile click surfaces the real load
+   * error. The screen must never stay in the silent logo-only state.
    */
   async checkFirstVisit(): Promise<void> {
     if (this._firstVisit() !== null) return; // already checked this page load
+    await this.computeFirstVisit();
+  }
+
+  /**
+   * Reads every registered category's current section and sets the flag.
+   * Called once at boot (checkFirstVisit) and after every successful
+   * paste-import commit (design §4.3 — the flag is a REACTIVE derivation
+   * from the real pools, not a stale one-shot: the start card must not
+   * survive a fill, and a no-op import must not dismiss it either).
+   * Swipe persists deliberately do NOT refresh: the start screen is only
+   * ever visible pre-category, and the boot check recomputes on the next
+   * load anyway.
+   *
+   * Fail open: a failed read settles the flag to false — the normal start
+   * screen renders and a tile click surfaces the real load error; the
+   * screen must never stay in the silent logo-only state, nor strand on
+   * the how-to card.
+   */
+  private async computeFirstVisit(): Promise<void> {
     try {
-      await this.ensureSeededOnce();
       // One current-section per registered category — derived from the
       // registry, so a new category is picked up automatically (REQUIREMENTS
       // §2.5, categories.ts extension point). geschenke has no feature knob,
@@ -442,8 +441,6 @@ export class DataService implements OnDestroy {
     const family = this.family();
     this._state.update((s) => ({ ...s, loading: true, error: null }));
     try {
-      await this.ensureSeededOnce();
-      if (gen !== this._loadGen) return; // superseded while seeding
       if (family === 'mtg') {
         await this.loadMtg(gen);
       } else {
@@ -926,11 +923,6 @@ export class DataService implements OnDestroy {
       const gate = this._state();
       if (gate.animating || gate.loading) return { ok: false, error: 'busy' };
 
-      // N5: explicit seed dependency — the one-shot seed import writes the
-      // same sections; awaiting it here keeps the read-modify-write cycle
-      // against the final seeded state.
-      await this.ensureSeededOnce();
-
       // Wait for the latest swipe persist before reading IDB — a persist
       // still committing at read time would otherwise land AFTER the import
       // and overwrite the merged list with pre-import state (K2.3). With
@@ -1032,6 +1024,11 @@ export class DataService implements OnDestroy {
 
       // IDB commit — ONE transaction (current + registration + context).
       await writeSections(writes);
+
+      // Design §4.3: the pools just changed — recompute the first-visit
+      // flag NOW (before the reveal), so the start card's transition keys
+      // off the real state even when the category switch below stands down.
+      await this.computeFirstVisit();
 
       // W2: the user switched category mid-task — the commit stands (IDB
       // is correct), but writing the merge into a DIFFERENT category's

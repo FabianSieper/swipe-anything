@@ -1,7 +1,7 @@
 /**
  * E2E tests — the end-of-pool empty state.
  *
- * Swipes through the whole seed pool (8 cards / 4 gifts) and checks the
+ * Swipes through the whole fixture pools (8 cards / 4 gifts) and checks the
  * empty-state screen: the stack and action buttons disappear, the summary
  * (geschenke only) reports the final counts.
  */

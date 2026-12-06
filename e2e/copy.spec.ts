@@ -67,7 +67,7 @@ test.describe('Copy list', () => {
     await openApp(page);
 
     const stage = new StagePage(page);
-    await stage.like(); // Sol Ring is the first card of the seed deck
+    await stage.like(); // Sol Ring is the first card of the fixture deck
     await expect(stage.progressLabel).toHaveText('1 / 8 cards');
 
     const panel = new PanelPage(page);
@@ -86,7 +86,7 @@ test.describe('Copy list', () => {
     await openApp(page, 'geschenke');
 
     const stage = new StagePage(page);
-    await stage.nope(); // Puzzle is the first gift of the seed person
+    await stage.nope(); // Puzzle is the first gift of the fixture person
     await expect(stage.progressLabel).toHaveText('1 / 4 Ideen');
 
     const panel = new PanelPage(page);

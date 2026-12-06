@@ -47,7 +47,7 @@ test.describe('Cursor ring', () => {
   test('the flat ring rides the empty state card', async ({ page }) => {
     await openApp(page);
 
-    // Swipe through the whole seed pool until the empty state shows.
+    // Swipe through the whole fixture pool until the empty state shows.
     const stage = new StagePage(page);
     for (let i = 1; i <= 8; i++) {
       await page.keyboard.press('ArrowRight');

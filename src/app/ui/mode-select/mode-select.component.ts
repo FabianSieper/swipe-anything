@@ -9,7 +9,9 @@
  * new categories appear here automatically.
  *
  * Accessibility: a real dialog while shown (role/aria-modal, initial focus)
- * that leaves the accessibility tree once dismissed.
+ * that leaves the accessibility tree once dismissed. The paste modal (D64
+ * start-card entry) opens OVER this screen: while it is up, this dialog
+ * turns inert so only one dialog owns the accessibility tree.
  */
 
 import { AfterViewInit, Component, ElementRef, ViewChild, computed } from '@angular/core';
@@ -29,6 +31,7 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
       #dialog
       [class.dismissed]="ui.modeSelectDismissed()"
       [attr.aria-hidden]="ui.modeSelectDismissed() ? 'true' : null"
+      [attr.inert]="ui.pasteModalOpen() && !ui.modeSelectDismissed() ? '' : null"
       [attr.tabindex]="-1"
       role="dialog"
       aria-modal="true"
@@ -40,9 +43,13 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
         </div>
 
         @if (data.firstVisit() === true) {
-          <!-- First visit (REQUIREMENTS.md §2): no pool has data yet — a
-               minimalist how-to card replaces the tiles. The app is inert
-               until a local agent fills it; reloading brings the tiles back. -->
+          <!-- First visit (REQUIREMENTS §2): no pool has data yet — the
+               start card replaces the tiles: a minimal how-to plus the
+               fill entry (D64). The paste modal opens OVER this screen
+               (it renders above the mode-select); a successful import
+               lands live, flips the first-visit flag and dismisses this
+               screen, so the card never survives a successful paste
+               (design §4.3). -->
           <div class="howto-card">
             <h2>{{ howto().title }}</h2>
             <p>{{ howto().hint }}</p>
@@ -50,6 +57,12 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
               <span>{{ howto().agentLabel }}</span>
               <code>GET /__agent</code>
             </div>
+            <button
+              class="howto-paste"
+              type="button"
+              data-paste
+              (click)="openPaste()"
+            >{{ howto().pasteButton }}</button>
           </div>
         } @else if (data.firstVisit() === false) {
           <p class="mode-select-sub">{{ strings().modeSelectSub }}</p>
@@ -107,5 +120,15 @@ export class ModeSelectComponent implements AfterViewInit {
     if (active instanceof HTMLElement) active.blur();
     void this.data.setCategory(id);
     this.ui.dismissModeSelect();
+  }
+
+  /**
+   * The start card's fill entry (D64): opens the paste modal over this
+   * screen (the modal renders above the mode-select, styles.scss). The
+   * screen itself stays up — a failed or cancelled paste returns here; a
+   * successful import dismisses it (paste-modal, design §4.3).
+   */
+  openPaste(): void {
+    this.ui.setPasteModalOpen(true);
   }
 }

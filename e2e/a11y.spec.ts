@@ -9,7 +9,7 @@
  * used to stay focusable while invisible).
  */
 import { test, expect } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, waitForStartScreen, injectPool } from './helpers';
 
 /** True when the focused element is the body or inside `sel`. */
 function focusedInside(page: import('@playwright/test').Page, sel: string): Promise<boolean> {
@@ -21,9 +21,19 @@ function focusedInside(page: import('@playwright/test').Page, sel: string): Prom
 
 test.describe('Focus containment', () => {
   test('the start dialog makes the app shell inert and traps Tab', async ({ page }) => {
+    // Fresh start: the how-to card (D73). Inject a pool and reload so the
+    // test runs on the TILE screen it was written for.
     await page.goto('/');
+    await waitForStartScreen(page);
+    await injectPool(page, {
+      family: 'geschenke',
+      feature: '',
+      key: 'anna',
+      items: [{ name: 'Kerze' }],
+      extraSections: { meta: { name: 'Anna' } },
+    });
+    await page.reload();
     const select = page.locator('.mode-select');
-    // Cold boot imports the seed assets on the way — budget like openApp's.
     await expect(select).toBeVisible({ timeout: 15_000 });
 
     // The shell behind the dialog is inert (no focus, no AT exposure).
@@ -95,7 +105,18 @@ test.describe('Focus containment', () => {
   });
 
   test('picking a tile drops focus so an immediate Space zooms', async ({ page }) => {
+    // Fresh start: the how-to card (D73) — inject a pool so the tiles
+    // (and the geschenke tile this test clicks) are there.
     await page.goto('/');
+    await waitForStartScreen(page);
+    await injectPool(page, {
+      family: 'geschenke',
+      feature: '',
+      key: 'anna',
+      items: [{ name: 'Kerze' }],
+      extraSections: { meta: { name: 'Anna' } },
+    });
+    await page.reload();
     await page.locator('.mode-option[data-category="geschenke"]').click();
 
     // choose() blurs the tile synchronously (REQUIREMENTS §2.1): focus never

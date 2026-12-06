@@ -7,7 +7,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { openApp } from './helpers';
+import { openApp, waitForStartScreen, injectFixturePools } from './helpers';
 
 /** Blocks every WebGL context so the scene takes its degrade path. */
 const BLOCK_WEBGL = () => {
@@ -26,8 +26,12 @@ test.describe('Stage lifecycle', () => {
 
   test('a WebGL failure hides the canvas AND announces itself', async ({ page }) => {
     await page.addInitScript(BLOCK_WEBGL);
+    // Fresh start: the how-to card (D73) — inject the fixture pools so the
+    // mtg-cards tile this test clicks carries data.
     await page.goto('/');
-    // Cold boot imports the seed assets on the way — budget like openApp's.
+    await waitForStartScreen(page);
+    await injectFixturePools(page);
+    await page.reload();
     await expect(page.locator('.mode-select')).toBeVisible({ timeout: 15_000 });
 
     // The degrade path ran: canvas hidden, explicit marker — never silent.

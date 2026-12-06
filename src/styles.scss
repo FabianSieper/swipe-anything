@@ -1533,6 +1533,27 @@ swipe-stage {
   color: var(--ink);
 }
 
+/* The start card's fill entry (D64): the paste modal's ink-pill language,
+   centred under the agent chip — the card's primary action. */
+.howto-paste {
+  display: block;
+  margin: 1.2rem auto 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.55rem 1.5rem;
+  cursor: pointer;
+  transition: background 0.18s var(--ease);
+}
+
+.howto-paste:hover {
+  background: var(--accent-deep);
+}
+
 .mode-select-options {
   display: flex;
   gap: 1.4rem;
@@ -1658,13 +1679,14 @@ swipe-stage {
 /* ── Paste modal (contract 3 fill entry, REQUIREMENTS §6 item 9) ──
    The same paper-and-glass language as the zoom/how-to surfaces. It hides
    via visibility (like .zoom) so the closed dialog leaves the a11y tree
-   and the tab order; z-index sits above the zoom, below the start screen
-   (the two can never be open at once anyway — the topbar is inert under
-   the start dialog). */
+   and the tab order. z-index sits above the zoom AND above the start
+   screen (60): the start card's fill entry opens it over the start screen
+   (D64, design §4.2), while toasts (70) and the error overlay (80) stay
+   on top. */
 .paste-modal {
   position: fixed;
   inset: 0;
-  z-index: 45;
+  z-index: 65;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -9,7 +9,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { resetData, openApp, injectPool } from './helpers';
+import { resetData, openApp, injectPool, waitForStartScreen } from './helpers';
 
 test.use({ locale: 'en-US' });
 
@@ -122,7 +122,7 @@ test.describe('Paste modal', () => {
   test('an import dedupes against the existing pool and reports skipped items', async ({ page }) => {
     // Boot first (the database must exist), then inject the pool.
     await page.goto('/');
-    await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
+    await waitForStartScreen(page);
     await injectPool(page, {
       family: 'geschenke',
       feature: '',
@@ -131,7 +131,7 @@ test.describe('Paste modal', () => {
       extraSections: { meta: {} },
     });
     await openApp(page, 'geschenke');
-    // Select the injected key (the seed's person may be active).
+    // Select the injected key (the fixture person may be active).
     await page.locator('.picker-btn').click();
     await page.locator('.picker-menu-item', { hasText: 'paste-probe' }).click();
 

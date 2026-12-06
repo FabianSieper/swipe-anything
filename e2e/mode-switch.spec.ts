@@ -44,7 +44,7 @@ test.describe('Category switching', () => {
     const topbar = new TopbarPage(page);
     await topbar.switchTo('mtg-commanders');
 
-    // The commanders pool loads (5 commander suggestions in the seed).
+    // The commanders pool loads (5 commander suggestions in the fixture).
     await expect(page.locator('.progress-label')).toHaveText('0 / 5 cards');
     await expect(topbar.categoryButton).toContainText('MTG Commanders');
   });

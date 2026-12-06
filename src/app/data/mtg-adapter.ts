@@ -7,7 +7,7 @@
  * the export/`disliked` semantics depend on that, §6.6).
  */
 
-import type { AppView, ModeAdapter, SeedImport } from './adapter';
+import type { AppView, ModeAdapter } from './adapter';
 import type { SwipeItem } from '../core/model/item';
 import { itemName, normalizeName } from '../core';
 import { SECTION, type SectionWrite } from './db';
@@ -18,23 +18,6 @@ import type { PasteImportErrorCode } from './paste-import';
  */
 export const mtgAdapter: ModeAdapter = {
   id: 'mtg',
-
-  seedImports(): SeedImport[] {
-    // The base suggestions.json carries the per-feature card pool plus the
-    // SHARED deck/meta lists (feature ''); the commander file contributes
-    // only its card pool (its own deck/meta fields ship empty and are
-    // intentionally not imported).
-    return [
-      { file: 'mtg/suggestions.json', feature: 'cards', section: SECTION.current, field: 'current' },
-      { file: 'mtg/suggestions.json', feature: '', section: SECTION.deck, field: 'deck' },
-      { file: 'mtg/suggestions.json', feature: '', section: SECTION.meta, field: 'meta' },
-      { file: 'mtg/commander-suggestions.json', feature: 'commanders', section: SECTION.current, field: 'current' },
-      { file: 'mtg/suggested.json', feature: 'cards', section: SECTION.suggested, field: 'suggested' },
-      { file: 'mtg/liked.json', feature: 'cards', section: SECTION.liked, field: 'liked' },
-      { file: 'mtg/commander-suggested.json', feature: 'commanders', section: SECTION.suggested, field: 'suggested' },
-      { file: 'mtg/commander-liked.json', feature: 'commanders', section: SECTION.liked, field: 'liked' },
-    ];
-  },
 
   buildWrites(app: AppView): SectionWrite<SwipeItem[]>[] {
     const key = app.archLink;

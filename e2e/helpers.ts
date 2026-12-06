@@ -4,11 +4,13 @@
  * The app shows a full-screen category-select on boot (REQUIREMENTS.md §2)
  * and keeps ALL user data in the browser (IndexedDB — src/app/data/db.ts):
  * every swipe persists locally, and the server's data files are stale for
- * the app since the browser-only switch (R1b). So tests must (a) dismiss
- * the start screen and (b) shape the browser database between phases:
- * clearPools / injectPool / readSection operate on IndexedDB directly.
- * resetData is kept ONLY for the pure-API specs (the server stays up until
- * R5).
+ * the app since the browser-only switch (R1b). The app also starts EMPTY
+ * (D73 — no auto-seed): a fresh context lands on the how-to card, so tests
+ * that need pools must (a) inject them into the browser database and
+ * (b) dismiss the start screen. clearPools / injectPool / readSection
+ * operate on IndexedDB directly; injectFixturePools restores the old
+ * seed-equivalent content openApp relies on. resetData is kept ONLY for
+ * the pure-API specs (the server stays up until R5).
  */
 
 import { Page, APIRequestContext, BrowserContext, expect } from '@playwright/test';
@@ -37,9 +39,8 @@ export async function resetData(request: APIRequestContext): Promise<void> {
  *
  * - `family` (e.g. 'mtg'): only records whose section id starts with
  *   `family|` are deleted; without it, every section record goes.
- * - The app state record (the seed marker) is deliberately KEPT: the app
- *   still considers itself seeded and stays in No-Seed mode (empty pools,
- *   no re-import).
+ * - The app state record is deliberately KEPT — it is inert since the
+ *   seed removal (D73); clearing pools only empties the pools.
  *
  * Prerequisite: the app has booted at least once (openApp, or goto and
  * wait for the start screen) — the database must exist. When it does not
@@ -253,16 +254,96 @@ export async function installClipboardHook(page: Page): Promise<void> {
 }
 
 /**
- * Open the app, pick a swipe category on the start screen and wait until the
- * session has loaded (the progress label shows a non-zero total).
+ * Waits until the start screen has SETTLED — how-to card or category
+ * tiles. While the boot check is in flight the screen shows the logo
+ * only; once settled, the database exists, so injectPool/clearPools can
+ * run (their versionless open needs the app's versioned upgrade to have
+ * created the stores — F2-B).
+ */
+export async function waitForStartScreen(page: Page): Promise<void> {
+  await expect(page.locator('.mode-select')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.howto-card, .mode-option').first()).toBeVisible({ timeout: 15_000 });
+}
+
+/**
+ * Injects the seed-equivalent fixture pools (D73: the app no longer
+ * auto-seeds — a fresh context starts empty on the how-to card).
+ *
+ * The content mirrors the old shipped seed 1:1, so every content-
+ * dependent premise of the pre-seed era holds: Sol Ring first among the
+ * 8 MTG cards ("1 / 8 cards"), Puzzle first among Oma Erika's 4 gifts
+ * ("1 / 4 Ideen"), the picker's "Test Deck" label, the given "Buch".
+ */
+export async function injectFixturePools(page: Page): Promise<void> {
+  const deck = 'https://archidekt.com/decks/test-deck';
+  await injectPool(page, {
+    family: 'mtg',
+    feature: 'cards',
+    key: deck,
+    items: [
+      'Sol Ring',
+      'Counterspell',
+      'Lightning Bolt',
+      'Birds of Paradise',
+      'Thought Erasure',
+      'Path to Exile',
+      'Rhystic Study',
+      'Swords to Plowshares',
+    ],
+    extraSections: {
+      deck: ['Mountain', 'Forest', 'Island', 'Plains', 'Swamp'],
+      meta: { name: 'Test Deck', commander: "Atraxa, Praetors' Voice", colors: ['G', 'W', 'U', 'B'] },
+    },
+  });
+  await injectPool(page, {
+    family: 'mtg',
+    feature: 'commanders',
+    key: deck,
+    items: [
+      "Atraxa, Praetors' Voice",
+      'Kenrith, the Returned King',
+      'Yurlok of Scorch Thrash',
+      'The Ur-Dragon',
+      'Prossh, Skyraider of Kher',
+    ],
+  });
+  await injectPool(page, {
+    family: 'geschenke',
+    feature: '',
+    key: 'oma-erika',
+    items: [
+      { name: 'Puzzle', description: '1000 Teile, Landschaft' },
+      { name: 'Wolldecke', description: 'Handgemacht, warm' },
+      { name: 'Grüner Tee', description: 'Lossen Blatttee' },
+      { name: 'Fotobuch', description: 'Familiendie 2026' },
+    ],
+    extraSections: {
+      meta: { name: 'Oma Erika', occasion: 'Geburtstag', budget: 50 },
+      given: [{ name: 'Buch' }],
+    },
+  });
+}
+
+/**
+ * Open the app with the fixture pools injected, pick a swipe category on
+ * the start screen and wait until the session has loaded (the progress
+ * label shows a non-zero total).
+ *
+ * The app starts EMPTY (D73): a fresh context lands on the how-to card.
+ * This helper waits for the start screen to settle (the database exists),
+ * injects the fixtures and reloads once — the app then reads them and
+ * shows the tiles. Budgets match the old cold-boot seed import: the two
+ * fast boots replace one slow seeded boot.
  */
 export async function openApp(page: Page, category: Category = 'mtg-cards'): Promise<void> {
   await page.goto('/');
+  await waitForStartScreen(page);
+  await injectFixturePools(page);
+  await page.reload();
 
   const select = page.locator('.mode-select');
-  // Cold boot imports the seed assets on the way (~6 s headless) — budget
-  // like the progress-label wait below, not the 5 s expect default.
   await expect(select).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
   await page.locator(`.mode-option[data-category="${category}"]`).click();
   await expect(select).toBeHidden();
 

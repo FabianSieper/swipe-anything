@@ -52,24 +52,32 @@ and the WebGL stage must behave identically (§8).
    candidates); otherwise the app falls back to a key that does — a stale or
    emptied selection never leaves the session without a pool.
 4. While the modal/menu owns keys, global shortcuts are suppressed.
-5. **First visit**: when no category pool carries a single item (checked
-   once per page load across every registered category's `current` section
-   in the browser database — derived from the registry, so new categories
-   are detected automatically), the start screen shows a minimalist how-to
-   card instead of the category tiles — wider than a card, centred,
-   app-like paper styling, not swipable, and a ring surface for the cursor
-   ring. It names the agent entry point (`GET /__agent`) and follows the
-   browser language (de/en). *Transition note (R1b):* the how-to still
-   advertises the HTTP agent contract, but filling through it no longer
-   reaches the app — browser data is filled through the paste-import
-   contract (contract 3, §6 item 9, R2a); the card copy is corrected in
-   R4.4, and the misleading text is accepted until then. While the
-   one-shot check is in flight the screen shows the logo only — no tiles,
-   no how-to, no overlay flash. The start screen survives boot errors: a
-   broken default category never covers the tiles (the error overlay only
-   appears once the user is inside the app), so a partially-filled app stays
-   reachable. The app becomes usable once an agent fills a pool and the
-   paste lands live in the browser (§6 item 9).
+5. **First visit / empty start** (D73): the app ships with NO seed — a
+   fresh browser starts with empty pools, so the how-to card is the
+   normal start state until a pool is filled. When no category pool
+   carries a single item (derived from the registry across every
+   registered category's `current` section in the browser database, so
+   new categories are detected automatically), the start screen shows
+   the how-to card instead of the category tiles — wider than a card,
+   centred, app-like paper styling, not swipable, and a ring surface for
+   the cursor ring. The card names the agent entry point
+   (`GET /__agent`), follows the browser language (de/en) and carries
+   the **fill entry** (D64): a paste button opening the paste modal
+   (contract 3, §6 item 9) over the start screen — the start dialog
+   turns inert while the modal is up; a successful import dismisses the
+   start screen and lands on the imported pool (design §4.3), a failed
+   or cancelled paste returns to the card. The condition is a
+   **reactive derivation from the real pools** (design §4.3): computed
+   at boot and refreshed after every successful paste import — not a
+   one-shot flag. While the boot check is in flight the screen shows
+   the logo only — no tiles, no how-to, no overlay flash. The start
+   screen survives boot errors: a broken default category never covers
+   the tiles (the error overlay only appears once the user is inside
+   the app), so a partially-filled app stays reachable. The app becomes
+   usable once a pool is filled through the paste contract. *Transition
+   note (R1b):* the card still advertises the HTTP agent contract and
+   "reload this page", but filling through it no longer reaches the
+   app — the copy is corrected in R4.4 and accepted until then.
 
 ## 3. Swipe session (all categories)
 
@@ -154,8 +162,8 @@ and the WebGL stage must behave identically (§8).
     menus keep their buttons out of the tab order (`tabindex="-1"`), the
     open one moves focus into it.
 15. **Paste modal (the fill entry)**: the topbar paste icon (D65, next to
-    the export button; the start card carries the pre-category entry in
-    R2a-3, D64) opens a dialog where the user pastes the agent's JSON
+    the export button; the start card carries the pre-category entry,
+    D64) opens a dialog where the user pastes the agent's JSON
     payload (§6 item 9). Modal conventions like the category select/zoom:
     `role=dialog` + `aria-modal`, focus lands in the textarea, Tab cycles
     inside, Escape closes, the shell behind turns inert, global shortcuts
@@ -173,16 +181,16 @@ and the WebGL stage must behave identically (§8).
 1. Data lives in the **browser's IndexedDB** (database `swipe-anything`:
    `sections` store — one record per `family|feature|section` holding a
    key→value map; `assets` store for image blobs; a single `state` record
-   with schema + seed marker). The shipped seed (`data/seed/` → build asset
-   `/seed/`) is imported on the first run and re-imported whenever its
-   content-hash marker changes — merge-safe **per key**: existing keys
-   always win, the seed only adds new ones (D33). Consequences (D33): a
-   seed change to an already-present key does not take effect (wipe the
-   browser data to re-seed from scratch), and a key deleted via the
-   delete-UI can reappear when a later seed update arrives. The old
-   `data/<family>/*.json` files are legacy operation until R5;
-   `POST /__test/reset` restores them but no longer affects the app.
-   Schemas: see README §Data files.
+   with the schema version). **No seed import (D73):** the app ships with
+   empty pools — a fresh browser starts on the how-to card (§2 item 5)
+   and every key is filled through the paste contract. The `data/seed/`
+   directory survives ONLY as the server-side fixture for
+   `POST /__test/reset` (the pure-API specs rely on it) and goes away
+   with the legacy server at R5. The app-state seed marker was removed
+   without a DB version bump — records written by older versions keep
+   the inert field. The old `data/<family>/*.json` files are legacy
+   operation until R5; `POST /__test/reset` restores them but no longer
+   affects the app. Schemas: see README §Data files.
 2. **Geschenke item model & group context** (D74/D75): a geschenke item is
    an object — `id` (the dedup key; required unless `name` is set, may
    equal the name), `name` (the card display text; falls back to `id`),
@@ -275,11 +283,12 @@ and the WebGL stage must behave identically (§8).
 > against the server files but is inert for the app.
 >
 > **Deliberate change (R1b, D35):** the app's IDB write path stores raw
-> state — the old POST-handler normalisation (trim, case-insensitive
+> state — the old POST-handler normalization (trim, case-insensitive
 > dedup, name-drop, field-strip) has no counterpart, so duplicate and
 > whitespace variants of an item survive in the database. Data hygiene
 > arrives with the paste-import contract (R2a, contract 3, item 9), which
-> normalises and dedups on import; the seed is curated.
+> normalizes and dedups on import; the hand-curated seed it replaces is
+> gone with D73.
 
 1. **Self-describing**: `GET /__agent` returns a machine-readable manifest
    (categories, key fields, endpoints, item schema, workflow, persistence).
@@ -296,7 +305,7 @@ and the WebGL stage must behave identically (§8).
    meta supplies a name); existing deck lists/meta are never touched.
 3. **Rich items & media**: geschenke items are objects with optional
    `description`, `tags`, `image`, `icon` and `price` (everything besides
-   `name` optional); the fields survive normalisation on the way into
+   `name` optional); the fields survive normalization on the way into
    `suggested`/`liked`, so agent-attached data persists across swipes and
    reloads. Geschenke suggestions POSTs accept an optional `meta` object
    (name/occasion/budget/…) merged into the person meta. Images upload as
@@ -323,8 +332,8 @@ and the WebGL stage must behave identically (§8).
    superseded closes its connection instead of deadlocking the upgrade.
 5. **User-facing surface**: the HTTP contract has no UI and stays inert
    for the app (R5). The one deliberate agent-facing surface is the paste
-   entry — a user-operated dialog (topbar button D65; start card D64 in
-   R2a-3, §3.15) carrying the agent's payload; beyond it, no agent machinery
+   entry — a user-operated dialog (topbar button D65; start card D64,
+   §3.15) carrying the agent's payload; beyond it, no agent machinery
    in the UI.
 6. **Export**: `GET /__agent/export?category=<id>&key=<k>&list=<unswiped|swiped|liked|disliked>&format=<json|csv>`
    returns one list of the active key. The lists mirror the pool rules:
@@ -416,9 +425,10 @@ and the WebGL stage must behave identically (§8).
    active view — items surface on the next load/switch. Data stays safe;
    the paste modal sidesteps this: it locks its close while an import is
    queued/running (§3.15), so a second concurrent import cannot be started
-   from the UI. *Transition note (R2a):* the data/logic core (R2a-1) and
-   the paste modal with its a11y + localized strings (R2a-2) have landed;
-   the agent brief (the output half) is R2b.
+   from the UI. *Transition note (R2a):* the data/logic core (R2a-1), the
+   paste modal with its a11y + localized strings (R2a-2) and the empty
+   start with the start card's fill entry (R2a-3) have landed; the agent
+   brief (the output half) is R2b.
 
 ## 7. Non-goals
 
@@ -439,10 +449,12 @@ and the WebGL stage must behave identically (§8).
   renders in both engines, or a WebGL failure is flagged explicitly via
   `html[data-scene="unavailable"]`) — against `serve.mjs` + built app.
   App-facing specs run against the **browser-local IndexedDB**: every test
-  gets a fresh context (fresh database, auto-seeded from `/seed/`), pools
+  gets a fresh context (fresh database — the app starts empty, D73), pools
   are injected and wiped through the IDB helpers (`injectPool` /
-  `clearPools` / `readSection`), and the server reset (`POST
-  /__test/reset`) serves only the API specs that test the legacy contract.
+  `clearPools` / `readSection`; `openApp` injects the seed-equivalent
+  fixtures so content-dependent premises hold), and the server reset
+  (`POST /__test/reset`) serves only the API specs that test the legacy
+  contract.
   The topbar export-menu E2E stays `test.skip` until step 2.3 (D29/D34):
   the menu currently serves stale server data, and the coverage it forgoes
   (download filenames, keyboard stand-down, CSV) returns with the

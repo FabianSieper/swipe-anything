@@ -3,11 +3,10 @@
  *
  * Browser-only refactor: adapters no longer talk HTTP. They translate the
  * plain `AppView` (the object projection of the app state) into IndexedDB
- * section writes (`buildWrites`) and describe how their family's seed files
- * map onto sections (`seedImports`). The persistence mechanics (one
- * transaction, seed marker) live in db.ts/seed.ts; everything family-
- * specific (MTG strings vs. gift objects, disjoint suggested/liked, shared
- * deck/meta lists) lives here (D30).
+ * section writes (`buildWrites`). The persistence mechanics (one
+ * transaction) live in db.ts; everything family-specific (MTG strings vs.
+ * gift objects, disjoint suggested/liked, shared deck/meta lists) lives
+ * here (D30).
  */
 
 import type { SwipeItem } from '../core/model/item';
@@ -59,27 +58,11 @@ export interface AppView {
 }
 
 /**
- * One seed-file extraction: which field of which seed file (relative to the
- * seed root, e.g. `mtg/suggestions.json`) feeds which section of which
- * feature. `feature` is '' for sections shared across a family's features
- * (MTG deck/meta); `field` is the JSON field inside the seed file (always
- * equal to the section name in the shipped seeds).
- */
-export interface SeedImport {
-  file: string;
-  feature: string;
-  section: string;
-  field: string;
-}
-
-/**
- * Mode adapter — defines how a mode seeds, persists and formats its data.
+ * Mode adapter — defines how a mode persists and formats its data.
  */
 export interface ModeAdapter {
   /** Family id ('mtg' | 'geschenke') — doubles as the sections-store family. */
   id: string;
-  /** The family's seed files and the sections they fill. */
-  seedImports(): SeedImport[];
   /**
    * The app state projected onto IndexedDB section writes for the active
    * key. One swipe decision updates current+suggested+liked — the caller

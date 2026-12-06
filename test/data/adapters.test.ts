@@ -7,9 +7,8 @@ import type { AppView } from '../../src/app/data/adapter';
 
 /**
  * Adapter unit tests (R1b): adapters no longer talk HTTP — they translate
- * the AppView into IndexedDB section writes (buildWrites) and map the
- * shipped seed files onto sections (seedImports). Picker helpers are pure
- * and stay as they were.
+ * the AppView into IndexedDB section writes (buildWrites). Picker helpers
+ * are pure and stay as they were.
  */
 
 /** Builds an empty AppView, overridden per test. */
@@ -38,19 +37,6 @@ describe('MTG Adapter', () => {
   it('has the correct id and storage key', () => {
     expect(mtgAdapter.id).toBe('mtg');
     expect(STORAGE_KEYS.mtgDeck).toBe('swipe-mtg-deck');
-  });
-
-  it('seedImports maps every shipped seed file onto its sections', () => {
-    expect(mtgAdapter.seedImports()).toEqual([
-      { file: 'mtg/suggestions.json', feature: 'cards', section: SECTION.current, field: 'current' },
-      { file: 'mtg/suggestions.json', feature: '', section: SECTION.deck, field: 'deck' },
-      { file: 'mtg/suggestions.json', feature: '', section: SECTION.meta, field: 'meta' },
-      { file: 'mtg/commander-suggestions.json', feature: 'commanders', section: SECTION.current, field: 'current' },
-      { file: 'mtg/suggested.json', feature: 'cards', section: SECTION.suggested, field: 'suggested' },
-      { file: 'mtg/liked.json', feature: 'cards', section: SECTION.liked, field: 'liked' },
-      { file: 'mtg/commander-suggested.json', feature: 'commanders', section: SECTION.suggested, field: 'suggested' },
-      { file: 'mtg/commander-liked.json', feature: 'commanders', section: SECTION.liked, field: 'liked' },
-    ]);
   });
 
   it('buildWrites returns no writes without an active key', () => {
@@ -126,16 +112,6 @@ describe('Geschenke Adapter', () => {
   it('has the correct id and storage key', () => {
     expect(geschenkeAdapter.id).toBe('geschenke');
     expect(STORAGE_KEYS.geschenkePerson).toBe('swipe-geschenke-person');
-  });
-
-  it('seedImports maps every shipped seed file onto its sections', () => {
-    expect(geschenkeAdapter.seedImports()).toEqual([
-      { file: 'geschenke/suggestions.json', feature: '', section: SECTION.current, field: 'current' },
-      { file: 'geschenke/suggestions.json', feature: '', section: SECTION.given, field: 'given' },
-      { file: 'geschenke/suggestions.json', feature: '', section: SECTION.meta, field: 'meta' },
-      { file: 'geschenke/suggested.json', feature: '', section: SECTION.suggested, field: 'suggested' },
-      { file: 'geschenke/liked.json', feature: '', section: SECTION.liked, field: 'liked' },
-    ]);
   });
 
   it('buildWrites returns no writes without an active key', () => {

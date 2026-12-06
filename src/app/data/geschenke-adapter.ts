@@ -7,7 +7,7 @@
  * this on every write; the client now does it in buildWrites, D35).
  */
 
-import type { AppView, ModeAdapter, SeedImport } from './adapter';
+import type { AppView, ModeAdapter } from './adapter';
 import type { SwipeItem, SwipeItemObject } from '../core/model/item';
 import { itemName, itemIdentity, normalizeName } from '../core';
 import { SECTION, type SectionWrite } from './db';
@@ -36,17 +36,6 @@ function isLiked(app: AppView, gift: SwipeItem): boolean {
  */
 export const geschenkeAdapter: ModeAdapter = {
   id: 'geschenke',
-
-  seedImports(): SeedImport[] {
-    // All sections are feature-less (''): geschenke has no feature knob.
-    return [
-      { file: 'geschenke/suggestions.json', feature: '', section: SECTION.current, field: 'current' },
-      { file: 'geschenke/suggestions.json', feature: '', section: SECTION.given, field: 'given' },
-      { file: 'geschenke/suggestions.json', feature: '', section: SECTION.meta, field: 'meta' },
-      { file: 'geschenke/suggested.json', feature: '', section: SECTION.suggested, field: 'suggested' },
-      { file: 'geschenke/liked.json', feature: '', section: SECTION.liked, field: 'liked' },
-    ];
-  },
 
   buildWrites(app: AppView): SectionWrite<SwipeItem[]>[] {
     const key = app.personKey;

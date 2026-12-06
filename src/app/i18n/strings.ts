@@ -75,6 +75,8 @@ export interface HowToStrings {
   title: string;
   hint: string;
   agentLabel: string;
+  /** The start card's fill entry (D64): opens the paste modal. */
+  pasteButton: string;
 }
 
 export const HOWTO: Record<'en' | 'de', HowToStrings> = {
@@ -82,11 +84,13 @@ export const HOWTO: Record<'en' | 'de', HowToStrings> = {
     title: 'Nothing to swipe yet',
     hint: 'Ask your local AI agent to fill this app — it discovers everything it needs on its own. After it filled the app, reload this page.',
     agentLabel: 'Agent entry point',
+    pasteButton: 'Paste JSON',
   },
   de: {
     title: 'Noch nichts zum Swipen',
     hint: 'Bitte deinen lokalen KI-Agenten, diese App zu füllen — er findet alles selbstständig. Danach diese Seite neu laden.',
     agentLabel: 'Agent-Einstieg',
+    pasteButton: 'JSON einfügen',
   },
 };
 

@@ -12,7 +12,7 @@
  * Stores:
  * - sections: keyed container records (current/deck/given/suggested/liked/meta)
  * - assets:   image blobs keyed by asset id (agent image imports land here)
- * - state:    single 'app' record — schema version + seed version marker
+ * - state:    single 'app' record — schema version
  *
  * Versioning: bump DB_VERSION and extend the upgrade path. When another
  * tab requests a higher version, this connection closes instead of
@@ -78,12 +78,15 @@ export interface AssetRecord {
   contentType: string;
 }
 
-/** The single app-state record. */
+/**
+ * The single app-state record. The seed marker field (`seedVersion`) was
+ * removed with the seed import (D73) — records written by older versions
+ * still carry it; the extra field is inert and needs no migration (no DB
+ * version bump).
+ */
 export interface AppStateRecord {
   id: string;
   schemaVersion: number;
-  /** Seed marker of the last successful seed import; null until seeded. */
-  seedVersion: string | null;
 }
 
 interface SwipeDb extends DBSchema {
@@ -245,7 +248,7 @@ export async function writeSections<T>(writes: SectionWrite<T>[]): Promise<void>
 export async function getAppState(): Promise<AppStateRecord> {
   const db = await openDatabase();
   const existing = await db.get(STATE_STORE, APP_STATE_ID);
-  return existing ?? { id: APP_STATE_ID, schemaVersion: DB_VERSION, seedVersion: null };
+  return existing ?? { id: APP_STATE_ID, schemaVersion: DB_VERSION };
 }
 
 /**

@@ -13,7 +13,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { resetData, openApp, injectPool, readSection } from './helpers';
+import { resetData, openApp, injectPool, readSection, waitForStartScreen } from './helpers';
 
 /** Minimal real PNG (8-byte signature is enough for a serve round-trip). */
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
@@ -103,9 +103,10 @@ test.describe('Agent rich items', () => {
 
     // Boot first (the database must exist), then inject the person. An
     // empty meta entry makes the key a picker candidate whose label falls
-    // back to the key. A cold boot seeds on the way — budget like openApp's.
+    // back to the key. The fresh start shows the how-to card (D73) — once
+    // settled, the database exists and the injection can run.
     await page.goto('/');
-    await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
+    await waitForStartScreen(page);
     await injectPool(page, {
       family: 'geschenke',
       feature: '',
@@ -135,7 +136,7 @@ test.describe('Agent rich items', () => {
   test('a swipe keeps the rich fields end to end', async ({ page }) => {
     // Boot first (the database must exist), then inject the person.
     await page.goto('/');
-    await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
+    await waitForStartScreen(page);
     await injectPool(page, {
       family: 'geschenke',
       feature: '',

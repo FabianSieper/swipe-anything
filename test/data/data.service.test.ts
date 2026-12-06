@@ -7,9 +7,7 @@ import { STRINGS } from '../../src/app/i18n/strings';
 import {
   closeDatabase,
   DB_NAME,
-  getAppState,
   getSection,
-  putAppState,
   putSection,
   SECTION,
 } from '../../src/app/data/db';
@@ -18,50 +16,62 @@ import {
  * DataService unit tests — browser-only data layer (R1b).
  *
  * Pools live in IndexedDB (fake-indexeddb via vitest setupFiles), so tests
- * seed sections directly (putSection) and assert persisted state by reading
- * sections back. Fetch is faked ONLY for the seed marker: a matching
- * `seedVersion` makes ensureSeeded short-circuit, so the data paths never
- * touch the network. The seed-import describe exercises the import itself.
+ * shape sections directly (putSection) and assert persisted state by
+ * reading sections back. The app starts with an EMPTY database (D73 — the
+ * seed import is gone); fetch is faked only for the card-data lookups.
  *
  * Timer trap (design §10 F1-B): fake-indexeddb schedules via `setImmediate`.
  * The DEFAULT `vi.useFakeTimers()` fakes setImmediate too and every IDB
  * operation would hang — so fake timers only fake setTimeout/clearTimeout/Date.
  * Fire-and-forget persists are drained with real setImmediate turns
- * (drainIdb), never with microtask flushes. The three describes without
- * timer paths (seed import, first-visit, stored-key fallback) deliberately
- * run with REAL timers — the restriction only matters where fake timers are
- * installed at all.
+ * (drainIdb), never with microtask flushes. The describes without timer
+ * paths (first-visit, stored-key fallback) deliberately run with REAL
+ * timers — the restriction only matters where fake timers are installed
+ * at all.
  */
 
 /**
- * writeSections spy — default: the REAL implementation (pass-through). The
- * persist-failure tests flip it to reject once, then re-arm. Needed because
- * ESM exports are read-only and cannot be spied on directly. `real` holds
- * the actual implementation once the mock factory has run — vi.hoisted keeps
- * the holder above the imports, because the factory executes during the
- * import phase (a plain top-level `let` would hit its TDZ).
+ * db spies — default: the REAL implementations (pass-through). The
+ * persist-failure tests flip writeSections to reject once; the first-visit
+ * fail-open test flips getSection. Needed because ESM exports are read-only
+ * and cannot be spied on directly. `real`/`realGetSection` hold the actual
+ * implementations once the mock factory has run — vi.hoisted keeps the
+ * holder above the imports, because the factory executes during the import
+ * phase (a plain top-level `let` would hit its TDZ).
  */
 const dbSpy = vi.hoisted(() => ({
   writeSections: vi.fn(),
+  getSection: vi.fn(),
   real: null as null | ((writes: unknown[]) => Promise<void>),
+  realGetSection: null as null | ((...args: unknown[]) => Promise<unknown>),
 }));
 
 vi.mock('../../src/app/data/db', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/app/data/db')>();
   dbSpy.real = actual.writeSections as unknown as (writes: unknown[]) => Promise<void>;
   dbSpy.writeSections.mockImplementation(actual.writeSections);
-  return { ...actual, writeSections: dbSpy.writeSections };
+  dbSpy.realGetSection = actual.getSection as unknown as (
+    ...args: unknown[]
+  ) => Promise<unknown>;
+  dbSpy.getSection.mockImplementation(actual.getSection as never);
+  return {
+    ...actual,
+    writeSections: dbSpy.writeSections,
+    getSection: dbSpy.getSection,
+  };
 });
 
-/** Re-arm the pass-through before every test (a previous one may have left
+/** Re-arm the pass-throughs before every test (a previous one may have left
  *  a one-shot rejection queued) and reset the call log after. The global
  *  unstub also catches a copy test failing mid-body (its navigator stub
  *  would otherwise leak into the following tests). */
 beforeEach(() => {
   dbSpy.writeSections.mockImplementation(dbSpy.real!);
+  dbSpy.getSection.mockImplementation(dbSpy.realGetSection as never);
 });
 afterEach(() => {
   dbSpy.writeSections.mockReset();
+  dbSpy.getSection.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -82,26 +92,20 @@ interface RecordedRequest {
   url: string;
 }
 
-/** The seed marker every pre-seeded database carries (mockFetch default). */
-const MARKER = 'test-marker';
-
 const DECK = 'https://archidekt.com/decks/1';
 const DECK2 = 'https://archidekt.com/decks/2';
 const DECK3 = 'https://archidekt.com/decks/3';
 
 /**
- * Fetch mock for the seed assets: `/seed/seed-version.json` always answers
- * with `seedVersion`; `routes` optionally serves seed files (URL → JSON).
- * Everything else 404s. Records every request URL.
+ * Fetch mock for the card-data lookups (server proxy / Scryfall): `routes`
+ * serves canned bodies (URL → JSON). Everything else 404s. Records every
+ * request URL.
  */
-function mockFetch(routes: Record<string, unknown> = {}, seedVersion = MARKER): RecordedRequest[] {
+function mockFetch(routes: Record<string, unknown> = {}): RecordedRequest[] {
   const requests: RecordedRequest[] = [];
   globalThis.fetch = (async (input: any) => {
     const url = String(input);
     requests.push({ url });
-    if (url === '/seed/seed-version.json') {
-      return { ok: true, status: 200, json: async () => ({ seedVersion }) };
-    }
     const body = routes[url];
     if (body !== undefined) {
       return { ok: true, status: 200, json: async () => body };
@@ -166,7 +170,6 @@ async function seedMtg(
     meta?: Record<string, unknown>;
   } = {},
 ): Promise<void> {
-  await putAppState({ seedVersion: MARKER });
   await putSection({ family: 'mtg', feature: 'cards', section: SECTION.current, data: overrides.current ?? MTG_CURRENT });
   await putSection({ family: 'mtg', feature: 'cards', section: SECTION.suggested, data: overrides.suggested ?? MTG_SUGGESTED });
   await putSection({ family: 'mtg', feature: 'cards', section: SECTION.liked, data: overrides.liked ?? MTG_LIKED });
@@ -187,44 +190,12 @@ const GESCHENKE_SUGGESTED: Record<string, unknown> = { oma: [{ name: 'Candle' }]
 const GESCHENKE_LIKED: Record<string, unknown> = { oma: [{ name: 'Flowers' }] };
 
 async function seedGeschenke(): Promise<void> {
-  await putAppState({ seedVersion: MARKER });
   await putSection({ family: 'geschenke', feature: '', section: SECTION.current, data: GESCHENKE_CURRENT });
   await putSection({ family: 'geschenke', feature: '', section: SECTION.given, data: GESCHENKE_GIVEN });
   await putSection({ family: 'geschenke', feature: '', section: SECTION.meta, data: GESCHENKE_META });
   await putSection({ family: 'geschenke', feature: '', section: SECTION.suggested, data: GESCHENKE_SUGGESTED });
   await putSection({ family: 'geschenke', feature: '', section: SECTION.liked, data: GESCHENKE_LIKED });
 }
-
-/**
- * Minimal but complete stand-in for the shipped seed files (all 9 that the
- * adapters' seedImports reference) — used by the seed-import describe.
- */
-const SEED_ROUTES: Record<string, unknown> = {
-  '/seed/mtg/suggestions.json': {
-    version: 1,
-    current: { [DECK]: ['Sol Ring', 'Counterspell', 'Lightning Bolt', 'Birds of Paradise'] },
-    deck: { [DECK]: ['Sol Ring', 'Mountain'] },
-    meta: { [DECK]: { name: 'Test Deck', commander: 'Atraxa', colors: ['G', 'W'] } },
-  },
-  '/seed/mtg/commander-suggestions.json': {
-    version: 1,
-    current: { [DECK]: ['Atraxa', 'Urza'] },
-    deck: {},
-    meta: {},
-  },
-  '/seed/mtg/suggested.json': { version: 1, suggested: { [DECK]: ['Counterspell'] } },
-  '/seed/mtg/liked.json': { version: 1, liked: { [DECK]: [] } },
-  '/seed/mtg/commander-suggested.json': { version: 1, suggested: { [DECK]: [] } },
-  '/seed/mtg/commander-liked.json': { version: 1, liked: { [DECK]: [] } },
-  '/seed/geschenke/suggestions.json': {
-    version: 1,
-    current: { oma: [{ name: 'Puzzle' }] },
-    given: { oma: [{ name: 'Book' }] },
-    meta: { oma: { name: 'Oma Erika', occasion: 'Geburtstag', budget: 50 } },
-  },
-  '/seed/geschenke/suggested.json': { version: 1, suggested: { oma: [{ name: 'Candle' }] } },
-  '/seed/geschenke/liked.json': { version: 1, liked: { oma: [{ name: 'Flowers' }] } },
-};
 
 describe('DataService — MTG', () => {
   beforeEach(async () => {
@@ -366,7 +337,6 @@ describe('DataService — MTG', () => {
     // Database with a matching marker but no sections: the deck list is
     // empty — the load error names the agent, not a script.
     await resetDatabase();
-    await putAppState({ seedVersion: MARKER });
 
     const service = createService();
     await service.load();
@@ -494,96 +464,6 @@ describe('DataService — Geschenke', () => {
   });
 });
 
-describe('DataService — seed import', () => {
-  beforeEach(async () => {
-    await resetDatabase();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('imports the seed into a fresh database and stores the marker', async () => {
-    // The commander-liked file carries a LIST where a key→value map belongs
-    // (hand-edited seed data can do that): the import must skip the field
-    // instead of copying array indices as phantom pool keys ('0', '1', …).
-    const routes = {
-      ...SEED_ROUTES,
-      '/seed/mtg/commander-liked.json': { version: 1, liked: ['a', 'b'] },
-    };
-    const requests = mockFetch(routes, 'seed-v2');
-    const service = createService();
-    await service.load();
-
-    // The seed booted the app: the seeded deck is active.
-    expect(service.currentCardName()).toBe('Lightning Bolt');
-    expect(service.state().decks).toEqual([DECK]);
-    expect(await getAppState()).toMatchObject({ seedVersion: 'seed-v2' });
-    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual({
-      [DECK]: ['Sol Ring', 'Counterspell', 'Lightning Bolt', 'Birds of Paradise'],
-    });
-    expect(await getSection('geschenke', '', SECTION.meta)).toEqual({
-      oma: { name: 'Oma Erika', occasion: 'Geburtstag', budget: 50 },
-    });
-    // The array-shaped field was skipped — no phantom index keys.
-    expect(await getSection('mtg', 'commanders', SECTION.liked)).toEqual({});
-    // The marker was fetched exactly once.
-    expect(requests.filter((r) => r.url === '/seed/seed-version.json')).toHaveLength(1);
-  });
-
-  it('merge-safe re-import (D33): existing keys win, the seed only adds', async () => {
-    // Old marker + user-modified data in IDB.
-    await putAppState({ seedVersion: 'seed-v1' });
-    await putSection({
-      family: 'mtg',
-      feature: 'cards',
-      section: SECTION.current,
-      data: { [DECK]: ['User Swiped Pool'], [DECK2]: ['User Added'] },
-    });
-    await putSection({ family: 'geschenke', feature: '', section: SECTION.current, data: { oma: [] } });
-    // The new build's seed: DECK changed, DECK3 is new.
-    const routes = {
-      ...SEED_ROUTES,
-      '/seed/mtg/suggestions.json': {
-        version: 1,
-        current: {
-          [DECK]: ['Seed Deck Changed'],
-          [DECK3]: ['Seed Added'],
-        },
-        deck: { [DECK]: ['Sol Ring'], [DECK3]: ['Seed Deck'] },
-        meta: { [DECK]: { name: 'Test Deck' }, [DECK3]: { name: 'Seed Deck' } },
-      },
-    };
-    mockFetch(routes, 'seed-v2');
-
-    const service = createService();
-    await service.load();
-
-    // Existing keys keep their values — user/agent data always wins.
-    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual({
-      [DECK]: ['User Swiped Pool'],
-      [DECK2]: ['User Added'],
-      [DECK3]: ['Seed Added'],
-    });
-    expect(await getSection('geschenke', '', SECTION.current)).toEqual({ oma: [] });
-    expect((await getAppState()).seedVersion).toBe('seed-v2');
-  });
-
-  it('a matching marker skips the import entirely', async () => {
-    const requests = mockFetch(SEED_ROUTES, MARKER);
-    await putAppState({ seedVersion: MARKER });
-    await putSection({ family: 'mtg', feature: '', section: SECTION.deck, data: { [DECK]: ['x'] } });
-
-    const service = createService();
-    await service.load();
-
-    // Only the marker was fetched — no seed file, no import.
-    expect(requests.map((r) => r.url)).toEqual(['/seed/seed-version.json']);
-    // …and the stored data is untouched (no replace-write behind the skip).
-    expect(await getSection('mtg', '', SECTION.deck)).toEqual({ [DECK]: ['x'] });
-  });
-});
-
 describe('DataService — first-visit check', () => {
   beforeEach(async () => {
     mockFetch();
@@ -595,14 +475,12 @@ describe('DataService — first-visit check', () => {
   });
 
   it('flags firstVisit=true when every registered pool is empty', async () => {
-    await putAppState({ seedVersion: MARKER }); // seeded, but no pools
     const service = createService();
     await service.checkFirstVisit();
     expect(service.firstVisit()).toBe(true);
   });
 
   it('flags firstVisit=false when any pool carries items', async () => {
-    await putAppState({ seedVersion: MARKER });
     await putSection({
       family: 'geschenke',
       feature: '',
@@ -617,7 +495,6 @@ describe('DataService — first-visit check', () => {
   it('flags firstVisit=false when only an MTG feature pool carries items', async () => {
     // Pins the MTG feature keys (cards/commanders) in the registry-driven
     // section lookup — a `feature ?? ''` slip would strand this pool.
-    await putAppState({ seedVersion: MARKER });
     await putSection({
       family: 'mtg',
       feature: 'cards',
@@ -630,27 +507,33 @@ describe('DataService — first-visit check', () => {
   });
 
   it('fails open to the normal start screen when the check cannot run', async () => {
-    // The marker fetch fails (server unreachable mid-boot): the check must
-    // not leave the screen in the silent logo-only state — it settles to
-    // false so the tiles render and a tile click surfaces the real error.
-    mockFetch({}); // everything 404s, marker included
+    // A pool read fails mid-boot: the check must not leave the screen in
+    // the silent logo-only state — it settles to false so the tiles
+    // render and a tile click surfaces the real load error.
+    dbSpy.getSection.mockRejectedValueOnce(new Error('read failed'));
     const service = createService();
     await service.checkFirstVisit();
     expect(service.firstVisit()).toBe(false);
   });
 
-  it('checks exactly once per page load', async () => {
-    const requests = mockFetch();
-    await putAppState({ seedVersion: MARKER });
+  it('the boot check runs once per page load', async () => {
     const service = createService();
     await service.checkFirstVisit();
-    await service.checkFirstVisit();
-    expect(requests.filter((r) => r.url === '/seed/seed-version.json')).toHaveLength(1);
+    expect(service.firstVisit()).toBe(true);
+    const reads = dbSpy.getSection.mock.calls.length;
 
-    // The memoized flag does not recompute: data added after the check does
-    // not flip it within the same page load.
-    await putSection({ family: 'mtg', feature: 'cards', section: SECTION.current, data: { [DECK]: ['x'] } });
+    // The guard settles the flag: a second call re-reads nothing. Data
+    // written outside the import path does not flip the flag either —
+    // only the boot check and successful paste imports refresh it
+    // (design §4.3); the next page load recomputes from the pools.
+    await putSection({
+      family: 'mtg',
+      feature: 'cards',
+      section: SECTION.current,
+      data: { [DECK]: ['x'] },
+    });
     await service.checkFirstVisit();
+    expect(dbSpy.getSection.mock.calls.length).toBe(reads);
     expect(service.firstVisit()).toBe(true);
   });
 });
@@ -763,7 +646,6 @@ describe('DataService — stored key fallback', () => {
   it('MTG: a stored but empty deck yields to a data-carrying one', async () => {
     const EMPTY_DECK = 'https://archidekt.com/decks/empty';
     const FULL_DECK = 'https://archidekt.com/decks/full';
-    await putAppState({ seedVersion: MARKER });
     await putSection({
       family: 'mtg',
       feature: 'cards',
@@ -792,7 +674,6 @@ describe('DataService — stored key fallback', () => {
   });
 
   it('Geschenke: a stored meta-only person yields to one with data', async () => {
-    await putAppState({ seedVersion: MARKER });
     await putSection({
       family: 'geschenke',
       feature: '',
@@ -835,7 +716,6 @@ describe('DataService — paste import (contract 3)', () => {
   }
 
   it('imports into a NEW key: registers meta+context, switches the view', async () => {
-    await putAppState({ seedVersion: MARKER });
     const service = createService();
 
     const result = await service.importPaste(
@@ -979,7 +859,6 @@ describe('DataService — paste import (contract 3)', () => {
   });
 
   it('never creates a key for an empty items list (M1)', async () => {
-    await putAppState({ seedVersion: MARKER });
     const service = createService();
     const categoryBefore = service.category();
 
@@ -1051,7 +930,6 @@ describe('DataService — paste import review fixes', () => {
   }
 
   it('rejects prototype-chain families instead of crashing (K1)', async () => {
-    await putAppState({ seedVersion: MARKER });
     const service = createService();
     for (const family of ['__proto__', 'constructor', 'toString']) {
       const result = await service.importPaste(
@@ -1081,7 +959,6 @@ describe('DataService — paste import review fixes', () => {
   });
 
   it('never writes a ghost context entry for an empty import on a new key (M1)', async () => {
-    await putAppState({ seedVersion: MARKER });
     const service = createService();
 
     const result = await service.importPaste(
@@ -1094,7 +971,6 @@ describe('DataService — paste import review fixes', () => {
   });
 
   it('updates the context of a meta-only person on an empty import (M1)', async () => {
-    await putAppState({ seedVersion: MARKER });
     await putSection({
       family: 'geschenke',
       feature: '',
@@ -1153,7 +1029,6 @@ describe('DataService — paste import review fixes', () => {
   });
 
   it('serializes two concurrent imports — the second dedups against the first (M3)', async () => {
-    await putAppState({ seedVersion: MARKER });
     const service = createService();
 
     const [first, second] = await Promise.all([
@@ -1184,7 +1059,6 @@ describe('DataService — paste import review fixes', () => {
   });
 
   it('resets the undo stack on a key switch (K2.4) — undo stays a clean no-op (M3)', async () => {
-    await putAppState({ seedVersion: MARKER });
     const service = createService();
 
     await service.importPaste(
@@ -1215,7 +1089,6 @@ describe('DataService — paste import review fixes', () => {
   });
 
   it('keeps same-name gifts with distinct ids swipeable and bookable apart (W3/D74)', async () => {
-    await putAppState({ seedVersion: MARKER });
     const service = createService();
 
     const result = await service.importPaste(
@@ -1257,8 +1130,8 @@ describe('DataService — paste import review fixes', () => {
     await service.setCategory('geschenke');
 
     // Gate the import's commit so the test can switch category mid-task.
-    // The first (and only) writeSections call is the import's commit — the
-    // seed short-circuits on the marker and nothing else persists here.
+    // The first (and only) writeSections call is the import's commit —
+    // nothing else persists in this test.
     let releaseCommit!: () => void;
     const commitGate = new Promise<void>((resolve) => {
       releaseCommit = resolve;
@@ -1347,5 +1220,81 @@ describe('DataService — paste import review fixes', () => {
     expect(switchKeySpy).not.toHaveBeenCalled(); // the reveal never switched keys
     const committed = (await getSection('mtg', 'cards', SECTION.current)) as Record<string, string[]>;
     expect(committed[NEW_DECK]).toEqual(['Atraxa']); // the commit landed
+  });
+
+  it('recomputes the first-visit flag after a successful import (design §4.3)', async () => {
+    // An empty database (D73 — no seed): the boot check flags the first
+    // visit, and a paste fills a pool — the import commit refreshes the
+    // flag without a reload, so the start card's transition (design §4.3)
+    // can key off the real state.
+    const service = createService();
+    await service.checkFirstVisit();
+    expect(service.firstVisit()).toBe(true);
+
+    const result = await service.importPaste(
+      payload({ family: 'geschenke', key: 'oma', items: [{ id: 'puzzle', name: 'Puzzle' }] }),
+    );
+    expect(result).toMatchObject({ ok: true, imported: 1 });
+    expect(service.firstVisit()).toBe(false);
+  });
+
+  it('an empty import keeps the first-visit flag (nothing new landed)', async () => {
+    // items:[] is a legal no-op (M1): no write, no refresh — the start
+    // card stays honest while the pools are still empty.
+    const service = createService();
+    await service.checkFirstVisit();
+    expect(service.firstVisit()).toBe(true);
+
+    const result = await service.importPaste(
+      payload({ family: 'geschenke', key: 'oma', items: [] }),
+    );
+    expect(result).toMatchObject({ ok: true, imported: 0 });
+    expect(service.firstVisit()).toBe(true);
+  });
+
+  it('recomputes the first-visit flag even when the reveal stands down (W2 path)', async () => {
+    // D77(e): the refresh sits AFTER the commit and BEFORE the W2 category
+    // check — a mid-import category switch stands the REVEAL down, but the
+    // flag must still recompute. A refactor moving the call behind the
+    // stand-down return would silently break the start card's transition.
+    const service = createService();
+    await service.checkFirstVisit();
+    expect(service.firstVisit()).toBe(true);
+
+    // Gate the import's commit so the category switch lands mid-task (the
+    // W2 tests above run the same dance on a seeded database). The empty
+    // DB makes the geschenke switch's load fail — setCategory resolves
+    // regardless (load() swallows load errors into the error signal).
+    let releaseCommit!: () => void;
+    const commitGate = new Promise<void>((resolve) => {
+      releaseCommit = resolve;
+    });
+    let signalReached!: () => void;
+    const commitReached = new Promise<void>((resolve) => {
+      signalReached = resolve;
+    });
+    let commitPending = false;
+    dbSpy.writeSections.mockImplementation(async (writes: unknown[]) => {
+      if (!commitPending) {
+        commitPending = true;
+        signalReached();
+        await commitGate;
+      }
+      return dbSpy.real!(writes);
+    });
+
+    const NEW_DECK = 'https://archidekt.com/decks/88';
+    const importPromise = service.importPaste(
+      payload({ family: 'mtg', feature: 'cards', key: NEW_DECK, items: ['Atraxa'] }),
+    );
+    await commitReached; // the import is paused at its commit
+    await service.setCategory('geschenke'); // the user switches mid-import
+    releaseCommit(); // let the commit through
+    const result = await importPromise;
+
+    expect(result).toMatchObject({ ok: true, imported: 1, contextSwitched: false });
+    // The commit landed → the flag recomputed even though the reveal stood
+    // down: the W2 branch does not skip the refresh (D77(e)).
+    expect(service.firstVisit()).toBe(false);
   });
 });

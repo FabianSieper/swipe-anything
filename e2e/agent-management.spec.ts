@@ -12,7 +12,7 @@
 
 import { test, expect } from '@playwright/test';
 import { join } from 'node:path';
-import { resetData, clearPools } from './helpers';
+import { resetData, clearPools, waitForStartScreen, injectPool } from './helpers';
 
 /** MTG keys are Archidekt URLs — they need query encoding. */
 const PROBE_DECK = 'https://archidekt.com/decks/mgmt-probe';
@@ -185,8 +185,17 @@ test.describe('Agent management', () => {
   // manifest test below; what the app reacts to is the browser database
   // (the in-app wipe UI arrives in R2b).
   test('emptying every pool returns the app to the first-visit how-to', async ({ page }) => {
-    // Boot first so the database exists (cold boot seeds on the way), then
-    // wipe every family's pools.
+    // Boot first so the database exists, give the app a pool (the fresh
+    // start is the how-to card — D73), then wipe every family's pools.
+    await page.goto('/');
+    await waitForStartScreen(page);
+    await injectPool(page, {
+      family: 'geschenke',
+      feature: '',
+      key: 'oma',
+      items: [{ name: 'Kerze' }],
+      extraSections: { meta: { name: 'Oma' } },
+    });
     await page.goto('/');
     await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
     await clearPools(page);

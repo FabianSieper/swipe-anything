@@ -1,13 +1,13 @@
 /**
  * E2E tests — swipe flows (like, reject, undo).
  *
- * The seed deck has 8 cards; the progress label ("0 / 8 cards") and the panel
+ * The fixture deck has 8 cards; the progress label ("0 / 8 cards") and the panel
  * badge counts are the observable proof that a swipe advanced the session.
  */
 
 import { test, expect } from '@playwright/test';
 import { StagePage } from './pages/stage.page';
-import { openApp, dragCard } from './helpers';
+import { openApp, dragCard, waitForStartScreen, injectFixturePools } from './helpers';
 
 test.describe('Swipe flows', () => {
   test('user can like a card', async ({ page }) => {
@@ -156,10 +156,14 @@ test.describe('Swipe flows', () => {
 
 test.describe('Mode-select gating', () => {
   test('keyboard shortcuts are inert while the mode-select is shown', async ({ page }) => {
+    // Fresh start: the how-to card (D73) — inject the fixture pools so the
+    // stage behind the start screen loads the familiar "0 / 8 cards".
     await page.goto('/');
+    await waitForStartScreen(page);
+    await injectFixturePools(page);
+    await page.reload();
 
     const select = page.locator('.mode-select');
-    // Cold boot imports the seed assets on the way — budget like openApp's.
     await expect(select).toBeVisible({ timeout: 15_000 });
 
     // The data loads in the background even while the start screen is up —
