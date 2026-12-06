@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { DataService } from '../../src/app/data/data.service';
 import { UiService } from '../../src/app/ui/ui.service';
-import { setStoredMtgDeck, setStoredGeschenkePerson } from '../../src/app/data/storage';
+import { setStoredGeschenkePerson, setStoredMtgDeck } from '../../src/app/data/storage';
 import { STRINGS } from '../../src/app/i18n/strings';
 import {
   closeDatabase,
@@ -812,5 +812,490 @@ describe('DataService — stored key fallback', () => {
 
     expect(service.state().personKey).toBe('oma');
     expect(service.currentCardName()).toBe('Puzzle');
+  });
+});
+
+/* ── Paste import (contract 3, R2a-1) ──────────────────────────── */
+
+describe('DataService — paste import (contract 3)', () => {
+  beforeEach(async () => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    mockFetch();
+    await resetDatabase();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** A valid contract-3 payload string. */
+  function payload(fields: Record<string, unknown>): string {
+    return JSON.stringify({ contract: 3, ...fields });
+  }
+
+  it('imports into a NEW key: registers meta+context, switches the view', async () => {
+    await putAppState({ seedVersion: MARKER });
+    const service = createService();
+
+    const result = await service.importPaste(
+      payload({
+        family: 'geschenke',
+        key: 'max',
+        items: [{ id: 'lego', name: 'LEGO' }],
+        groupContext: 'Geschenke für Max',
+      }),
+    );
+
+    expect(result).toMatchObject({ ok: true, imported: 1, skipped: 0, key: 'max', contextSwitched: true });
+    expect(service.category()).toBe('geschenke');
+    expect(service.currentKey()).toBe('max');
+    expect(service.currentCards()).toEqual([{ name: 'LEGO', id: 'lego' }]);
+    // The commit landed: current + registration containers + context.
+    expect(await getSection('geschenke', '', SECTION.current)).toEqual({
+      max: [{ name: 'LEGO', id: 'lego' }],
+    });
+    expect(await getSection('geschenke', '', SECTION.meta)).toEqual({ max: {} });
+    expect(await getSection('geschenke', '', SECTION.context)).toEqual({ max: 'Geschenke für Max' });
+  });
+
+  it('preserves the existing groupContext when the paste omits it, updates it when set (D75)', async () => {
+    await seedGeschenke();
+    await putSection({
+      family: 'geschenke',
+      feature: '',
+      section: SECTION.context,
+      data: { oma: 'Bestehend' },
+    });
+    const service = createService();
+    await service.setCategory('geschenke');
+
+    // Paste WITHOUT groupContext → the existing description stays.
+    const without = await service.importPaste(
+      payload({ family: 'geschenke', key: 'oma', items: [{ id: 'lego', name: 'LEGO' }] }),
+    );
+    expect(without).toMatchObject({ ok: true, imported: 1, contextSwitched: false });
+    expect(await getSection('geschenke', '', SECTION.context)).toEqual({ oma: 'Bestehend' });
+
+    // Paste WITH groupContext → the description updates.
+    const withContext = await service.importPaste(
+      payload({
+        family: 'geschenke',
+        key: 'oma',
+        items: [{ id: 'buch', name: 'Buch' }],
+        groupContext: 'Neu',
+      }),
+    );
+    expect(withContext).toMatchObject({ ok: true, imported: 1 });
+    expect(await getSection('geschenke', '', SECTION.context)).toEqual({ oma: 'Neu' });
+  });
+
+  it('dedups by id against the existing key — same name, different id survives (D74)', async () => {
+    await seedGeschenke();
+    const service = createService();
+    await service.setCategory('geschenke');
+
+    const result = await service.importPaste(
+      payload({
+        family: 'geschenke',
+        key: 'oma',
+        // First item: no id → name 'Puzzle' collides with the existing one.
+        // Second: id 'puzzle-2' → a DIFFERENT identity, appended.
+        items: [{ name: 'Puzzle' }, { id: 'puzzle-2', name: 'Puzzle' }],
+      }),
+    );
+
+    expect(result).toMatchObject({ ok: true, imported: 1, skipped: 1 });
+    expect(await getSection('geschenke', '', SECTION.current)).toEqual({
+      oma: [
+        { name: 'Puzzle', description: '1000 pieces' },
+        { name: 'Puzzle', id: 'puzzle-2' },
+      ],
+    });
+  });
+
+  it('a swipe right after the import does not clobber the imported items (K2.3)', async () => {
+    await seedGeschenke();
+    const service = createService();
+    await service.setCategory('geschenke');
+
+    const result = await service.importPaste(
+      payload({ family: 'geschenke', key: 'oma', items: [{ id: 'lego', name: 'LEGO' }] }),
+    );
+    expect(result).toMatchObject({ ok: true, imported: 1, contextSwitched: false });
+
+    // Swipe immediately — the persist must build on the MERGED state, not
+    // on the pre-import one (the clobber window K2.3 closes).
+    expect(service.decide('like')).toBe(true);
+    await drainIdb();
+
+    expect(await getSection('geschenke', '', SECTION.current)).toEqual({
+      oma: [{ name: 'LEGO', id: 'lego' }],
+    });
+    expect(await getSection('geschenke', '', SECTION.liked)).toEqual({
+      oma: [{ name: 'Flowers' }, { name: 'Puzzle', description: '1000 pieces' }],
+    });
+    vi.advanceTimersByTime(400);
+  });
+
+  it('refuses while a fly-off is animating (busy, K2.5)', async () => {
+    await seedGeschenke();
+    const service = createService();
+    await service.setCategory('geschenke');
+
+    expect(service.decide('like')).toBe(true); // starts the fly-off
+    const result = await service.importPaste(
+      payload({ family: 'geschenke', key: 'oma', items: [{ id: 'x', name: 'X' }] }),
+    );
+    expect(result).toEqual({ ok: false, error: 'busy' });
+    vi.advanceTimersByTime(400);
+  });
+
+  it('reports parse errors without touching IDB', async () => {
+    await seedGeschenke();
+    const service = createService();
+    await service.setCategory('geschenke');
+
+    expect(await service.importPaste('kaputt ohne json')).toEqual({ ok: false, error: 'invalid-json' });
+    expect(await service.importPaste(payload({ contract: 2, family: 'geschenke', key: 'oma', items: [] }))).toEqual({
+      ok: false,
+      error: 'invalid-payload',
+    });
+    expect(
+      await service.importPaste(payload({ family: 'mtg', key: DECK, items: ['x'] })),
+    ).toEqual({ ok: false, error: 'feature' });
+    expect(
+      await service.importPaste(
+        payload({ family: 'geschenke', feature: 'cards', key: 'oma', items: [] }),
+      ),
+    ).toEqual({ ok: false, error: 'feature' });
+    expect(
+      await service.importPaste(payload({ family: 'geschenke', key: 'oma', items: [], deck: [] })),
+    ).toEqual({ ok: false, error: 'forbidden-fields' });
+
+    // Nothing was written by any of the failed attempts.
+    expect(await getSection('geschenke', '', SECTION.current)).toEqual(GESCHENKE_CURRENT);
+    expect(await getSection('geschenke', '', SECTION.meta)).toEqual(GESCHENKE_META);
+  });
+
+  it('never creates a key for an empty items list (M1)', async () => {
+    await putAppState({ seedVersion: MARKER });
+    const service = createService();
+    const categoryBefore = service.category();
+
+    const result = await service.importPaste(
+      payload({ family: 'geschenke', key: 'ghost', items: [] }),
+    );
+
+    expect(result).toMatchObject({ ok: true, imported: 0, skipped: 0, contextSwitched: false });
+    expect(await getSection('geschenke', '', SECTION.current)).toBeUndefined();
+    expect(await getSection('geschenke', '', SECTION.meta)).toBeUndefined();
+    expect(service.category()).toBe(categoryBefore); // no switch, no ghost key
+  });
+
+  it('imports MTG cards into the active deck (append + name dedup)', async () => {
+    await seedMtg();
+    const service = createService();
+    await service.setCategory('mtg-cards');
+    await service.switchKey(DECK); // deterministic: DECK active
+
+    const result = await service.importPaste(
+      payload({
+        family: 'mtg',
+        feature: 'cards',
+        key: DECK,
+        // Lightning Bolt is already in current → skipped; New Card appends.
+        items: ['Lightning Bolt', 'New Card'],
+      }),
+    );
+
+    expect(result).toMatchObject({ ok: true, imported: 1, skipped: 1, contextSwitched: false });
+    // The record keeps every other key's list — only DECK's list changed.
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual({
+      [DECK]: ['Sol Ring', 'Counterspell', 'Lightning Bolt', 'Birds of Paradise', 'New Card'],
+      [DECK2]: ['Second Deck Card'],
+    });
+  });
+
+  it('registers a new MTG deck key in the shared deck section', async () => {
+    await seedMtg();
+    const service = createService();
+    await service.setCategory('mtg-cards');
+
+    const result = await service.importPaste(
+      payload({ family: 'mtg', feature: 'cards', key: DECK3, items: ['First Card'] }),
+    );
+
+    expect(result).toMatchObject({ ok: true, imported: 1, key: DECK3, contextSwitched: true });
+    expect(service.currentKey()).toBe(DECK3);
+    expect(await getSection('mtg', '', SECTION.deck)).toEqual({ ...MTG_DECK, [DECK3]: [] });
+  });
+});
+
+/* ── Paste import: review-fix suite (K1, W1–W3, M1, M3) ────────── */
+
+describe('DataService — paste import review fixes', () => {
+  beforeEach(async () => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    mockFetch();
+    await resetDatabase();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function payload(fields: Record<string, unknown>): string {
+    return JSON.stringify({ contract: 3, ...fields });
+  }
+
+  it('rejects prototype-chain families instead of crashing (K1)', async () => {
+    await putAppState({ seedVersion: MARKER });
+    const service = createService();
+    for (const family of ['__proto__', 'constructor', 'toString']) {
+      const result = await service.importPaste(
+        payload({ family, key: 'oma', items: [{ name: 'X' }] }),
+      );
+      expect(result).toEqual({ ok: false, error: 'invalid-payload' });
+    }
+  });
+
+  it('swipes stand down while an import is queued (W1)', async () => {
+    await seedGeschenke();
+    const service = createService();
+    await service.setCategory('geschenke');
+    expect(service.decide('like')).toBe(true); // baseline: swipe works
+    vi.advanceTimersByTime(400);
+
+    const pending = service.importPaste(
+      payload({ family: 'geschenke', key: 'oma', items: [{ id: 'lego', name: 'LEGO' }] }),
+    );
+    // The import is queued/running — a swipe fired now must stand down
+    // (its fire-and-forget persist would race the import's commit).
+    expect(service.decide('like')).toBe(false);
+    service.undo(); // stands down too — no crash, no stack change
+
+    const result = await pending;
+    expect(result.ok && result.imported).toBe(1);
+  });
+
+  it('never writes a ghost context entry for an empty import on a new key (M1)', async () => {
+    await putAppState({ seedVersion: MARKER });
+    const service = createService();
+
+    const result = await service.importPaste(
+      payload({ family: 'geschenke', key: 'ghost', items: [], groupContext: 'Wer?' }),
+    );
+
+    expect(result).toMatchObject({ ok: true, imported: 0, contextSwitched: false });
+    expect(await getSection('geschenke', '', SECTION.context)).toBeUndefined();
+    expect(await getSection('geschenke', '', SECTION.current)).toBeUndefined();
+  });
+
+  it('updates the context of a meta-only person on an empty import (M1)', async () => {
+    await putAppState({ seedVersion: MARKER });
+    await putSection({
+      family: 'geschenke',
+      feature: '',
+      section: SECTION.meta,
+      data: { metaperson: { name: 'Meta Only' } },
+    });
+    const service = createService();
+
+    const result = await service.importPaste(
+      payload({ family: 'geschenke', key: 'metaperson', items: [], groupContext: 'Nur Meta' }),
+    );
+
+    expect(result).toMatchObject({ ok: true, imported: 0 });
+    // The key is KNOWN — it lives in `meta` — so an empty import may update
+    // its context (the ghost case above stays a no-op because the key is
+    // unknown everywhere). The registration template, not plan.registration,
+    // drives this: an items:[] paste has no registration to write.
+    expect(await getSection('geschenke', '', SECTION.context)).toEqual({ metaperson: 'Nur Meta' });
+    // And it still never invents items or a registration container.
+    expect(await getSection('geschenke', '', SECTION.current)).toBeUndefined();
+    expect(await getSection('geschenke', '', SECTION.meta)).toEqual({ metaperson: { name: 'Meta Only' } });
+  });
+
+  it('self-heals a corrupted (non-array) existing record (M3)', async () => {
+    await seedGeschenke();
+    await putSection({
+      family: 'geschenke',
+      feature: '',
+      section: SECTION.current,
+      data: { oma: 'corrupt-not-an-array' },
+    });
+    const service = createService();
+    await service.setCategory('geschenke');
+
+    const result = await service.importPaste(
+      payload({ family: 'geschenke', key: 'oma', items: [{ id: 'lego', name: 'LEGO' }] }),
+    );
+
+    expect(result).toMatchObject({ ok: true, imported: 1 });
+    expect(await getSection('geschenke', '', SECTION.current)).toEqual({
+      oma: [{ name: 'LEGO', id: 'lego' }],
+    });
+  });
+
+  it('is a clean no-op when every item is a dupe (M3)', async () => {
+    await seedGeschenke();
+    const service = createService();
+    await service.setCategory('geschenke');
+
+    const result = await service.importPaste(
+      payload({ family: 'geschenke', key: 'oma', items: [{ name: 'Puzzle' }] }),
+    );
+
+    expect(result).toMatchObject({ ok: true, imported: 0, skipped: 1, contextSwitched: false });
+    expect(await getSection('geschenke', '', SECTION.current)).toEqual(GESCHENKE_CURRENT);
+  });
+
+  it('serializes two concurrent imports — the second dedups against the first (M3)', async () => {
+    await putAppState({ seedVersion: MARKER });
+    const service = createService();
+
+    const [first, second] = await Promise.all([
+      service.importPaste(
+        payload({ family: 'geschenke', key: 'max', items: [{ id: 'a', name: 'A' }] }),
+      ),
+      service.importPaste(
+        payload({
+          family: 'geschenke',
+          key: 'max',
+          items: [
+            { id: 'a', name: 'A' }, // dupe of the first import
+            { id: 'b', name: 'B' },
+          ],
+        }),
+      ),
+    ]);
+
+    expect(first.ok && first.imported).toBe(1);
+    expect(second.ok && second.imported).toBe(1);
+    expect(second.ok && second.skipped).toBe(1);
+    expect(await getSection('geschenke', '', SECTION.current)).toEqual({
+      max: [
+        { name: 'A', id: 'a' },
+        { name: 'B', id: 'b' },
+      ],
+    });
+  });
+
+  it('resets the undo stack on a key switch (K2.4) — undo stays a clean no-op (M3)', async () => {
+    await putAppState({ seedVersion: MARKER });
+    const service = createService();
+
+    await service.importPaste(
+      payload({ family: 'geschenke', key: 'max', items: [{ id: 'a', name: 'A' }] }),
+    );
+
+    // The reveal switched the category → fresh session, empty undo stack.
+    service.undo(); // must not throw — takes the undoNothing path
+    expect(service.state().undoStack).toEqual([]);
+  });
+
+  it('imports into the commanders feature (category switch + feature topology, M3)', async () => {
+    await seedMtg();
+    const service = createService();
+    await service.setCategory('mtg-cards');
+
+    const result = await service.importPaste(
+      payload({ family: 'mtg', feature: 'commanders', key: DECK, items: ['Atraxa'] }),
+    );
+
+    expect(result).toMatchObject({ ok: true, imported: 1, key: DECK, contextSwitched: true });
+    expect(service.category()).toBe('mtg-commanders');
+    expect(service.state().feature).toBe('commanders');
+    expect(service.currentKey()).toBe(DECK);
+    expect(await getSection('mtg', 'commanders', SECTION.current)).toEqual({
+      [DECK]: ['Atraxa'],
+    });
+  });
+
+  it('keeps same-name gifts with distinct ids swipeable and bookable apart (W3/D74)', async () => {
+    await putAppState({ seedVersion: MARKER });
+    const service = createService();
+
+    const result = await service.importPaste(
+      payload({
+        family: 'geschenke',
+        key: 'max',
+        items: [
+          { id: 'puzzle-a', name: 'Puzzle' },
+          { id: 'puzzle-b', name: 'Puzzle' },
+        ],
+      }),
+    );
+    expect(result.ok && result.imported).toBe(2);
+
+    // BOTH items are in the pool — swipe and like both.
+    expect(service.total()).toBe(2);
+    expect(service.decide('like')).toBe(true); // swipes puzzle-a
+    vi.advanceTimersByTime(400);
+    expect(service.remaining()).toBe(1);
+    expect(service.decide('like')).toBe(true); // swipes puzzle-b
+    vi.advanceTimersByTime(400);
+    await drainIdb();
+
+    expect(service.liked()).toHaveLength(2);
+    expect(await getSection('geschenke', '', SECTION.liked)).toEqual({
+      max: [
+        { name: 'Puzzle', id: 'puzzle-a' },
+        { name: 'Puzzle', id: 'puzzle-b' },
+      ],
+    });
+    // suggested keeps only not-liked gifts — both were liked.
+    expect(await getSection('geschenke', '', SECTION.suggested)).toEqual({ max: [] });
+  });
+
+  it('stands the reveal down and keeps the commit when the category switches mid-import (W2/M2)', async () => {
+    await seedMtg();
+    await seedGeschenke();
+    const service = createService();
+    await service.setCategory('geschenke');
+
+    // Gate the import's commit so the test can switch category mid-task.
+    // The first (and only) writeSections call is the import's commit — the
+    // seed short-circuits on the marker and nothing else persists here.
+    let releaseCommit!: () => void;
+    const commitGate = new Promise<void>((resolve) => {
+      releaseCommit = resolve;
+    });
+    let signalReached!: () => void;
+    const commitReached = new Promise<void>((resolve) => {
+      signalReached = resolve;
+    });
+    let commitPending = false;
+    dbSpy.writeSections.mockImplementation(async (writes: unknown[]) => {
+      if (!commitPending) {
+        commitPending = true;
+        signalReached();
+        await commitGate;
+      }
+      return dbSpy.real!(writes);
+    });
+
+    const NEW_DECK = 'https://archidekt.com/decks/99';
+    const importPromise = service.importPaste(
+      payload({ family: 'mtg', feature: 'cards', key: NEW_DECK, items: ['Atraxa'] }),
+    );
+    await commitReached; // the import is now paused at its commit
+    await service.setCategory('mtg-commanders'); // the user switches mid-import
+    releaseCommit(); // let the commit through
+    const result = await importPromise;
+
+    // The commit stands (IDB is correct), but the reveal stands down — the
+    // user navigated away, so fighting them would be wrong (W2). Because the
+    // reveal never runs, no switchKey fires and the stored preference cannot
+    // be polluted across families (the W2/M2 bug class) — contextSwitched:
+    // false already proves the reveal stood down. (The preference value
+    // itself is not asserted: the unit env is node, where storage.ts
+    // degrades to no-ops because window.localStorage is absent.)
+    expect(result).toMatchObject({ ok: true, imported: 1, contextSwitched: false });
+    expect(service.category()).toBe('mtg-commanders'); // the user's choice wins
+    const committed = (await getSection('mtg', 'cards', SECTION.current)) as Record<string, string[]>;
+    expect(committed[NEW_DECK]).toEqual(['Atraxa']); // the commit landed
   });
 });

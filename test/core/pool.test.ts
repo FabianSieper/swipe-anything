@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildPool } from '../../src/app/core/pool';
-import { itemName } from '../../src/app/core/names';
+import { itemName, itemIdentity } from '../../src/app/core/names';
 import type { SwipeItem } from '../../src/app/core/model/item';
 
 const candidates: SwipeItem[] = [
@@ -62,7 +62,7 @@ describe('buildPool — generic exclusion sets', () => {
   });
 });
 
-describe('buildPool — duplicate names (REQUIREMENTS §4.2)', () => {
+describe('buildPool — duplicate names (REQUIREMENTS §4.3)', () => {
   it('exclusion suppresses EVERY copy of a duplicated name', () => {
     const dupes: SwipeItem[] = [
       { name: 'Sol Ring' },
@@ -74,5 +74,23 @@ describe('buildPool — duplicate names (REQUIREMENTS §4.2)', () => {
     // the surviving entries (decide() removes the exact swiped index).
     expect(names(buildPool(dupes, { deck: ['Sol Ring'] }))).toEqual(['Lightning Bolt']);
     expect(names(buildPool(dupes, { suggested: ['SOL RING'] }))).toEqual(['Lightning Bolt']);
+  });
+});
+
+describe('buildPool — identity-based exclusion (D74/W3)', () => {
+  it('keyOf keeps same-name gifts with distinct ids apart', () => {
+    const items: SwipeItem[] = [
+      { name: 'Puzzle', id: 'puzzle-a' },
+      { name: 'Puzzle', id: 'puzzle-b' },
+    ];
+    // Only puzzle-a is swiped already — puzzle-b must stay swipable.
+    const pool = buildPool(items, { suggested: [{ name: 'Puzzle', id: 'puzzle-a' }] }, itemIdentity);
+    expect(pool).toEqual([{ name: 'Puzzle', id: 'puzzle-b' }]);
+  });
+
+  it('the default key stays name-based (unchanged MTG behaviour)', () => {
+    const dupes: SwipeItem[] = [{ name: 'Sol Ring' }, { name: 'Sol Ring', id: 'x' }];
+    // Without keyOf, BOTH copies leave the pool (name exclusion).
+    expect(buildPool(dupes, { deck: ['Sol Ring'] })).toEqual([]);
   });
 });

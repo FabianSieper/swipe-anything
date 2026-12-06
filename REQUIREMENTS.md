@@ -61,15 +61,15 @@ and the WebGL stage must behave identically (§8).
    ring. It names the agent entry point (`GET /__agent`) and follows the
    browser language (de/en). *Transition note (R1b):* the how-to still
    advertises the HTTP agent contract, but filling through it no longer
-   reaches the app — browser data is filled exclusively through the CDP
-   contract (`window.agentImport`, R2); the card copy is corrected in
+   reaches the app — browser data is filled through the paste-import
+   contract (contract 3, §6 item 9, R2a); the card copy is corrected in
    R4.4, and the misleading text is accepted until then. While the
    one-shot check is in flight the screen shows the logo only — no tiles,
    no how-to, no overlay flash. The start screen survives boot errors: a
    broken default category never covers the tiles (the error overlay only
    appears once the user is inside the app), so a partially-filled app stays
-   reachable. The app becomes usable once an agent fills a pool and the page
-   is reloaded (§6).
+   reachable. The app becomes usable once an agent fills a pool and the
+   paste lands live in the browser (§6 item 9).
 
 ## 3. Swipe session (all categories)
 
@@ -104,8 +104,9 @@ and the WebGL stage must behave identically (§8).
 6. **Empty state** when the pool is exhausted: localized title/hint (LLM agent
    must refill the file, then reload — *transition note (R1b):* the hint
    still says "fill the file" — a file the app no longer reads; filling
-   actually arrives through the CDP contract (R2), copy is corrected in
-   R4.4 like the how-to §2.5). Geschenke additionally shows the session
+   arrives through the paste-import contract (contract 3, §6 item 9, R2a)
+   and lands live (no reload), copy is corrected in R4.4 like the how-to
+   §2.5). Geschenke additionally shows the session
    summary (liked · rejected); MTG shows none. There is **no restart
    button** by design.
 7. **Zoom**: `Space` (or the card) opens the zoom overlay with the full card /
@@ -168,23 +169,34 @@ and the WebGL stage must behave identically (§8).
    `data/<family>/*.json` files are legacy operation until R5;
    `POST /__test/reset` restores them but no longer affects the app.
    Schemas: see README §Data files.
-2. **Pool** = `current[key]` − deck (MTG, incl. "Removed"/"To Be Removed") /
-   given (Geschenke) − `suggested[key]`. Exclusion matches by normalized
-   (case/whitespace-insensitive) NAME and suppresses every copy of an
-   excluded name; duplicates stay distinct only among the surviving entries,
-   and decide() removes the exact swiped entry by index (hand-edited
-   duplicates must not lose copies).
-3. Deck loading: `scripts/load-deck.mjs <archidekt-url>`; person creation:
+2. **Geschenke item model & group context** (D74/D75): a geschenke item is
+   an object — `id` (the dedup key; required unless `name` is set, may
+   equal the name), `name` (the card display text; falls back to `id`),
+   and the optional `description`, `image` (http(s) URL), `tags` (max 5)
+   and `price`. `icon` is gone (D74) — the field whitelist is exhaustive,
+   the data layer strips anything else. MTG items stay plain strings
+   (name = id). A feature-less **`context`** section holds a short per-key
+   group note (who the person is, occasion, preferences); the paste import
+   writes it (D75 preserve-if-absent), the agent brief reads it (R2b).
+3. **Pool** = `current[key]` − deck (MTG, incl. "Removed"/"To Be Removed") /
+   given (Geschenke) − `suggested[key]`. Exclusion matches by item
+   identity — `itemIdentity`: the `id` with a normalized-name fallback for
+   objects (D74/W3, so same-name gifts with distinct ids stay distinct),
+   the normalized name for MTG strings — and suppresses every copy of an
+   excluded identity; duplicates stay distinct only among the surviving
+   entries, and decide() removes the exact swiped entry by index
+   (hand-edited duplicates must not lose copies).
+4. Deck loading: `scripts/load-deck.mjs <archidekt-url>`; person creation:
    `scripts/add-person.mjs`. Suggestions are filled by LLM agent skills
    (`.agents/skills/mtg-tinder-suggestions/`, `…/geschenke-tinder-suggestions/`).
    *Transition note (R1b):* scripts and skills still write the server's
    `data/` files, which the app no longer reads — they are inert until
    they are re-pointed at the browser contract (step 5.3, D24).
-4. **Card data** (MTG only): images/prices/EDHREC rank load lazily via the
+5. **Card data** (MTG only): images/prices/EDHREC rank load lazily via the
    server proxy `/mtg/card?name=` (Scryfall fallback, in-memory cache); the
    next two card images are preloaded. A card with no data still shows (name +
    `noArtData` marker). Geschenke is text-only.
-5. Server endpoints (serve.mjs): GET/POST per family
+6. Server endpoints (serve.mjs): GET/POST per family
    (`/mtg/suggestions`, `/mtg/suggested`, `/mtg/liked`, the `commander-*`
    variants, `/geschenke/suggestions|suggested|liked`, `/mtg/deck`),
    `/mtg/card` proxy, the `DELETE /__agent/key|category|progress|all`
@@ -230,13 +242,16 @@ and the WebGL stage must behave identically (§8).
 
 ## 6. Agent interface (local agents, background)
 
-> **Transition note (R1b, F16):** everything below describes the
+> **Transition note (R1b, F16; pivot D56–D72):** everything below describes the
 > SERVER-side contract as it still exists — serve.mjs is untouched until
 > R5. The app no longer participates in it: pools and swipe state live in
 > the browser database (§4.1), so HTTP filling, management and export do
-> not reach the app's data. A browser-side agent contract
-> (`window.agentImport` / `window.agentExport` over CDP) replaces the
-> filling and management parts in R2; the endpoints are removed in R5.
+> not reach the app's data. The browser-side agent contract is now
+> **paste-in / brief-out** (contract 3, item 9): the agent writes a JSON
+> payload the user pastes into the app (filling), and the app builds a
+> self-contained **Agenten-Brief** the user hands back to the agent (R2b).
+> The earlier CDP sketch (`window.agentImport` / `window.agentExport`) was
+> superseded by this pivot; the endpoints are removed in R5.
 > Items 2–3 and 7–8 therefore describe legacy behaviour that still works
 > against the server files but is inert for the app.
 >
@@ -244,8 +259,8 @@ and the WebGL stage must behave identically (§8).
 > state — the old POST-handler normalisation (trim, case-insensitive
 > dedup, name-drop, field-strip) has no counterpart, so duplicate and
 > whitespace variants of an item survive in the database. Data hygiene
-> arrives with the agentImport contract (R2, contract 2.0); the seed is
-> curated.
+> arrives with the paste-import contract (R2a, contract 3, item 9), which
+> normalises and dedups on import; the seed is curated.
 
 1. **Self-describing**: `GET /__agent` returns a machine-readable manifest
    (categories, key fields, endpoints, item schema, workflow, persistence).
@@ -300,9 +315,10 @@ and the WebGL stage must behave identically (§8).
    (§3.14) downloads the same lists for the user. *Transition note
    (R1b, D34):* the endpoint computes from the server's `data/` files —
    the app's live state (browser database) is invisible to it, so the
-   exported lists are stale w.r.t. the app (§3.14). Replaced by
-   `window.agentExport()` (CDP) in R2 and by the client-side topbar
-   export in step 2.3.
+   exported lists are stale w.r.t. the app (§3.14). The client-side
+   topbar export (step 2.3) covers the user's copy; the agent read-back is
+   the Agenten-Brief (R2b) — the CDP sketch (`window.agentExport()`) was
+   superseded by the paste-in/brief-out pivot (D56–D72).
 7. **Management**: `DELETE /__agent/key?category&key` removes one key from
    every file of its family (pools + the auto-registered deck/meta/given
    entries; MTG keys live in both features — one delete covers both),
@@ -324,8 +340,9 @@ and the WebGL stage must behave identically (§8).
    (R1b):* these routes manipulate the server's `data/` files, which the
    app no longer reads — **for the app they are no-ops** until R5. They
    still work against the legacy files and are covered by the API e2e
-   specs. Browser-side deletion comes with the delete-UI (D16); the CDP
-   contract (R2) stays fill/export-only (D9). The app returns to the
+   specs. Browser-side deletion comes with the delete-UI (D16); the
+   paste-import contract (R2a) is fill-only — the agent has no delete
+   path (D9). The app returns to the
    first-visit how-to (§2.5) when every pool in the browser database is
    empty.
  8. **Robustness** (critical-review hardening): JSON POST bodies must be a
@@ -340,14 +357,53 @@ and the WebGL stage must behave identically (§8).
    headers went out closes that response — it never kills the server.
    Export filenames are RFC 6266 (ASCII fallback + `filename*=UTF-8''`),
    so non-latin1 keys export normally.
+9. **Paste import (contract 3 — the browser fill path)**: an agent produces
+   a JSON payload — `{ contract: 3, family, feature, key, items,
+   groupContext? }` — the user pastes into the app; it is validated, merged
+   append-only and revealed **live, with no reload** (D61). `contract: 3` is
+   mandatory; MTG needs `feature` ∈ {cards, commanders}, geschenke none;
+   `key` must be non-empty after trim (trailing slashes stripped,
+   prototype-chain names rejected). `deck`/`given`/`meta` are **forbidden**
+   (D60) — their presence rejects the payload, so a blind paste can never
+   overwrite a deck. Validation fails fast, in order, writing nothing: byte
+   cap **before** parse → tolerant JSON extraction (fences/prose,
+   escape-aware, work-budgeted so a brace-heavy 1 MB paste errors instead of
+   freezing the tab) → object → contract → family → key → items array →
+   adapter feature rule → forbidden fields. Items follow the D74 model
+   (§4.2); bad items drop and count as "skipped". Merge appends to
+   `current[key]`, dedup by `id` (name fallback) against `current[key]`
+   only — suggested/liked untouched — first wins in-payload too, existing
+   order preserved; empty `items` registers no key and no ghost `context`
+   entry (M1). `groupContext` (D75) is an optional group note: absent
+   preserves the stored value, present overwrites it; it lives in the
+   feature-less `context` section (§4.2) and the agent brief reads it. Caps
+   (D76): ≤ 1 MB raw, ≤ 500 items, image URL ≤ 2 KB (field drop). Failures
+   return locale-neutral codes (`busy`, `too-large`, `invalid-json`,
+   `invalid-payload`, `forbidden-fields`, `feature`, `storage-failed`),
+   mapped to de/en strings in R2a-2. Post-import the merge commits in ONE
+   IndexedDB transaction and mirrors into live state in the same task (a
+   later swipe can't clobber it), then the view switches to the imported
+   key/category. Swipes/undo stand down while an import is queued/running
+   and an import is refused (`busy`) during a fly-off or load, sequencing
+   the read-modify-write cycles (D40); a category switch mid-import stands
+   the reveal down (the commit still lands in IDB). Two concurrent imports
+   serialize on the queue; the second's category guard cannot tell "user
+   switched" from "first import revealed" (both leave the category ≠ the
+   enqueue-time one), so it commits without pulling its merge into the
+   active view — items surface on the next load/switch. Data stays safe;
+   the R2a-2 modal sidesteps this by awaiting each import before it
+   reopens. *Transition note (R2a):* the data/logic core landed in
+   R2a-1; the paste modal (a11y + localized result/error strings) in
+   R2a-2, the agent brief (the output half) in R2b.
 
 ## 7. Non-goals
 
 - No automatic Archidekt sync (copy/paste is manual).
 - No accounts, no cloud — local server only; offline except the Scryfall CDN.
 - No in-app LLM integration — agents fill the pools through the documented
-  contract (§6; the HTTP contract is inert for the app since R1b — the CDP
-  contract becomes the filling path in R2); the app never calls a model.
+  contract (§6; the HTTP contract is inert for the app since R1b — the
+  paste-import contract becomes the filling path in R2a); the app never
+  calls a model.
 - No card/gift editing in the app (read & decide tool).
 
 ## 8. Verification seams

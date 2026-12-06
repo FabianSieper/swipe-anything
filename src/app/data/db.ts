@@ -37,6 +37,11 @@ export const STATE_STORE = 'state';
  * Generic on purpose (D30): every family uses the subset it needs
  * (MTG: current/suggested/liked + shared deck/meta; geschenke:
  * current/suggested/liked/given/meta), the layer itself knows no families.
+ *
+ * `context` (D75) holds the free-text group description (the "groupContext"
+ * agents read in the brief and may set on paste), keyed like the other
+ * sections but always on the feature-less layer (`family|''|context`) —
+ * it describes the whole group, not one MTG feature.
  */
 export const SECTION = {
   current: 'current',
@@ -45,6 +50,7 @@ export const SECTION = {
   deck: 'deck',
   given: 'given',
   meta: 'meta',
+  context: 'context',
 } as const;
 
 /** Id of the single record in the state store. */
@@ -166,6 +172,33 @@ export async function putSection<T>(write: SectionWrite<T>): Promise<void> {
     id: sectionId(write.family, write.feature, write.section),
     data: write.data,
   });
+}
+
+/**
+ * Reads several sections in ONE readonly transaction — a consistent
+ * snapshot across sections (the paste import reads current + registration
+ * targets + context together, so it can never merge against a half-written
+ * state). Unknown ids simply carry no entry in the returned map.
+ */
+export async function readSections(
+  ids: string[],
+): Promise<Map<string, Record<string, unknown>>> {
+  const db = await openDatabase();
+  const tx = db.transaction(SECTIONS_STORE, 'readonly');
+  // Every get is created synchronously (the async callbacks run up to their
+  // first await inside map), so the transaction cannot auto-commit early.
+  const reads = ids.map(async (id) => {
+    const record = await tx.store.get(id);
+    return [id, record?.data] as const;
+  });
+  const entries = await Promise.all(reads);
+  await tx.done;
+  // Unknown ids carry no entry — readers fall back to an empty record.
+  const result = new Map<string, Record<string, unknown>>();
+  for (const [id, data] of entries) {
+    if (data !== undefined) result.set(id, data);
+  }
+  return result;
 }
 
 /**

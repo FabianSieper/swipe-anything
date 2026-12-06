@@ -9,7 +9,9 @@
 
 import type { AppView, ModeAdapter, SeedImport } from './adapter';
 import type { SwipeItem } from '../core/model/item';
+import { itemName, normalizeName } from '../core';
 import { SECTION, type SectionWrite } from './db';
+import type { PasteImportErrorCode } from './paste-import';
 
 /**
  * MTG mode adapter.
@@ -100,5 +102,36 @@ export const mtgAdapter: ModeAdapter = {
 
   isKeyActive(app: AppView, key: string): boolean {
     return key === app.archLink;
+  },
+
+  /* ── paste-import contract ──────────────────────────────────── */
+  normalizeImportItem(raw: unknown): SwipeItem | null {
+    // MTG items are plain card names; an object form (with a name) is
+    // accepted and reduced to its name — the card pool is name-only.
+    const name = String(itemName(raw as SwipeItem)).trim();
+    return name || null;
+  },
+
+  importDedupKey(item: SwipeItem): string {
+    // The card name IS the identity (string = id = name).
+    return normalizeName(itemName(item));
+  },
+
+  validateImportFeature(feature: unknown): PasteImportErrorCode | null {
+    // MTG payloads must name their feature — the card pool is per feature.
+    return feature === 'cards' || feature === 'commanders' ? null : 'feature';
+  },
+
+  importRegistration(key: string): SectionWrite<unknown>[] {
+    // The shared deck list (feature '') registers the key so it shows up
+    // in the picker; the empty list means "no owned cards declared".
+    return [
+      {
+        family: mtgAdapter.id,
+        feature: '',
+        section: SECTION.deck,
+        data: { [key]: [] },
+      },
+    ];
   },
 };

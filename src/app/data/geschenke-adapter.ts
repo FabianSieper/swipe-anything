@@ -9,14 +9,18 @@
 
 import type { AppView, ModeAdapter, SeedImport } from './adapter';
 import type { SwipeItem, SwipeItemObject } from '../core/model/item';
+import { itemName, itemIdentity, normalizeName } from '../core';
 import { SECTION, type SectionWrite } from './db';
+import { isAcceptableImageUrl, MAX_IMPORT_TAGS } from './paste-import';
+import type { PasteImportErrorCode } from './paste-import';
 
 /**
- * Normalizes a gift for case-insensitive comparison.
+ * Normalizes a gift for case-insensitive comparison — the D74/W3 identity
+ * (id with name fallback), so same-name gifts with distinct ids stay
+ * distinct through swipes, pool exclusion and the liked-check.
  */
 function giftKey(gift: SwipeItem): string {
-  const obj = (typeof gift === 'string' ? { name: gift } : gift) as SwipeItemObject;
-  return String((obj && obj.name) || '').trim().toLowerCase();
+  return itemIdentity(gift);
 }
 
 /**
@@ -104,5 +108,77 @@ export const geschenkeAdapter: ModeAdapter = {
 
   isKeyActive(app: AppView, key: string): boolean {
     return key === app.personKey;
+  },
+
+  /* ── paste-import contract (D74 field set) ──────────────────── */
+  normalizeImportItem(raw: unknown): SwipeItem | null {
+    if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const obj = raw as Record<string, unknown>;
+
+    const id = typeof obj['id'] === 'string' ? (obj['id'] as string).trim() : '';
+    const name = typeof obj['name'] === 'string' ? (obj['name'] as string).trim() : '';
+    // D74: at least one of id/name must be set — without either the item
+    // has neither an identity nor something to display.
+    if (!id && !name) return null;
+
+    // name is the DISPLAY text; when it is missing the id stands in, so
+    // every downstream reader (itemName, cards, briefs) keeps working.
+    const gift: SwipeItemObject = { name: name || id };
+    if (id) gift['id'] = id;
+
+    const description = typeof obj['description'] === 'string' ? (obj['description'] as string).trim() : '';
+    if (description) gift['description'] = description;
+
+    // image: http(s) URL only, byte-capped (D58/D76c) — anything else
+    // (javascript:, data:, oversized) drops the FIELD, not the item.
+    if (isAcceptableImageUrl(obj['image'])) gift['image'] = (obj['image'] as string).trim();
+
+    // tags: strings, trimmed, empties removed, capped at 5 (D74).
+    if (Array.isArray(obj['tags'])) {
+      const tags = (obj['tags'] as unknown[])
+        .map((t) => String(t).trim())
+        .filter(Boolean)
+        .slice(0, MAX_IMPORT_TAGS);
+      if (tags.length) gift['tags'] = tags;
+    }
+
+    // price: own display field (kept as the agent wrote it).
+    const price = typeof obj['price'] === 'string' ? (obj['price'] as string).trim() : '';
+    if (price) gift['price'] = price;
+
+    // No `icon` (D74) and no unknown fields — the whitelist is exhaustive.
+    return gift;
+  },
+
+  importDedupKey(item: SwipeItem): string {
+    // D74: dedup runs by `id`; the normalized name is the fallback when
+    // no id was set (the name then doubles as the id).
+    const obj = item as SwipeItemObject;
+    const id = typeof obj['id'] === 'string' ? (obj['id'] as string).trim() : '';
+    return normalizeName(id || itemName(item));
+  },
+
+  validateImportFeature(feature: unknown): PasteImportErrorCode | null {
+    // Geschenke has no feature knob — a non-empty feature is a mistake.
+    return feature == null || feature === '' ? null : 'feature';
+  },
+
+  importRegistration(key: string): SectionWrite<unknown>[] {
+    // Person meta (empty) + group context (empty string) make the new
+    // person appear in the picker; the import's items fill `current`.
+    return [
+      {
+        family: geschenkeAdapter.id,
+        feature: '',
+        section: SECTION.meta,
+        data: { [key]: {} },
+      },
+      {
+        family: geschenkeAdapter.id,
+        feature: '',
+        section: SECTION.context,
+        data: { [key]: '' },
+      },
+    ];
   },
 };

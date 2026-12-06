@@ -32,14 +32,22 @@ import {
   createSession,
   MODES,
   itemName,
+  itemIdentity,
   normalizeName,
 } from '../core';
 import type { CardData } from '../core/model/item';
 import type { AppView, DeckMeta, ModeAdapter, PersonMeta } from './adapter';
 import { mtgAdapter } from './mtg-adapter';
 import { geschenkeAdapter } from './geschenke-adapter';
-import { getSection, writeSections, SECTION } from './db';
+import { getSection, readSections, writeSections, sectionId, SECTION, type SectionWrite } from './db';
 import { ensureSeeded } from './seed';
+import {
+  parsePastePayload,
+  mergeImportedItems,
+  type PasteImportPlan,
+  type PasteImportErrorCode,
+} from './paste-import';
+import { createSerialQueue } from './import-queue';
 import {
   getStoredMode,
   setStoredMode,
@@ -97,6 +105,25 @@ export interface PickerItem {
 }
 
 /**
+ * The result of a paste import (contract 3). Failures carry a stable,
+ * locale-neutral error code — the paste UI maps codes to localized strings.
+ */
+export type PasteImportOutcome =
+  | {
+      ok: true;
+      /** Items actually appended to current[key] (after all dedup). */
+      imported: number;
+      /** Items dropped: unusable, payload-internal dupes, existing-key dupes, overflow. */
+      skipped: number;
+      key: string;
+      family: string;
+      feature: string;
+      /** True when the view switched to the imported key/category. */
+      contextSwitched: boolean;
+    }
+  | { ok: false; error: PasteImportErrorCode };
+
+/**
  * The swipe delay (ms) — matches the stage fly-off transition (0.34s).
  */
 export const SWIPE_MS = 340;
@@ -149,6 +176,22 @@ export class DataService implements OnDestroy {
   private _toastCounter = 0;
   /** Bumped on every load(); stale loads bail out of their continuations. */
   private _loadGen = 0;
+  /**
+   * Paste imports run one at a time through this queue (design §2.5); each
+   * import task waits for the latest swipe persist before reading IndexedDB,
+   * so a late-committing swipe can never clobber (or be clobbered by) an
+   * import commit (K2.3).
+   */
+  private readonly _importQueue = createSerialQueue();
+  /** The most recent persist promise — imports await it before reading. */
+  private _persistInFlight: Promise<void> = Promise.resolve();
+  /**
+   * Imports queued or running (W1). decide()/undo() stand down while this
+   * is non-zero: their fire-and-forget persists would otherwise race the
+   * import's read-modify-write cycle and could commit stale lists over the
+   * import commit (the K2.3 clobber, residual window).
+   */
+  private _pendingImports = 0;
   /**
    * The one-shot seed import (ensureSeeded), cached PER SERVICE INSTANCE:
    * load() and checkFirstVisit() both await it, so no pool is ever read
@@ -530,11 +573,12 @@ export class DataService implements OnDestroy {
     const likedList = Array.isArray(likedMap[personKey]) ? likedMap[personKey].slice() : [];
 
     // suggested holds only not-liked gifts; liked only liked ones.
-    // The frontend keeps a merged view (deduped case-insensitively by name).
+    // The frontend keeps a merged view (deduped case-insensitively by
+    // identity — D74/W3: id with name fallback).
     const mergedSeen = new Set<string>();
     const suggestedMerged: SwipeItem[] = [];
     notLiked.concat(likedList).forEach((gift) => {
-      const key = normalizeName(itemName(gift));
+      const key = itemIdentity(gift);
       if (!key || mergedSeen.has(key)) return;
       mergedSeen.add(key);
       suggestedMerged.push(gift);
@@ -574,10 +618,9 @@ export class DataService implements OnDestroy {
       );
       this._session = createSession(pool);
     } else {
-      const pool = buildPool(s.currentCards, {
-        given: s.givenCards,
-        suggested: s.suggested,
-      });
+      // D74/W3: identity-based exclusion — same-name gifts with distinct
+      // ids stay distinct in the pool.
+      const pool = buildPool(s.currentCards, { given: s.givenCards, suggested: s.suggested }, itemIdentity);
       this._session = createSession(pool);
     }
     this._revision.update((v) => v + 1);
@@ -593,19 +636,25 @@ export class DataService implements OnDestroy {
    * run in creation order, so a fast swipe→undo still commits in the right
    * order without any chain. Failures surface as a toast (never block the
    * UI); a full disk gets a dedicated hint.
+   *
+   * Returns the persist promise and tracks it in `_persistInFlight`: the
+   * paste import awaits the latest in-flight persist before reading IDB,
+   * closing the swipe-import clobber window (K2.3).
    */
-  private persist(): void {
+  private persist(): Promise<void> {
     const writes = this.adapter().buildWrites(this.appView());
     // No active key → no writes (NEVER a write with empty data — that
     // would wipe the section for every key).
-    if (!writes.length) return;
+    if (!writes.length) return Promise.resolve();
     const strings = STRINGS[this.family()];
-    writeSections(writes).catch((err: any) => {
+    const pending = writeSections(writes).catch((err: any) => {
       const quota = err && err.name === 'QuotaExceededError';
       this.showToast(
         quota ? strings.saveFailedQuota : strings.saveFailed(String((err && err.message) || err))
       );
     });
+    this._persistInFlight = pending;
+    return pending;
   }
 
   /* ── swipe ──────────────────────────────────────────────────── */
@@ -617,11 +666,16 @@ export class DataService implements OnDestroy {
    */
   decide(decision: SwipeDecision): boolean {
     const s = this._state();
-    if (s.animating) return false;
+    // W1: stand down while a paste import is queued/running — this
+    // decision's persist would otherwise race the import's commit.
+    if (s.animating || this._pendingImports > 0) return false;
     const session = this._session;
     if (!session) return false;
     const card = session.current();
     if (!card) return false;
+    // D74/W3: the swiped item's identity — same-name gifts with distinct
+    // ids must remove the EXACT swiped copy from currentCards.
+    const cardIdentity = itemIdentity(card);
 
     const family = this.family();
     const wasZoomed = s.wasZoomed;
@@ -645,7 +699,7 @@ export class DataService implements OnDestroy {
     const originalIndex =
       family === 'mtg'
         ? state.currentCards.indexOf(resultName)
-        : state.currentCards.findIndex((g) => itemName(g) === resultName);
+        : state.currentCards.findIndex((g) => itemIdentity(g) === cardIdentity);
 
     const modeState: ModeState = {
       version: 1,
@@ -688,7 +742,9 @@ export class DataService implements OnDestroy {
    */
   undo(): void {
     const s = this._state();
-    if (s.animating) return;
+    // W1: stand down while a paste import is queued/running (same race as
+    // decide — this undo's persist would otherwise race the import).
+    if (s.animating || this._pendingImports > 0) return;
     const session = this._session;
     if (!session) return;
 
@@ -701,6 +757,10 @@ export class DataService implements OnDestroy {
     const family = this.family();
     const cardName = itemName(card);
     const normalized = normalizeName(cardName);
+    // D74/W3: the undo stack's name guard stays name-based (entries carry
+    // the swiped NAME), but the suggested/liked cleanup runs on identity —
+    // so undoing one same-name gift never removes the other's bookkeeping.
+    const cardIdentity = itemIdentity(card);
     const state = this._state();
     const entry = state.undoStack[state.undoStack.length - 1];
     const undoStack = state.undoStack.slice(0, -1);
@@ -711,14 +771,14 @@ export class DataService implements OnDestroy {
         : currentCards.length;
     currentCards.splice(insertIndex, 0, family === 'mtg' ? cardName : card);
 
-    // Compare normalized so whitespace variants in hand-edited data cannot
+    // Compare identities so whitespace variants in hand-edited data cannot
     // leave a ghost entry behind in suggested/liked.
     this._state.update((st) => ({
       ...st,
       undoStack,
       currentCards,
-      suggested: st.suggested.filter((item) => normalizeName(itemName(item)) !== normalized),
-      liked: st.liked.filter((item) => normalizeName(itemName(item)) !== normalized),
+      suggested: st.suggested.filter((item) => itemIdentity(item) !== cardIdentity),
+      liked: st.liked.filter((item) => itemIdentity(item) !== cardIdentity),
     }));
     this._revision.update((v) => v + 1);
 
@@ -794,6 +854,272 @@ export class DataService implements OnDestroy {
     this._cardInflight.clear();
     this._session = null;
     this._revision.update((v) => v + 1);
+  }
+
+  /* ── paste import (contract 3, R2a) ─────────────────────────── */
+  /**
+   * Imports a pasted agent payload (design §2.5). The sequence:
+   *
+   * 1. parse + validate (pure — a malformed paste never touches the queue),
+   * 2. gate: refuse while a fly-off or a load is in flight (K2.5),
+   * 3. serialize through the import queue; each task awaits the latest
+   *    swipe persist, takes an atomic IDB snapshot, merges append-only
+   *    (D46/D74), commits ONE transaction and mirrors the merge into the
+   *    in-memory state IN THE SAME TASK — before the queue lock frees — so
+   *    no later persist can clobber the import with stale state (K2.3),
+   * 4. switch the view to the imported key/category so the items become
+   *    visible without a reload (D61),
+   * 5. the live signals re-render stage/picker (no reload anywhere).
+   *
+   * The session-local undo stack resets on a key/category switch (the
+   * switch reloads) — accepted: importing is an explicit user action (K2.4).
+   */
+  async importPaste(text: string): Promise<PasteImportOutcome> {
+    // K1: the registry lookup must be hasOwn-safe — a prototype-chain
+    // family ('__proto__', 'constructor', ...) is NOT a registered family
+    // and must fail as invalid-payload, never resolve to Object.prototype.
+    const parsed = parsePastePayload(text, (family) =>
+      Object.hasOwn(this.adapters, family) ? this.adapters[family as Mode] : null,
+    );
+    if (!parsed.ok) return parsed;
+
+    // Gate (K2.5): a decision mid-fly-off or a load mid-flight would race
+    // the commit — ask the user to wait it out instead. Re-checked at task
+    // start too (the state can change while the task waits in the queue).
+    const s = this._state();
+    if (s.animating || s.loading) return { ok: false, error: 'busy' };
+
+    // W2: capture the category at ENQUEUE time and hand it to the task —
+    // revealImportedKey must not override a category switch the user makes
+    // while the task waits in the queue or runs (the task re-checks it
+    // after the commit and stands down on a mismatch).
+    const categoryAtEnqueue = this._category();
+
+    // W1: decide/undo stand down while an import is queued or running.
+    this._pendingImports += 1;
+    try {
+      return await this._importQueue(() => this.runPasteImport(parsed.plan, categoryAtEnqueue));
+    } finally {
+      this._pendingImports -= 1;
+    }
+  }
+
+  /**
+   * One queued import task: read snapshot → merge → commit → state mirror
+   * → reveal. Runs only inside `_importQueue`, one import at a time.
+   *
+   * @param categoryAtStart - the category captured at enqueue time (W2);
+   * the post-commit guard stands the mirror/reveal down if the user has
+   * switched category since.
+   */
+  private async runPasteImport(
+    plan: PasteImportPlan,
+    categoryAtStart: string,
+  ): Promise<PasteImportOutcome> {
+    // plan.family passed validation (parsePastePayload resolved the adapter),
+    // so the lookup is safe.
+    const adapter = this.adapters[plan.family as Mode]!;
+    try {
+      // Gate re-check (W1/W2): the enqueue-time gate went stale while the
+      // task waited in the queue — a fly-off or load that started since
+      // must not race the commit.
+      const gate = this._state();
+      if (gate.animating || gate.loading) return { ok: false, error: 'busy' };
+
+      // N5: explicit seed dependency — the one-shot seed import writes the
+      // same sections; awaiting it here keeps the read-modify-write cycle
+      // against the final seeded state.
+      await this.ensureSeededOnce();
+
+      // Wait for the latest swipe persist before reading IDB — a persist
+      // still committing at read time would otherwise land AFTER the import
+      // and overwrite the merged list with pre-import state (K2.3). With
+      // decide/undo standing down (W1), no NEW persist can start in the
+      // remaining window.
+      await this._persistInFlight;
+
+      // Atomic snapshot: the current section + every registration container
+      // the adapter manages for this key + the group context (feature-less
+      // layer, D75). The registration TEMPLATE is fetched regardless of
+      // plan.items: even an empty import must be able to recognize a known
+      // key (a meta-only person lives in `meta`, not in `current`), while
+      // the WRITE path below stays gated on plan.registration (M1: an empty
+      // import never CREATES a key).
+      const registrationTemplate = adapter.importRegistration(plan.key, plan.feature);
+      const currentId = sectionId(plan.family, plan.feature, SECTION.current);
+      const contextId = sectionId(plan.family, '', SECTION.context);
+      const readIds = [currentId, contextId];
+      for (const reg of registrationTemplate) {
+        const id = sectionId(reg.family, reg.feature, reg.section);
+        if (readIds.indexOf(id) === -1) readIds.push(id);
+      }
+      const snapshot = await readSections(readIds);
+
+      const currentRecord = snapshot.get(currentId) ?? {};
+      const existingList = Object.hasOwn(currentRecord, plan.key)
+        ? (currentRecord[plan.key] as SwipeItem[])
+        : [];
+      const existing = Array.isArray(existingList) ? existingList : [];
+
+      // Append-only merge; dedup against current[key] ONLY (D46).
+      const { merged, skipped } = mergeImportedItems(existing, plan.items, (item) =>
+        adapter.importDedupKey(item),
+      );
+      const imported = merged.length - existing.length;
+
+      // Build the commit: current list (when items were added) + key
+      // registration (only containers missing the key — a section write
+      // replaces the whole record, so existing records merge in) + group
+      // context (only when the paste SETS one — D75 preserve-if-absent).
+      const writes: SectionWrite<unknown>[] = [];
+      if (imported > 0) {
+        writes.push({
+          family: plan.family,
+          feature: plan.feature,
+          section: SECTION.current,
+          data: { ...currentRecord, [plan.key]: merged },
+        });
+      }
+      for (const reg of plan.registration) {
+        const existingRecord = snapshot.get(sectionId(reg.family, reg.feature, reg.section));
+        for (const [regKey, regValue] of Object.entries(reg.data)) {
+          if (existingRecord && Object.hasOwn(existingRecord, regKey)) continue;
+          writes.push({
+            family: reg.family,
+            feature: reg.feature,
+            section: reg.section,
+            data: { ...(existingRecord ?? {}), [regKey]: regValue },
+          });
+        }
+      }
+      // M1: context only for a KNOWN key — an empty import on a new key
+      // must not leave a ghost context entry (no key exists to describe).
+      // Known = items landed, the key sits in the current record, or one of
+      // the adapter's registration containers already carries it (a
+      // meta-only person lives in `meta`/`deck`, not in `current`). The
+      // TEMPLATE (not plan.registration, which is empty for items:[]) drives
+      // this clause, so a meta-only person's context can still be updated.
+      const keyKnown =
+        imported > 0 ||
+        Object.hasOwn(currentRecord, plan.key) ||
+        registrationTemplate.some((reg) => {
+          const rec = snapshot.get(sectionId(reg.family, reg.feature, reg.section));
+          return rec !== undefined && Object.hasOwn(rec, plan.key);
+        });
+      if (plan.groupContext !== null && keyKnown) {
+        const contextRecord = snapshot.get(contextId) ?? {};
+        writes.push({
+          family: plan.family,
+          feature: '',
+          section: SECTION.context,
+          data: { ...contextRecord, [plan.key]: plan.groupContext },
+        });
+      }
+
+      // Nothing to commit (every item a dupe, no context, key already
+      // registered) — a clean no-op, not an error.
+      if (!writes.length) {
+        return {
+          ok: true,
+          imported: 0,
+          skipped: plan.skipped + skipped,
+          key: plan.key,
+          family: plan.family,
+          feature: plan.feature,
+          contextSwitched: false,
+        };
+      }
+
+      // IDB commit — ONE transaction (current + registration + context).
+      await writeSections(writes);
+
+      // W2: the user switched category mid-task — the commit stands (IDB
+      // is correct), but writing the merge into a DIFFERENT category's
+      // state would leak cross-feature keys through currentMap, and
+      // revealing would fight their navigation. They land on the import
+      // whenever they switch back (the next load reads the commit).
+      if (this._category() !== categoryAtStart) {
+        return {
+          ok: true,
+          imported,
+          skipped: plan.skipped + skipped,
+          key: plan.key,
+          family: plan.family,
+          feature: plan.feature,
+          contextSwitched: false,
+        };
+      }
+
+      // Mirror the merge into in-memory state IN THE SAME TASK, before the
+      // queue lock frees: a persist triggered by the next swipe then builds
+      // from the merged lists instead of clobbering the import (K2.3).
+      this._state.update((st) => ({
+        ...st,
+        currentMap: { ...st.currentMap, [plan.key]: merged },
+      }));
+
+      const contextSwitched = await this.revealImportedKey(plan, merged);
+
+      return {
+        ok: true,
+        imported,
+        skipped: plan.skipped + skipped,
+        key: plan.key,
+        family: plan.family,
+        feature: plan.feature,
+        contextSwitched,
+      };
+    } catch {
+      return { ok: false, error: 'storage-failed' };
+    }
+  }
+
+  /**
+   * Switches the view onto the imported key so its items become visible
+   * (design §2.5.7 — the Regelfall of a first paste from the start card).
+   * A cross-family/cross-feature import switches the CATEGORY (the commit
+   * already landed, so the category's load() sees the imported data); a
+   * different key within the active category switches the key; the already
+   * active key just rebuilds its session. The stored preference is set
+   * FIRST so the reload lands on the imported key even when other keys
+   * carry data.
+   *
+   * @param merged - the committed current[key] list (existing + imported),
+   * mirrored into the active lists when the key is already active.
+   */
+  private async revealImportedKey(plan: PasteImportPlan, merged: SwipeItem[]): Promise<boolean> {
+    const target = CATEGORIES.find(
+      (cat) => cat.family === plan.family && (cat.feature ?? '') === plan.feature,
+    );
+    // W2: a family without a registered category (registry drift) commits
+    // but is not revealed — never switch keys across families blindly.
+    if (!target) return false;
+    if (target.id !== this._category()) {
+      if (plan.family === 'mtg') setStoredMtgDeck(plan.key);
+      else setStoredGeschenkePerson(plan.key);
+      await this.setCategory(target.id);
+      // M2: the user switched category WHILE setCategory was loading (its
+      // load was superseded, setCategory resolved anyway). Switching the key
+      // now would write the stored preference under the now-FOREIGN family
+      // and land on a fallback key; the plan-family preference is already
+      // set above and applies the next time that category is entered.
+      if (this._category() !== target.id) return false;
+      // The category load picks the stored key only while it carries
+      // swipable data — verify and switch explicitly if it landed elsewhere.
+      if (this.currentKey() !== plan.key) await this.switchKey(plan.key);
+      return true;
+    }
+    if (plan.key !== this.currentKey()) {
+      await this.switchKey(plan.key);
+      return true;
+    }
+    // Same key already active: mirror the merged list into the ACTIVE lists
+    // (currentCards is what buildSession and the next persist read — leaving
+    // it stale would both hide the import and clobber it, K2.3) and rebuild
+    // the session so the new items enter the pool.
+    this._state.update((st) => ({ ...st, currentCards: merged.slice() }));
+    this.buildSession();
+    return false;
   }
 
   /* ── card data (mtg) ────────────────────────────────────────── */

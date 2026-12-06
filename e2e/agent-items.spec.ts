@@ -136,7 +136,9 @@ test.describe('Agent rich items', () => {
       family: 'geschenke',
       feature: '',
       key: 'rich-probe',
-      items: [{ name: 'Kerze', tags: ['wohnen'], image: 'https://example.com/k.png', icon: '🕯️' }],
+      items: [
+        { name: 'Kerze', id: 'kerze-probe', tags: ['wohnen'], image: 'https://example.com/k.png', icon: '🕯️' },
+      ],
       extraSections: { meta: {} },
     });
     await openApp(page, 'geschenke');
@@ -170,7 +172,10 @@ test.describe('Agent rich items', () => {
     expect(gift.name).toBe('Kerze');
     expect(gift.tags).toEqual(['wohnen']);
     expect(gift.image).toBe('https://example.com/k.png');
-    expect(gift.icon).toBe('🕯️');
+    // D74: the id rides through swipes (dedup identity); icon left the
+    // field set — the whitelist is exhaustive.
+    expect(gift.id).toBe('kerze-probe');
+    expect(gift.icon).toBeUndefined();
   });
 
   test('nameless items are dropped and the count reflects the survivors', async ({ request }) => {

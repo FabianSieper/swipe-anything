@@ -30,17 +30,20 @@ describe('MODES registry', () => {
     const item: SwipeItem = {
       name: 'Kerze',
       description: 'Duftend',
+      id: 'kerze-erika',
       tags: ['wohnen', '  duft ', ''],
-      image: '/__agent/image/x.png',
+      image: 'https://example.de/kerze.png',
       icon: '🕯️',
       price: '12 €',
       junk: { deep: true },
     };
     const normalized = geschenke.normalizeItem(item) as SwipeItemObject;
     expect(normalized.description).toBe('Duftend');
+    // D74: id rides through swipes (the dedup identity), icon is gone.
+    expect(normalized['id']).toBe('kerze-erika');
     expect(normalized['tags']).toEqual(['wohnen', 'duft']);
-    expect(normalized['image']).toBe('/__agent/image/x.png');
-    expect(normalized['icon']).toBe('🕯️');
+    expect(normalized['image']).toBe('https://example.de/kerze.png');
+    expect(normalized['icon']).toBeUndefined();
     expect(normalized['price']).toBe('12 €');
     expect(normalized['junk']).toBeUndefined();
   });
@@ -57,6 +60,20 @@ describe('MODES registry', () => {
     const items: SwipeItem[] = [{ name: 'Buch' }, { name: 'Kaffee' }];
     const text = geschenke.formatCopyText(items);
     expect(text).toBe('- Buch\n- Kaffee');
+  });
+
+  it('geschenke applySwipe keeps same-name gifts with distinct ids apart (D74/W3)', () => {
+    const geschenke = MODES.geschenke;
+    let state = { version: 1, suggested: [] as SwipeItem[], liked: [] as SwipeItem[] };
+    const a: SwipeItem = { name: 'Puzzle', id: 'puzzle-a' };
+    const b: SwipeItem = { name: 'Puzzle', id: 'puzzle-b' };
+    state = geschenke.applySwipe(state, a, 'like');
+    state = geschenke.applySwipe(state, b, 'like');
+    // The second like is NOT swallowed by the name collision.
+    expect(state.suggested).toHaveLength(2);
+    expect(state.liked).toHaveLength(2);
+    expect(itemName(state.liked[1])).toBe('Puzzle');
+    expect((state.liked[1] as SwipeItemObject)['id']).toBe('puzzle-b');
   });
 
   it('mtg applySwipe adds to suggested and liked', () => {

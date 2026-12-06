@@ -11,6 +11,7 @@ import {
   DB_NAME,
   DB_VERSION,
   SECTIONS_STORE,
+  SECTION,
   STATE_STORE,
   closeDatabase,
   getAppState,
@@ -20,6 +21,7 @@ import {
   putAppState,
   putAsset,
   putSection,
+  readSections,
   sectionId,
   writeSections,
 } from '../../src/app/data/db';
@@ -129,5 +131,34 @@ describe('assets', () => {
 
   it('returns undefined for an unknown asset id', async () => {
     expect(await getAsset('nope')).toBeUndefined();
+  });
+});
+
+describe('readSections', () => {
+  it('reads several sections as one snapshot map', async () => {
+    await putSection({ family: 'mtg', feature: 'cards', section: SECTION.current, data: { a: ['x'] } });
+    await putSection({ family: 'geschenke', feature: '', section: SECTION.context, data: { oma: 'Hallo' } });
+
+    const snapshot = await readSections([
+      sectionId('mtg', 'cards', SECTION.current),
+      sectionId('geschenke', '', SECTION.context),
+      sectionId('mtg', 'cards', SECTION.liked), // never written
+    ]);
+
+    expect(snapshot.get(sectionId('mtg', 'cards', SECTION.current))).toEqual({ a: ['x'] });
+    expect(snapshot.get(sectionId('geschenke', '', SECTION.context))).toEqual({ oma: 'Hallo' });
+    // Unknown ids carry no entry — readers fall back to an empty record.
+    expect(snapshot.has(sectionId('mtg', 'cards', SECTION.liked))).toBe(false);
+  });
+
+  it('round-trips the group-context section (D75)', async () => {
+    await putSection({ family: 'geschenke', feature: '', section: SECTION.context, data: { oma: 'ertext' } });
+    expect(await getSection('geschenke', '', SECTION.context)).toEqual({ oma: 'ertext' });
+    const snapshot = await readSections([sectionId('geschenke', '', SECTION.context)]);
+    expect(snapshot.get(sectionId('geschenke', '', SECTION.context))).toEqual({ oma: 'ertext' });
+  });
+
+  it('returns an empty map for an empty id list', async () => {
+    expect((await readSections([])).size).toBe(0);
   });
 });

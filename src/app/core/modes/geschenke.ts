@@ -3,14 +3,15 @@
  */
 
 import type { SwipeItem, SwipeItemObject, ModeDefinition, ModeState, SwipeDecision } from '../model/item';
-import { itemName, normalizeName } from '../names';
+import { itemName, itemIdentity } from '../names';
 
 /**
  * Geschenke mode definition.
  */
 export const geschenkeMode: ModeDefinition = {
   /**
-   * A gift item is { name, description? }.
+   * A gift item is { name, description? } plus the optional D74 fields
+   * (id/image/tags/price).
    */
   normalizeItem(entry: SwipeItem): SwipeItem | null {
     const obj = (typeof entry === 'string' ? { name: entry } : entry) as SwipeItemObject;
@@ -22,13 +23,14 @@ export const geschenkeMode: ModeDefinition = {
     const desc = String((obj && obj.description) || '').trim();
     if (desc) gift.description = desc;
 
-    // Optional rich fields (REQUIREMENTS.md §6) survive normalisation, so
-    // agent-attached tags/image/icon/price ride through swipes into liked.
+    // Optional rich fields (REQUIREMENTS.md §6, D74) survive normalisation,
+    // so agent-attached id/tags/image/price ride through swipes into liked.
+    // No `icon` (D74) — the field set is id/name/description/image/tags/price.
     if (Array.isArray(obj['tags'])) {
       const tags = (obj['tags'] as unknown[]).map((t) => String(t).trim()).filter(Boolean);
       if (tags.length) gift['tags'] = tags;
     }
-    for (const key of ['image', 'icon', 'price'] as const) {
+    for (const key of ['id', 'image', 'price'] as const) {
       const value = obj[key];
       if (typeof value === 'string' && value.trim()) gift[key] = value.trim();
     }
@@ -59,14 +61,16 @@ export const geschenkeMode: ModeDefinition = {
 
     const suggested = Array.isArray(state && state.suggested) ? state.suggested.slice() : [];
     const liked = Array.isArray(state && state.liked) ? state.liked.slice() : [];
-    const giftName = normalizeName(itemName(gift));
+    // D74/W3: identity is id-with-name-fallback, so same-name gifts with
+    // distinct ids book separately (the second like is not swallowed).
+    const giftName = itemIdentity(gift);
 
-    const hasSuggested = suggested.some((g) => normalizeName(itemName(g)) === giftName);
+    const hasSuggested = suggested.some((g) => itemIdentity(g) === giftName);
     if (!hasSuggested) {
       suggested.push(gift);
     }
 
-    const hasLiked = liked.some((g) => normalizeName(itemName(g)) === giftName);
+    const hasLiked = liked.some((g) => itemIdentity(g) === giftName);
     if (decision === 'like' && !hasLiked) {
       liked.push(gift);
     }
