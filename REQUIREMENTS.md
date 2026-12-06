@@ -30,9 +30,9 @@ screen and the in-app category menu render the registry, so a new category is
 one entry plus an adapter/strings family. Categories are told apart by
 emoji + localized name, never by separate colour schemes.
 
-**Browser support: Safari (WebKit) and Chrome (Chromium).** The full e2e
-suite runs in both engines — localStorage persistence, pointer-driven swipes
-and the WebGL stage must behave identically (§8).
+**Browser support: Safari (WebKit) and Chrome (Chromium).** The app-facing
+e2e specs run in both engines — localStorage persistence, pointer-driven
+swipes and the WebGL stage must behave identically (§8).
 
 ## 2. Session start & category selection
 
@@ -486,12 +486,15 @@ and the WebGL stage must behave identically (§8).
   fixtures so content-dependent premises hold), and the server reset
   (`POST /__test/reset`) serves only the API specs that test the legacy
   contract.
-  The whole suite runs in **both supported engines** (Chromium and WebKit):
-  localStorage persistence across reloads, pointer-driven swipes and the
-  stage must behave identically. WebKit cannot grant `clipboard-write` (its
-  per-page permission path knows `clipboard-read` only) and refuses clipboard
-  read-back — the copy tests capture the app's `writeText` there instead of
-  reading the real clipboard.
+  The suite is split (E2E optimization): the API specs (`agent-*.spec`)
+  pin the browser-independent HTTP contract and run once, serially — they
+  share the server's data files. The app-facing specs run in parallel in
+  **both supported engines** (Chromium and WebKit): localStorage
+  persistence across reloads, pointer-driven swipes and the stage must
+  behave identically. WebKit cannot grant `clipboard-write` (its per-page
+  permission path knows `clipboard-read` only) and refuses clipboard
+  read-back — the copy tests capture the app's `writeText` there instead
+  of reading the real clipboard.
 - **Visual captures**: headless WebKit is not a pixel-truth column — it
   reports `backdrop-filter` support and computes `blur(…)` but never
   composites it (razor-sharp see-through glass; a `@supports not` guard

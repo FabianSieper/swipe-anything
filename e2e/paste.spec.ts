@@ -9,7 +9,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { resetData, openApp, injectPool, waitForStartScreen } from './helpers';
+import { openApp, injectPool, waitForStartScreen } from './helpers';
 
 test.use({ locale: 'en-US' });
 
@@ -31,10 +31,6 @@ function activeClass(page: import('@playwright/test').Page): () => Promise<strin
 }
 
 test.describe('Paste modal', () => {
-  test.beforeEach(async ({ request }) => {
-    await resetData(request);
-  });
-
   test('the paste button opens an accessible dialog; Escape closes it', async ({ page }) => {
     await openApp(page, 'geschenke');
     await page.locator('[data-paste]').click();

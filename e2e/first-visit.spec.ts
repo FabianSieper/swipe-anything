@@ -79,6 +79,29 @@ test.describe('First-visit how-to', () => {
     await expect(page.locator('.mode-option')).toHaveCount(0);
   });
 
+  test('emptying every pool returns the app to the first-visit how-to', async ({ page }) => {
+    // Boot first so the database exists, give the app a pool (the fresh
+    // start is the how-to card — D73), then wipe every family's pools.
+    // Moved here from agent-management.spec (E2E split): it shapes the
+    // browser database directly and tests no management endpoint.
+    await page.goto('/');
+    await waitForStartScreen(page);
+    await injectPool(page, {
+      family: 'geschenke',
+      feature: '',
+      key: 'oma',
+      items: [{ name: 'Kerze' }],
+      extraSections: { meta: { name: 'Oma' } },
+    });
+    await page.goto('/');
+    await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
+    await clearPools(page);
+    await page.goto('/');
+    // Every pool is empty → the start screen shows the how-to card (§2.5).
+    await expect(page.locator('.howto-card')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.mode-option')).toHaveCount(0);
+  });
+
   test("the start card's JSON field fills the app and lands on the imported pool", async ({
     page,
   }) => {

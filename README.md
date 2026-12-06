@@ -98,14 +98,14 @@ Same shape as MTG, German UI:
 npm run build                    # Angular production build → dist/
 npm run typecheck                # tsc strict
 npm test                         # Vitest unit tests (core + data layers)
-npm run test:e2e                 # Playwright e2e — Chromium AND WebKit/Safari
+npm run test:e2e                 # Playwright e2e (api serial + app parallel)
 ```
 
 ## Browser support
 
-**Safari (WebKit) and Chrome (Chromium).** The e2e suite runs the full flow
-in both engines — including localStorage persistence across reloads. First
-run on a new machine: `npx playwright install webkit chromium`.
+**Safari (WebKit) and Chrome (Chromium).** The app-facing e2e specs run
+the full flow in both engines — including localStorage persistence across
+reload. First run on a new machine: `npx playwright install webkit chromium`.
 
 ## Architecture
 

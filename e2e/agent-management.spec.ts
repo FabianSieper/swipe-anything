@@ -6,13 +6,14 @@
  * Browser-only (R1b): these endpoints operate on the STALE server files —
  * the app reads/writes the browser database (IndexedDB) exclusively now,
  * so none of them affects app behaviour until the contract is rebuilt
- * (R2). The endpoint tests below pin the server contract until then; the
- * how-to test shapes the browser database directly.
+ * (R2). The endpoint tests below pin the server contract until then;
+ * they share the server's data files and run in the serial api group
+ * (E2E split).
  */
 
 import { test, expect } from '@playwright/test';
 import { join } from 'node:path';
-import { resetData, clearPools, waitForStartScreen, injectPool } from './helpers';
+import { resetData } from './helpers';
 
 /** MTG keys are Archidekt URLs — they need query encoding. */
 const PROBE_DECK = 'https://archidekt.com/decks/mgmt-probe';
@@ -184,26 +185,6 @@ test.describe('Agent management', () => {
   // how-to state anymore. Its route round-trip stays covered by the
   // manifest test below; what the app reacts to is the browser database
   // (the in-app wipe UI arrives in R2b).
-  test('emptying every pool returns the app to the first-visit how-to', async ({ page }) => {
-    // Boot first so the database exists, give the app a pool (the fresh
-    // start is the how-to card — D73), then wipe every family's pools.
-    await page.goto('/');
-    await waitForStartScreen(page);
-    await injectPool(page, {
-      family: 'geschenke',
-      feature: '',
-      key: 'oma',
-      items: [{ name: 'Kerze' }],
-      extraSections: { meta: { name: 'Oma' } },
-    });
-    await page.goto('/');
-    await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
-    await clearPools(page);
-    await page.goto('/');
-    // Every pool is empty → the start screen shows the how-to card (§2.5).
-    await expect(page.locator('.howto-card')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('.mode-option')).toHaveCount(0);
-  });
 
   test('the manifest documents the management endpoints and its routes behave', async ({ request }) => {
     const manifest = await (await request.get('/__agent')).json();
