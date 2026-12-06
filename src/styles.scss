@@ -1655,6 +1655,142 @@ swipe-stage {
   word-break: break-word;
 }
 
+/* ── Paste modal (contract 3 fill entry, REQUIREMENTS §6 item 9) ──
+   The same paper-and-glass language as the zoom/how-to surfaces. It hides
+   via visibility (like .zoom) so the closed dialog leaves the a11y tree
+   and the tab order; z-index sits above the zoom, below the start screen
+   (the two can never be open at once anyway — the topbar is inert under
+   the start dialog). */
+.paste-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.25s var(--ease), visibility 0s linear 0.25s;
+}
+
+.paste-modal.open {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transition: opacity 0.25s var(--ease), visibility 0s;
+}
+
+.paste-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(240, 238, 234, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.paste-card {
+  position: relative;
+  width: min(560px, 92vw);
+  padding: 2rem 2.2rem;
+  border-radius: 21px;
+  background: linear-gradient(160deg, #fdfcfa 0%, #f1eee9 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 30px 60px rgba(52, 46, 40, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.paste-title {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 1.35rem;
+  color: var(--ink);
+}
+
+.paste-hint {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.paste-input {
+  width: 100%;
+  min-height: 170px;
+  resize: vertical;
+  border: 1px solid rgba(38, 35, 32, 0.14);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--ink);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  padding: 0.8rem 0.9rem;
+}
+
+.paste-result {
+  /* Persistent live region: reserves a line so a one-line outcome never
+     shifts the layout (and the empty region stays in the a11y tree);
+     multi-line errors at narrow widths still grow the card once. */
+  min-height: 1.3em;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+/* Errors stay in the palette (copper-deep) instead of a loud alarm red —
+   a rejected paste is recoverable by fixing the payload. */
+.paste-result.error {
+  color: var(--accent-deep);
+}
+
+.paste-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.paste-close {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  background: var(--glass-strong);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s var(--ease);
+}
+
+.paste-close:hover:not([disabled]) {
+  background: var(--tint);
+}
+
+.paste-insert {
+  border: none;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.55rem 1.5rem;
+  transition: background 0.18s var(--ease);
+}
+
+.paste-insert:hover:not([disabled]) {
+  background: var(--accent-deep);
+}
+
+.paste-insert[disabled],
+.paste-close[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* ── Responsive ─────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .topbar {

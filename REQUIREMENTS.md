@@ -153,6 +153,20 @@ and the WebGL stage must behave identically (§8).
     swipe shortcuts stand down (like the picker/category menus). Closed
     menus keep their buttons out of the tab order (`tabindex="-1"`), the
     open one moves focus into it.
+15. **Paste modal (the fill entry)**: the topbar paste icon (D65, next to
+    the export button; the start card carries the pre-category entry in
+    R2a-3, D64) opens a dialog where the user pastes the agent's JSON
+    payload (§6 item 9). Modal conventions like the category select/zoom:
+    `role=dialog` + `aria-modal`, focus lands in the textarea, Tab cycles
+    inside, Escape closes, the shell behind turns inert, global shortcuts
+    stand down (§2 item 4). Strings follow the browser language — the
+    modal is family-independent (the payload carries its own family). The
+    outcome reports inline in a persistent `role=status` live region:
+    success "N added[, M skipped]" clears the textarea for the next paste
+    of a batch; errors keep the text for fixing and map the §6 item 9
+    codes to de/en strings. While an import is queued/running the dialog
+    locks its close — a second concurrent import cannot be started from
+    the UI.
 
 ## 4. Data & pool rules
 
@@ -178,6 +192,10 @@ and the WebGL stage must behave identically (§8).
    (name = id). A feature-less **`context`** section holds a short per-key
    group note (who the person is, occasion, preferences); the paste import
    writes it (D75 preserve-if-absent), the agent brief reads it (R2b).
+   `image` renders with `referrerpolicy="no-referrer"`; a URL that fails
+   to load (blocked mixed content, dead link) degrades to the medallion —
+   never a broken-image icon. Third-party images are a tracking surface
+   (noted in the agent docs, R2a-4).
 3. **Pool** = `current[key]` − deck (MTG, incl. "Removed"/"To Be Removed") /
    given (Geschenke) − `suggested[key]`. Exclusion matches by item
    identity — `itemIdentity`: the `id` with a normalized-name fallback for
@@ -195,7 +213,8 @@ and the WebGL stage must behave identically (§8).
 5. **Card data** (MTG only): images/prices/EDHREC rank load lazily via the
    server proxy `/mtg/card?name=` (Scryfall fallback, in-memory cache); the
    next two card images are preloaded. A card with no data still shows (name +
-   `noArtData` marker). Geschenke is text-only.
+   `noArtData` marker). Geschenke has no card-data fetch — its images
+   are direct third-party URLs (§4 item 2).
 6. Server endpoints (serve.mjs): GET/POST per family
    (`/mtg/suggestions`, `/mtg/suggested`, `/mtg/liked`, the `commander-*`
    variants, `/geschenke/suggestions|suggested|liked`, `/mtg/deck`),
@@ -302,8 +321,11 @@ and the WebGL stage must behave identically (§8).
    tab writes its whole section record from the state it loaded, so a
    stale tab can clobber a newer one; a tab whose database version is
    superseded closes its connection instead of deadlocking the upgrade.
-5. **Invisible to the user**: no agent machinery in the UI — the contract is
-   the only agent-facing surface.
+5. **User-facing surface**: the HTTP contract has no UI and stays inert
+   for the app (R5). The one deliberate agent-facing surface is the paste
+   entry — a user-operated dialog (topbar button D65; start card D64 in
+   R2a-3, §3.15) carrying the agent's payload; beyond it, no agent machinery
+   in the UI.
 6. **Export**: `GET /__agent/export?category=<id>&key=<k>&list=<unswiped|swiped|liked|disliked>&format=<json|csv>`
    returns one list of the active key. The lists mirror the pool rules:
    unswiped = `current[key]` − deck/given − suggested − liked (the app's
@@ -380,7 +402,8 @@ and the WebGL stage must behave identically (§8).
    (D76): ≤ 1 MB raw, ≤ 500 items, image URL ≤ 2 KB (field drop). Failures
    return locale-neutral codes (`busy`, `too-large`, `invalid-json`,
    `invalid-payload`, `forbidden-fields`, `feature`, `storage-failed`),
-   mapped to de/en strings in R2a-2. Post-import the merge commits in ONE
+   mapped to de/en strings (§3.15; browser language, like the how-to card).
+   Post-import the merge commits in ONE
    IndexedDB transaction and mirrors into live state in the same task (a
    later swipe can't clobber it), then the view switches to the imported
    key/category. Swipes/undo stand down while an import is queued/running
@@ -391,10 +414,11 @@ and the WebGL stage must behave identically (§8).
    switched" from "first import revealed" (both leave the category ≠ the
    enqueue-time one), so it commits without pulling its merge into the
    active view — items surface on the next load/switch. Data stays safe;
-   the R2a-2 modal sidesteps this by awaiting each import before it
-   reopens. *Transition note (R2a):* the data/logic core landed in
-   R2a-1; the paste modal (a11y + localized result/error strings) in
-   R2a-2, the agent brief (the output half) in R2b.
+   the paste modal sidesteps this: it locks its close while an import is
+   queued/running (§3.15), so a second concurrent import cannot be started
+   from the UI. *Transition note (R2a):* the data/logic core (R2a-1) and
+   the paste modal with its a11y + localized strings (R2a-2) have landed;
+   the agent brief (the output half) is R2b.
 
 ## 7. Non-goals
 

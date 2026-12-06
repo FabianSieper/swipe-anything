@@ -119,7 +119,18 @@ interface CardFace {
             <div class="card-price" [hidden]="!face.price">{{ face.price }}</div>
           } @else {
             @if (face.giftImage; as img) {
-              <img class="gift-img" [src]="img" [alt]="face.name" draggable="false" />
+              @if (giftImageFailed(img)) {
+                <div class="gift-medallion" aria-hidden="true">{{ face.icon || '🎁' }}</div>
+              } @else {
+                <img
+                  class="gift-img"
+                  [src]="img"
+                  [alt]="face.name"
+                  draggable="false"
+                  referrerpolicy="no-referrer"
+                  (error)="markGiftImageFailed(img)"
+                />
+              }
             } @else {
               <div class="gift-medallion" aria-hidden="true">{{ face.icon || '🎁' }}</div>
             }
@@ -195,6 +206,20 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly cardImage = signal<string | null>(null);
   readonly cardPrice = signal('');
   readonly cardLoaded = signal(false);
+
+  /* Gift images arrive as third-party URLs (paste import, D58): a blocked
+     http image (mixed content) or a dead link must degrade to the
+     medallion, never to the browser's broken-image icon. `no-referrer` on
+     the img limits the tracking surface (design §2.6). */
+  private readonly _failedGiftImages = signal<ReadonlySet<string>>(new Set());
+
+  giftImageFailed(url: string): boolean {
+    return this._failedGiftImages().has(url);
+  }
+
+  markGiftImageFailed(url: string): void {
+    this._failedGiftImages.update((failed) => new Set(failed).add(url));
+  }
 
   readonly isMtg = computed(() => this.data.family() === 'mtg');
   readonly strings = computed(() => this.data.strings());

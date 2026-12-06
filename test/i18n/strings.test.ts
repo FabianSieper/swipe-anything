@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { howToForLang, HOWTO, STRINGS } from '../../src/app/i18n/strings';
+import { howToForLang, HOWTO, STRINGS, PASTE, pasteForLang } from '../../src/app/i18n/strings';
 
 describe('how-to language picking', () => {
   it('picks German for de* tags (any case)', () => {
@@ -28,5 +28,22 @@ describe('mode string tables', () => {
     // this pins it at runtime too (cheap insurance for a new key like
     // saveFailedQuota slipping into one table only).
     expect(Object.keys(STRINGS.mtg).sort()).toEqual(Object.keys(STRINGS.geschenke).sort());
+  });
+});
+
+describe('paste-modal strings', () => {
+  it('picks German for de* tags, English otherwise (like the how-to)', () => {
+    expect(pasteForLang('de')).toBe(PASTE.de);
+    expect(pasteForLang('de-AT')).toBe(PASTE.de);
+    expect(pasteForLang('en-US')).toBe(PASTE.en);
+    expect(pasteForLang(undefined)).toBe(PASTE.en);
+  });
+
+  it('ships both tables with the same keys', () => {
+    // The PasteStrings interface (with its errors Record keyed by the code
+    // union) enforces shape + exhaustiveness at compile time — this pins
+    // the en/de parity at runtime too.
+    expect(Object.keys(PASTE.en).sort()).toEqual(Object.keys(PASTE.de).sort());
+    expect(Object.keys(PASTE.en.errors).sort()).toEqual(Object.keys(PASTE.de.errors).sort());
   });
 });

@@ -19,6 +19,7 @@ import { SoundService } from '../sound.service';
 import { PickerComponent } from '../picker/picker.component';
 import { ExportComponent } from '../export/export.component';
 import { IconComponent } from '../icons/icon.component';
+import { pasteForLang } from '../../i18n/strings';
 import type { CategoryId, SwipeCategory } from '../../data/categories';
 
 @Component({
@@ -92,6 +93,18 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
         }
         <swipe-export />
 
+        <!-- Paste entry (D65: next to the copy-ish export button; the start
+             card carries the pre-category entry, D64). The modal it opens
+             owns the keyboard while shown (REQUIREMENTS §6 item 9). -->
+        <button
+          class="icon-btn"
+          type="button"
+          data-paste
+          [title]="pasteStrings().buttonTitle"
+          [attr.aria-label]="pasteStrings().buttonTitle"
+          (click)="ui.setPasteModalOpen(true)"
+        ><swipe-icon name="paste" [size]="19" /></button>
+
         <button
           class="icon-btn"
           type="button"
@@ -131,6 +144,10 @@ export class TopbarComponent {
 
   readonly open = signal(false);
   readonly strings = computed(() => this.data.strings());
+  /** The paste entry is family-independent → browser language (like the modal). */
+  readonly pasteStrings = computed(() =>
+    pasteForLang(typeof navigator === 'object' ? navigator.language : undefined)
+  );
   readonly category = computed(() => this.data.activeCategory());
   readonly categoryName = computed(() => this.catName(this.category()));
   readonly progressLabel = computed(() => {
@@ -178,7 +195,10 @@ export class TopbarComponent {
   /* ── keyboard ───────────────────────────────────────────────── */
   @HostListener('document:keydown', ['$event'])
   onDocumentKeydown(event: KeyboardEvent): void {
-    if (!this.open()) return;
+    // Stands down while the paste modal owns the keyboard — otherwise the
+    // menu's arrow-key preventDefault would kill the caret keys in its
+    // textarea (keyboard users can Tab from here into the modal's trigger).
+    if (!this.open() || this.ui.pasteModalOpen()) return;
     const menu = this.catMenuRef?.nativeElement;
     if (!menu) return;
     const items = Array.from(menu.querySelectorAll<HTMLElement>('.category-option'));

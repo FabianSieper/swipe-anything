@@ -11,7 +11,7 @@
 import { Component, Input } from '@angular/core';
 
 /** The available icon glyphs. */
-export type IconName = 'heart' | 'x' | 'undo' | 'ban' | 'crown' | 'sound' | 'sound-off' | 'download';
+export type IconName = 'heart' | 'x' | 'undo' | 'ban' | 'crown' | 'sound' | 'sound-off' | 'download' | 'paste';
 
 @Component({
   selector: 'swipe-icon',
@@ -67,6 +67,10 @@ export type IconName = 'heart' | 'x' | 'undo' | 'ban' | 'crown' | 'sound' | 'sou
           <path d="M12 3v12" />
           <path d="m7 10 5 5 5-5" />
           <path d="M5 21h14" />
+        }
+        @case ('paste') {
+          <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
         }
       }
     </svg>

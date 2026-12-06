@@ -179,7 +179,9 @@ export class PickerComponent implements OnDestroy {
   /* ── keyboard ───────────────────────────────────────────────── */
   @HostListener('document:keydown', ['$event'])
   onDocumentKeydown(event: KeyboardEvent): void {
-    if (!this.open()) return;
+    // Stands down while the paste modal owns the keyboard (arrow keys must
+    // reach its textarea — see topbar's paste entry).
+    if (!this.open() || this.ui.pasteModalOpen()) return;
     const list = this.listRef?.nativeElement;
     if (!list) return;
     const items = Array.from(list.querySelectorAll<HTMLElement>('.picker-menu-item'));

@@ -1298,4 +1298,54 @@ describe('DataService — paste import review fixes', () => {
     const committed = (await getSection('mtg', 'cards', SECTION.current)) as Record<string, string[]>;
     expect(committed[NEW_DECK]).toEqual(['Atraxa']); // the commit landed
   });
+
+  it('stands the reveal down when the user switches category during its own load (M2 drift branch)', async () => {
+    await seedMtg();
+    await seedGeschenke();
+    const service = createService();
+    await service.setCategory('geschenke');
+
+    // The test above switches BEFORE the commit (post-commit guard). This
+    // one exercises the recheck AFTER setCategory: setCategory sets the
+    // category signal before awaiting load(), so a user switch landing
+    // while the reveal's load is in flight wins the signal. Park that load,
+    // let the user switch, then wake the load — it wakes into a switched
+    // world (superseded, nothing to apply) and the recheck must stand down.
+    let releaseLoad!: () => void;
+    const loadGate = new Promise<void>((resolve) => {
+      releaseLoad = resolve;
+    });
+    let loadParked!: () => void;
+    const loadReached = new Promise<void>((resolve) => {
+      loadParked = resolve;
+    });
+    let loadCalls = 0;
+    const realLoad = service.load.bind(service);
+    vi.spyOn(service, 'load').mockImplementation(async () => {
+      loadCalls += 1;
+      if (loadCalls === 1) {
+        loadParked(); // the reveal's load (the commit already landed)
+        await loadGate;
+        return; // superseded while parked — nothing to (re)load
+      }
+      return realLoad(); // the user's switch loads normally
+    });
+    const switchKeySpy = vi.spyOn(service, 'switchKey');
+
+    const NEW_DECK = 'https://archidekt.com/decks/77';
+    const importPromise = service.importPaste(
+      payload({ family: 'mtg', feature: 'cards', key: NEW_DECK, items: ['Atraxa'] }),
+    );
+    await loadReached; // the reveal is parked inside its load()
+    const userSwitch = service.setCategory('geschenke'); // wins the signal
+    releaseLoad(); // the parked load wakes; the recheck must stand down
+    const result = await importPromise;
+    await userSwitch;
+
+    expect(result).toMatchObject({ ok: true, imported: 1, contextSwitched: false });
+    expect(service.category()).toBe('geschenke'); // the user's choice stands
+    expect(switchKeySpy).not.toHaveBeenCalled(); // the reveal never switched keys
+    const committed = (await getSection('mtg', 'cards', SECTION.current)) as Record<string, string[]>;
+    expect(committed[NEW_DECK]).toEqual(['Atraxa']); // the commit landed
+  });
 });

@@ -76,6 +76,14 @@ export class UiService {
     this._exportMenuOpen.set(open);
   }
 
+  /* ── paste modal (contract 3 fill entry, D65) ───────────────── */
+  private readonly _pasteModalOpen = signal(false);
+  readonly pasteModalOpen = this._pasteModalOpen.asReadonly();
+
+  setPasteModalOpen(open: boolean): void {
+    this._pasteModalOpen.set(open);
+  }
+
   /* ── start-up mode-select screen ────────────────────────────── */
   private readonly _modeSelectDismissed = signal(false);
   readonly modeSelectDismissed = this._modeSelectDismissed.asReadonly();

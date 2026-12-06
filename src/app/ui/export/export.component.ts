@@ -113,7 +113,9 @@ export class ExportComponent {
   /* ── keyboard ───────────────────────────────────────────────── */
   @HostListener('document:keydown', ['$event'])
   onDocumentKeydown(event: KeyboardEvent): void {
-    if (!this.open()) return;
+    // Stands down while the paste modal owns the keyboard (arrow keys must
+    // reach its textarea — see topbar's paste entry).
+    if (!this.open() || this.ui.pasteModalOpen()) return;
     const menu = this.menuRef?.nativeElement;
     if (!menu) return;
     const items = Array.from(menu.querySelectorAll<HTMLElement>('.export-option'));

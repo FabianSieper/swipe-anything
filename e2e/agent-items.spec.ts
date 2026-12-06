@@ -94,8 +94,12 @@ test.describe('Agent rich items', () => {
     // Interim asset flow (R1b): the image rides along as a data URL — the
     // browser database has no upload endpoint yet (R2/R5 bring the real
     // asset flow). The card face renders whatever the item's image field
-    // carries, so a data URL exercises the same rendering path.
-    const dataUrl = `data:image/png;base64,${PNG.toString('base64')}`;
+    // carries, so a data URL exercises the same rendering path. The URL
+    // must be a DECODABLE image: since R2a-2 (design §2.6) a card whose
+    // image fails to load degrades to the medallion (never the broken-image
+    // icon), so a truncated stub would be swapped out before we can see it.
+    const dataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
     // Boot first (the database must exist), then inject the person. An
     // empty meta entry makes the key a picker candidate whose label falls

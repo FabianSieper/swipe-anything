@@ -29,6 +29,7 @@ import { PanelsComponent } from './ui/panels/panels.component';
 import { ZoomComponent } from './ui/zoom/zoom.component';
 import { PreviewComponent } from './ui/preview/preview.component';
 import { ModeSelectComponent } from './ui/mode-select/mode-select.component';
+import { PasteModalComponent } from './ui/paste-modal/paste-modal.component';
 import { isRingSurface } from './ui/ring-surfaces';
 
 @Component({
@@ -42,6 +43,7 @@ import { isRingSurface } from './ui/ring-surfaces';
     ZoomComponent,
     PreviewComponent,
     ModeSelectComponent,
+    PasteModalComponent,
   ],
   template: `
     <div class="app-shell" [attr.data-category]="data.category()">
@@ -67,6 +69,7 @@ import { isRingSurface } from './ui/ring-surfaces';
       <swipe-zoom [attr.inert]="zoomHostInert() ? '' : null" />
       <swipe-preview [attr.inert]="shellInert() ? '' : null" />
       <swipe-mode-select />
+      <swipe-paste-modal />
 
       @for (t of toasts(); track t.id) {
         <div class="toast show" role="status">{{ t.message }}</div>
@@ -100,9 +103,9 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly toasts = computed(() => this.data.toasts());
   readonly error = computed(() => this.data.error());
 
-  /** App shell behind a modal overlay (start dialog or open zoom). */
+  /** App shell behind a modal overlay (start dialog, open zoom, paste modal). */
   readonly shellInert = computed(
-    () => !this.ui.modeSelectDismissed() || this.data.zoomed()
+    () => !this.ui.modeSelectDismissed() || this.data.zoomed() || this.ui.pasteModalOpen()
   );
   /** The zoom host is inert only while the start dialog covers it. */
   readonly zoomHostInert = computed(() => !this.ui.modeSelectDismissed());
@@ -174,8 +177,15 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   onKeydown(event: KeyboardEvent): void {
     // The start-up mode-select screen owns the keyboard (it is a modal dialog).
     if (!this.ui.modeSelectDismissed()) return;
-    // The picker / category / export menus own their keys while open.
-    if (this.ui.pickerMenuOpen() || this.ui.categoryMenuOpen() || this.ui.exportMenuOpen()) return;
+    // The picker / category / export menus own their keys while open, and
+    // the paste modal owns the keyboard while shown (typing must not swipe).
+    if (
+      this.ui.pickerMenuOpen() ||
+      this.ui.categoryMenuOpen() ||
+      this.ui.exportMenuOpen() ||
+      this.ui.pasteModalOpen()
+    )
+      return;
 
     if (event.key === ' ' || event.code === 'Space') {
       // Space is a button/link activation key: when a *visible* interactive

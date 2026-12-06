@@ -8,6 +8,7 @@
  */
 
 import type { Lang } from '../data/categories';
+import type { PasteImportErrorCode } from '../data/paste-import';
 
 export type Mode = 'mtg' | 'geschenke';
 
@@ -194,3 +195,80 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     exportFailed: 'Export fehlgeschlagen',
   },
 };
+
+/* ── Paste modal (contract 3, the fill entry) ─────────────────── */
+
+/**
+ * The paste-import modal's strings. Family-independent like the how-to
+ * card: the payload carries its own family, and the modal can open before
+ * any category exists (start card, D64) — so it follows the browser
+ * language instead of the mode tables.
+ */
+export interface PasteStrings {
+  /** Dialog heading (the aria-labelledby target). */
+  title: string;
+  /** One-line explanation of what pasting does. */
+  hint: string;
+  /** Textarea placeholder — shows the payload's shape. */
+  placeholder: string;
+  insertButton: string;
+  closeButton: string;
+  /** title/aria-label of the topbar trigger button. */
+  buttonTitle: string;
+  /** Inline success result; skipped items are mentioned only when > 0. */
+  resultOk: (imported: number, skipped: number) => string;
+  /**
+   * Error texts per locale-neutral code (REQUIREMENTS §6 item 9). Keyed by
+   * the code union: a new code without a translation breaks the build.
+   */
+  errors: Record<PasteImportErrorCode, string>;
+}
+
+export const PASTE: Record<'en' | 'de', PasteStrings> = {
+  en: {
+    title: 'Add suggestions',
+    hint: 'Paste the JSON your agent gave you. It is checked and appended — nothing existing is overwritten.',
+    placeholder: '{"contract": 3, "family": …}',
+    insertButton: 'Add',
+    closeButton: 'Close',
+    buttonTitle: 'Add from agent (paste JSON)',
+    resultOk: (imported, skipped) =>
+      'Added: ' + imported + (skipped > 0 ? ', skipped: ' + skipped : ''),
+    errors: {
+      // Reachable causes are a swipe fly-off or a category load still
+      // settling — not necessarily another import (the modal's own close
+      // lock makes the latter unreachable from the UI).
+      busy: 'The app is busy — a swipe or a load is still settling. Please try again in a moment.',
+      'too-large': 'This paste is too large (max ~1 MB).',
+      'invalid-json': 'Could not find readable JSON in this paste.',
+      'invalid-payload': 'This is not a valid contract-3 import payload.',
+      'forbidden-fields': 'The payload contains deck/given/meta fields — those are not allowed.',
+      feature: 'This family/feature combination is not supported.',
+      'storage-failed': 'Saving failed — the browser storage rejected the write.',
+    },
+  },
+  de: {
+    title: 'Vorschläge einfügen',
+    hint: 'Füge das JSON ein, das dir dein Agent gegeben hat. Es wird geprüft und ergänzt — Vorhandenes wird nicht überschrieben.',
+    placeholder: '{"contract": 3, "family": …}',
+    insertButton: 'Einfügen',
+    closeButton: 'Schließen',
+    buttonTitle: 'Aus dem Agenten einfügen (JSON)',
+    resultOk: (imported, skipped) =>
+      imported + ' hinzugefügt' + (skipped > 0 ? ', ' + skipped + ' übersprungen' : ''),
+    errors: {
+      busy: 'Die App ist beschäftigt — ein Swipe oder ein Laden läuft noch. Bitte gleich erneut versuchen.',
+      'too-large': 'Dieser Einfügetext ist zu groß (max. ~1 MB).',
+      'invalid-json': 'Im eingefügten Text wurde kein lesbares JSON gefunden.',
+      'invalid-payload': 'Das ist kein gültiges Vertrag-3-Import-Payload.',
+      'forbidden-fields': 'Das Payload enthält deck/given/meta-Felder — die sind nicht erlaubt.',
+      feature: 'Diese Familie/Funktion wird nicht unterstützt.',
+      'storage-failed': 'Speichern fehlgeschlagen — der Browser-Speicher hat den Schreibvorgang abgelehnt.',
+    },
+  },
+};
+
+/** Picks the paste-modal strings from a browser language tag (like the how-to). */
+export function pasteForLang(lang: string | undefined | null): PasteStrings {
+  return String(lang || '').toLowerCase().startsWith('de') ? PASTE.de : PASTE.en;
+}
