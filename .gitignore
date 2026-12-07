@@ -19,8 +19,10 @@ coverage/
 *.swp
 *.swo
 
-# Legacy server data (the server is static since R5); covers leftovers
-data/
+# Legacy server data (the server is static since R5); covers leftovers.
+# Anchored to the repo root ON PURPOSE — an unanchored `data/` would also
+# swallow src/app/data and test/data (git patterns match at any depth).
+/data/
 
 # Deployment secrets (Cloudflare tunnel token on the Pi) — never commit
 .env

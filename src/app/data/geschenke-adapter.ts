@@ -10,6 +10,7 @@
 import type { AppView, ModeAdapter } from './adapter';
 import type { SwipeItem, SwipeItemObject } from '../core/model/item';
 import { itemName, itemIdentity, normalizeName } from '../core';
+import type { DeleteScope } from './delete';
 import { SECTION, type SectionWrite } from './db';
 import { isAcceptableImageUrl, MAX_IMPORT_TAGS } from './paste-import';
 import type { PasteImportErrorCode } from './paste-import';
@@ -168,6 +169,19 @@ export const geschenkeAdapter: ModeAdapter = {
         section: SECTION.context,
         data: { [key]: '' },
       },
+    ];
+  },
+
+  deleteScopes(): DeleteScope[] {
+    // Single feature; the pool sections plus the feature-less given/
+    // meta/context lists — one key-delete covers everything of a person.
+    return [
+      { feature: '', section: SECTION.current },
+      { feature: '', section: SECTION.suggested },
+      { feature: '', section: SECTION.liked },
+      { feature: '', section: SECTION.given },
+      { feature: '', section: SECTION.meta },
+      { feature: '', section: SECTION.context },
     ];
   },
 };

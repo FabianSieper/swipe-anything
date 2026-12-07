@@ -10,6 +10,7 @@
  */
 
 import type { SwipeItem } from '../core/model/item';
+import type { DeleteScope } from './delete';
 import type { SectionWrite } from './db';
 import type { PasteImportErrorCode } from './paste-import';
 
@@ -114,4 +115,14 @@ export interface ModeAdapter {
    * carries no items (M1: an empty import never creates a key).
    */
   importRegistration(key: string, feature: string): SectionWrite<unknown>[];
+
+  /* ── delete operations (D16/D85) ───────────────────────────── */
+  /**
+   * The sections this family persists — the scope of the delete
+   * operations (delete.ts). deleteKeys wipes exactly these (one key or
+   * the whole family); resetProgress derives its (current ← suggested,
+   * liked) pairs from the features listed here. The family knowledge
+   * lives here (D30) — the generic delete core knows no families.
+   */
+  deleteScopes(): DeleteScope[];
 }

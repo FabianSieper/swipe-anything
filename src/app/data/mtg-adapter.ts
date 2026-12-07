@@ -10,6 +10,7 @@
 import type { AppView, ModeAdapter } from './adapter';
 import type { SwipeItem } from '../core/model/item';
 import { itemName, normalizeName } from '../core';
+import type { DeleteScope } from './delete';
 import { SECTION, type SectionWrite } from './db';
 import type { PasteImportErrorCode } from './paste-import';
 
@@ -115,6 +116,24 @@ export const mtgAdapter: ModeAdapter = {
         section: SECTION.deck,
         data: { [key]: [] },
       },
+    ];
+  },
+
+  deleteScopes(): DeleteScope[] {
+    // Both features carry the three pool sections; deck/meta/context sit
+    // on the shared feature-less layer — one key-delete covers cards,
+    // commanders and the shared lists in a single call (old §6.7
+    // deleteKey semantics).
+    return [
+      { feature: 'cards', section: SECTION.current },
+      { feature: 'cards', section: SECTION.suggested },
+      { feature: 'cards', section: SECTION.liked },
+      { feature: 'commanders', section: SECTION.current },
+      { feature: 'commanders', section: SECTION.suggested },
+      { feature: 'commanders', section: SECTION.liked },
+      { feature: '', section: SECTION.deck },
+      { feature: '', section: SECTION.meta },
+      { feature: '', section: SECTION.context },
     ];
   },
 };
