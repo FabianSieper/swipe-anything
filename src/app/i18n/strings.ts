@@ -9,6 +9,7 @@
 
 import type { Lang } from '../data/categories';
 import type { PasteImportErrorCode } from '../data/paste-import';
+import type { DeleteOp } from '../data/delete';
 
 export type Mode = 'mtg' | 'geschenke';
 
@@ -318,4 +319,167 @@ export const PASTE: Record<'en' | 'de', PasteStrings> = {
 /** Picks the paste-modal strings from a browser language tag (like the how-to). */
 export function pasteForLang(lang: string | undefined | null): PasteStrings {
   return String(lang || '').toLowerCase().startsWith('de') ? PASTE.de : PASTE.en;
+}
+
+/* ── data dialog (delete operations, D16/D85) ───────────────────── */
+
+/** "3 groups" / "1 group" — the delete dialog's count lines. */
+function pluralCount(n: number, one: string, many: string): string {
+  return n + (n === 1 ? one : many);
+}
+
+/**
+ * The data dialog's strings. Unlike the paste modal (family-independent,
+ * sometimes shown pre-category → browser language), the dialog always
+ * operates inside a category — it follows the ACTIVE category's language
+ * (the topbar's pattern).
+ */
+export interface DeleteStrings {
+  /** title/aria-label of the topbar trigger button. */
+  buttonTitle: string;
+  /** Dialog heading (the aria-labelledby target). */
+  title: string;
+  /** One-line explanation — including the permanence warning. */
+  hint: string;
+  /** The four actions: label + what the action does. */
+  actions: Record<DeleteOp, { label: string; description: string }>;
+  /**
+   * Extra sentence for the category wipe, shown only while the MTG family
+   * is active: its two CATEGORIES share one data FAMILY, so emptying one
+   * empties both — the base description alone would under-say it (and a
+   * generic "the other category stays untouched" would be a lie here).
+   */
+  categoryWipeMtgNote: string;
+  confirmButton: string;
+  cancelButton: string;
+  closeButton: string;
+  /**
+   * The confirmation's quantity line (D16: the user sees the numbers
+   * BEFORE saying yes — the preview counts; the delete's own outcome
+   * carries the true numbers). `restored` is the progress reset's
+   * move-back count; the other ops leave it 0.
+   */
+  confirmLine: (op: DeleteOp, keysRemoved: number, items: number, restored: number) => string;
+  /** Result line after a key/category/all delete ran. */
+  resultKeys: (keys: number, items: number) => string;
+  /** Result line after a progress reset ran. */
+  resultProgress: (restored: number) => string;
+  /** Zero across the board — nothing matched, nothing changed. */
+  noOp: string;
+  /** Error texts per locale-neutral code (the delete outcome's union). */
+  errors: Record<'busy' | 'no-key' | 'storage-failed', string>;
+}
+
+export const DELETE: Record<'en' | 'de', DeleteStrings> = {
+  en: {
+    buttonTitle: 'Manage data (delete)',
+    title: 'Data',
+    hint: 'Manage what the app stores in this browser. Deletes are permanent — there is no undo.',
+    actions: {
+      key: {
+        label: 'Delete current group',
+        description: 'Removes the active group with all its items and notes — across every view (MTG: both card views + the shared lists).',
+      },
+      category: {
+        label: 'Empty entire category',
+        description: 'Removes every group stored under the current category.',
+      },
+      progress: {
+        label: 'Reset progress',
+        description: 'Moves the swiped items of the active group back to its pool — they become swipable again.',
+      },
+      all: {
+        label: 'Delete everything',
+        description: 'Removes every group and item of all categories — the app returns to the start (how-to).',
+      },
+    },
+    categoryWipeMtgNote:
+      'The two MTG views share one data family — emptying either one empties both, plus the shared deck lists.',
+    confirmButton: 'Delete',
+    cancelButton: 'Cancel',
+    closeButton: 'Close',
+    confirmLine: (op, keys, items, restored) => {
+      if (op === 'progress') {
+        return 'This moves ' + pluralCount(restored, ' swiped item', ' swiped items') + ' back to the pool.';
+      }
+      if (op === 'all') {
+        return (
+          'This removes every group and item — ' +
+          pluralCount(keys, ' group', ' groups') +
+          ', ' +
+          pluralCount(items, ' item', ' items') +
+          '. All categories return to the start.'
+        );
+      }
+      return 'This removes ' + pluralCount(keys, ' group', ' groups') + ' and ' + pluralCount(items, ' item', ' items') + '.';
+    },
+    resultKeys: (keys, items) =>
+      'Deleted: ' + pluralCount(keys, ' group', ' groups') + ', ' + pluralCount(items, ' item', ' items'),
+    resultProgress: (restored) =>
+      'Progress reset: ' + pluralCount(restored, ' item', ' items') + ' back in the pool',
+    noOp: 'Nothing matched — nothing was changed.',
+    errors: {
+      busy: 'The app is busy — a swipe or a load is still settling. Please try again in a moment.',
+      'no-key': 'There is no active group to act on.',
+      'storage-failed': 'Deleting failed — the browser storage rejected the write.',
+    },
+  },
+  de: {
+    buttonTitle: 'Daten verwalten (Löschen)',
+    title: 'Daten',
+    hint: 'Verwalte, was die App in diesem Browser speichert. Löschen ist endgültig — es gibt kein Undo.',
+    actions: {
+      key: {
+        label: 'Aktuelle Gruppe löschen',
+        description: 'Entfernt die aktive Gruppe mit allen ihren Items und Notizen — über alle Views hinweg (MTG: beide Karten-Views + die geteilten Listen).',
+      },
+      category: {
+        label: 'Gesamte Kategorie leeren',
+        description: 'Entfernt alle Gruppen, die unter der aktuellen Kategorie gespeichert sind.',
+      },
+      progress: {
+        label: 'Fortschritt zurücksetzen',
+        description: 'Verschiebt die geswipeten Items der aktiven Gruppe zurück in den Pool — sie sind wieder swipbar.',
+      },
+      all: {
+        label: 'Alles löschen',
+        description: 'Entfernt alle Gruppen und Items aller Kategorien — die App startet neu (How-to).',
+      },
+    },
+    categoryWipeMtgNote:
+      'Die beiden MTG-Views teilen sich eine Datenfamilie — leert man eine, werden beide geleert, inklusive der geteilten Deck-Listen.',
+    confirmButton: 'Löschen',
+    cancelButton: 'Abbrechen',
+    closeButton: 'Schließen',
+    confirmLine: (op, keys, items, restored) => {
+      if (op === 'progress') {
+        return 'Das verschiebt ' + pluralCount(restored, ' geswipetes Item', ' geswipete Items') + ' zurück in den Pool.';
+      }
+      if (op === 'all') {
+        return (
+          'Das entfernt alle Gruppen und Items — ' +
+          pluralCount(keys, ' Gruppe', ' Gruppen') +
+          ', ' +
+          pluralCount(items, ' Item', ' Items') +
+          '. Alle Kategorien starten neu.'
+        );
+      }
+      return 'Das entfernt ' + pluralCount(keys, ' Gruppe', ' Gruppen') + ' und ' + pluralCount(items, ' Item', ' Items') + '.';
+    },
+    resultKeys: (keys, items) =>
+      'Gelöscht: ' + pluralCount(keys, ' Gruppe', ' Gruppen') + ', ' + pluralCount(items, ' Item', ' Items'),
+    resultProgress: (restored) =>
+      'Fortschritt zurückgesetzt: ' + pluralCount(restored, ' Item', ' Items') + ' zurück im Pool',
+    noOp: 'Nichts gefunden — es wurde nichts geändert.',
+    errors: {
+      busy: 'Die App ist beschäftigt — ein Swipe oder ein Laden läuft noch. Bitte gleich erneut versuchen.',
+      'no-key': 'Es gibt keine aktive Gruppe, auf die sich die Aktion beziehen könnte.',
+      'storage-failed': 'Löschen fehlgeschlagen — der Browser-Speicher hat den Schreibvorgang abgelehnt.',
+    },
+  },
+};
+
+/** Picks the data dialog's strings from a language tag (the category's). */
+export function deleteForLang(lang: string | undefined | null): DeleteStrings {
+  return String(lang || '').toLowerCase().startsWith('de') ? DELETE.de : DELETE.en;
 }

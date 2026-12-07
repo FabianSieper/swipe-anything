@@ -52,17 +52,30 @@ import { createSerialQueue } from './import-queue';
 import {
   getStoredMode,
   setStoredMode,
+  clearStoredMode,
   getStoredMtgDeck,
   setStoredMtgDeck,
+  clearStoredMtgDeck,
   getStoredGeschenkePerson,
   setStoredGeschenkePerson,
+  clearStoredGeschenkePerson,
 } from './storage';
+import {
+  deleteKeys,
+  deleteFamilies,
+  resetProgress,
+  countKeyDeletion,
+  countProgressReset,
+  type DeleteOp,
+  type DeleteOutcome,
+  type FamilyScopes,
+} from './delete';
 import { Mode, ModeStrings, STRINGS } from '../i18n/strings';
 import { CATEGORIES, CategoryId, categoryById, migrateStoredCategory, type SwipeCategory } from './categories';
 import { allPoolsEmpty } from './first-visit';
 import { UiService } from '../ui/ui.service';
 
-export type { Mode, CategoryId, SwipeCategory };
+export type { Mode, CategoryId, SwipeCategory, DeleteOp };
 
 /**
  * The flowing app state (REQUIREMENTS.md §3–4). `session` and `cache` live
@@ -122,6 +135,19 @@ export type PasteImportOutcome =
       contextSwitched: boolean;
     }
   | { ok: false; error: PasteImportErrorCode };
+
+/**
+ * The result of a delete operation. Failures carry a stable,
+ * locale-neutral error code — the data dialog maps codes to localized
+ * strings (the paste import's pattern):
+ *
+ * - `busy`           — a fly-off or a load is/was in flight (K2.5)
+ * - `no-key`         — the op needs an active key and there is none
+ * - `storage-failed` — the IDB read/commit failed
+ */
+export type DeleteOperationOutcome =
+  | { ok: true; outcome: DeleteOutcome }
+  | { ok: false; error: 'busy' | 'no-key' | 'storage-failed' };
 
 /**
  * The swipe delay (ms) — matches the stage fly-off transition (0.34s).
@@ -1120,6 +1146,171 @@ export class DataService implements OnDestroy {
     this._state.update((st) => ({ ...st, currentCards: merged.slice() }));
     this.buildSession();
     return false;
+  }
+
+  /* ── delete operations (D16/D85) ─────────────────────────────── */
+  /**
+   * The pre-confirm counts for the dialog (D16): what WOULD the given op
+   * remove/restore? Read-only — it awaits in-flight swipe persists first
+   * (so the counts match the latest state), then plans against a fresh
+   * snapshot without writing. null when the op cannot run right now
+   * (busy / no active key) or the read fails — the dialog then confirms
+   * without counts; the delete's own outcome carries the true numbers.
+   *
+   * The counts are advisory: between preview and confirm the state may
+   * move (a queued import commits first — the delete waits the same
+   * queue), and the task's own outcome is what the result reports.
+   */
+  async previewDelete(op: DeleteOp): Promise<DeleteOutcome | null> {
+    const s = this._state();
+    if (s.animating || s.loading) return null;
+    const key = this.currentKey();
+    if (op !== 'all' && op !== 'category' && !key) return null;
+    try {
+      await this._persistInFlight;
+      const family = this.family();
+      const adapter = this.adapters[family];
+      if (op === 'all') return countKeyDeletion(this.allFamilyScopes(), null);
+      if (op === 'progress') {
+        return countProgressReset(family, adapter.deleteScopes(), adapter.importDedupKey, key);
+      }
+      return countKeyDeletion([{ family, scopes: adapter.deleteScopes() }], op === 'key' ? key : null);
+    } catch {
+      return null; // preview failures never block the delete
+    }
+  }
+
+  /** Deletes the active key — every section of its family (D16). */
+  deleteCurrentKey(): Promise<DeleteOperationOutcome> {
+    return this.runDelete('key', this.currentKey());
+  }
+
+  /** Empties the whole active family — every key of it (D16). */
+  deleteCurrentCategory(): Promise<DeleteOperationOutcome> {
+    return this.runDelete('category', null);
+  }
+
+  /** Moves the active key's swiped items back into its pool (D16). */
+  resetCurrentProgress(): Promise<DeleteOperationOutcome> {
+    return this.runDelete('progress', this.currentKey());
+  }
+
+  /** Wipes every family — the app returns to the first-visit how-to (D85). */
+  wipeAll(): Promise<DeleteOperationOutcome> {
+    return this.runDelete('all', null);
+  }
+
+  /**
+   * The delete runner — the paste import's discipline, one-to-one
+   * (K2.3/K2.5): refuse while a fly-off or a load is in flight, serialize
+   * through the SAME queue (an import and a delete must never interleave),
+   * count `_pendingImports` so decide/undo stand down, await the latest
+   * swipe persist before reading, commit in the core's ONE transaction —
+   * then recompute the first-visit flag and reload the view (the signals
+   * ARE the IDB state: stale maps would keep deleted cards on screen, and
+   * the next swipe persist would clobber the commit).
+   *
+   * @param key - the active key captured at ENQUEUE time (a key/category
+   *   switch while the task waits in the queue must not retarget it);
+   *   null for the family-wide ops.
+   */
+  private async runDelete(op: DeleteOp, key: string | null): Promise<DeleteOperationOutcome> {
+    // Gate (K2.5): a decision mid-fly-off or a load mid-flight would race
+    // the commit — ask the user to wait it out. Re-checked at task start.
+    const s = this._state();
+    if (s.animating || s.loading) return { ok: false, error: 'busy' };
+    if (op !== 'all' && op !== 'category' && !key) return { ok: false, error: 'no-key' };
+
+    // W2-style capture: the family at ENQUEUE time — the commit must
+    // target the family the user meant when they clicked.
+    const familyAtEnqueue = this.family();
+
+    // W1: decide/undo stand down while a delete is queued or running.
+    this._pendingImports += 1;
+    try {
+      return await this._importQueue(() => this.runDeleteTask(op, familyAtEnqueue, key));
+    } finally {
+      this._pendingImports -= 1;
+    }
+  }
+
+  /** The queued delete task: persist-wait → commit → recompute → reload. */
+  private async runDeleteTask(
+    op: DeleteOp,
+    family: Mode,
+    key: string | null,
+  ): Promise<DeleteOperationOutcome> {
+    // Re-checked at task start (K2.5 — the state can change while the
+    // task waits in the queue).
+    const s = this._state();
+    if (s.animating || s.loading) return { ok: false, error: 'busy' };
+
+    // Wait for the latest swipe persist before reading (K2.3) — the same
+    // guard the paste task runs.
+    await this._persistInFlight;
+
+    try {
+      const adapter = this.adapters[family];
+      let outcome: DeleteOutcome;
+
+      if (op === 'all') {
+        // ONE transaction across every family (delete.ts). Factory prefs
+        // (D85): the remembered category/deck/person point at data that
+        // no longer exists — drop them, the next boot starts clean.
+        outcome = await deleteFamilies(this.allFamilyScopes());
+        clearStoredMode();
+        clearStoredMtgDeck();
+        clearStoredGeschenkePerson();
+      } else if (op === 'progress') {
+        outcome = await resetProgress(family, adapter.deleteScopes(), adapter.importDedupKey, key);
+      } else {
+        outcome = await deleteKeys(family, adapter.deleteScopes(), op === 'key' ? key : null);
+        // Stored-preference hygiene: a category wipe kills every key of
+        // the family; a key delete kills the stored deck/person only when
+        // it points at the deleted key. (loadMtg/loadGeschenke fall back
+        // to a data-carrying key either way — this keeps the slot clean.)
+        if (family === 'mtg') {
+          const dead = op === 'category' || (key !== null && getStoredMtgDeck() === key);
+          if (dead) clearStoredMtgDeck();
+        } else {
+          const dead = op === 'category' || (key !== null && getStoredGeschenkePerson() === key);
+          if (dead) clearStoredGeschenkePerson();
+        }
+      }
+
+      // Design §4.3 discipline (the paste task's): the pools just changed
+      // — recompute the first-visit flag NOW, before the view reload.
+      await this.computeFirstVisit();
+
+      // The session was built from the pre-delete pools (and a deleted
+      // key's session must not survive at all): close overlays, drop the
+      // transient state, reload — the loader picks a data-carrying
+      // fallback key when one remains.
+      this.closeOverlays();
+      this.resetTransient();
+      await this.load();
+
+      if (op === 'all' || this._state().error !== null) {
+        // Wipe-all: home is the start screen (the fresh flag decides
+        // how-to vs tiles). A key/category delete that emptied the active
+        // family lands the loader's "nothing to swipe" error — the start
+        // screen takes over instead of stranding the user on the overlay.
+        // (Any OTHER load failure lands here too — home is the safe
+        // fallback for a session that could not rebuild.)
+        this.ui.reopenModeSelect();
+      }
+      return { ok: true, outcome };
+    } catch {
+      return { ok: false, error: 'storage-failed' };
+    }
+  }
+
+  /** Every registered family with its delete scope (wipe-all, D85). */
+  private allFamilyScopes(): FamilyScopes[] {
+    return Object.values(this.adapters).map((adapter) => ({
+      family: adapter.id,
+      scopes: adapter.deleteScopes(),
+    }));
   }
 
   /* ── card data (mtg) ────────────────────────────────────────── */

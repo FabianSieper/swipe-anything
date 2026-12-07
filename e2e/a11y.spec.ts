@@ -17,6 +17,12 @@ function focusedInside(page: import('@playwright/test').Page, sel: string): Prom
   }, sel);
 }
 
+/** The class of the focused element (focus-trap assertions). */
+function activeClass(page: import('@playwright/test').Page): () => Promise<string> {
+  return () =>
+    page.evaluate(() => (document.activeElement?.className ?? '').toString());
+}
+
 test.describe('Focus containment', () => {
   test('the start dialog makes the app shell inert and traps Tab', async ({ page }) => {
     // Fresh start: the how-to card (D73). Inject a pool and reload so the
@@ -111,5 +117,59 @@ test.describe('Focus containment', () => {
     // re-activating the tile (the review-2 race, pinned by review-5 T-3).
     await page.keyboard.press('Space');
     await expect(page.locator('.zoom')).toHaveClass(/open/);
+  });
+
+  test('the data dialog is a trapped, labeled dialog; Escape closes and hands focus back', async ({
+    page,
+  }) => {
+    await openApp(page, 'mtg-cards');
+    await page.locator('[data-data]').click();
+
+    const modal = page.locator('.data-modal');
+    const dialog = page.locator('.data-card[role="dialog"]');
+    await expect(modal).toHaveClass(/open/);
+    await expect(dialog).toHaveAttribute('aria-modal', 'true');
+    await expect(dialog).toHaveAttribute('aria-labelledby', 'data-modal-title');
+    // The shell behind is inert — Tab/AT cannot reach background controls.
+    await expect(page.locator('.app-content')).toHaveAttribute('inert', '');
+
+    // Focus lands on the first enabled action (the dialog owns the
+    // keyboard while shown).
+    await expect.poll(activeClass(page)).toContain('data-action');
+
+    // A blind Tab walk never leaves the dialog (4 actions + close).
+    const escapees: string[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press('Tab');
+      const ok = await focusedInside(page, '.data-modal');
+      if (!ok) {
+        escapees.push(
+          await page.evaluate(() => {
+            const el = document.activeElement;
+            return el ? el.tagName + '.' + String(el.className).split(' ')[0] : 'null';
+          })
+        );
+      }
+    }
+    expect(escapees).toEqual([]);
+
+    // The confirm step moves focus to CANCEL — never onto the destructive
+    // Delete (an Enter on the default focus must not delete anything).
+    await page.locator('[data-action="key"]').click();
+    await expect(page.locator('.data-title')).toHaveText('Delete current group');
+    await expect.poll(activeClass(page)).toContain('data-cancel');
+
+    // Enter on Cancel steps back to the actions list (focus follows).
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.data-title')).toHaveText('Data');
+    await expect.poll(activeClass(page)).toContain('data-action');
+
+    // Escape closes; the shell wakes up and focus returns to the trigger.
+    await page.keyboard.press('Escape');
+    await expect(modal).not.toHaveClass(/open/);
+    await expect(page.locator('.app-content')).not.toHaveAttribute('inert', '');
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.hasAttribute('data-data')))
+      .toBe(true);
   });
 });

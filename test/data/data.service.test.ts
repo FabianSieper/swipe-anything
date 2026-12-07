@@ -2,7 +2,14 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { DataService } from '../../src/app/data/data.service';
 import { UiService } from '../../src/app/ui/ui.service';
-import { setStoredGeschenkePerson, setStoredMtgDeck } from '../../src/app/data/storage';
+import {
+  getStoredGeschenkePerson,
+  getStoredMode,
+  getStoredMtgDeck,
+  setStoredGeschenkePerson,
+  setStoredMode,
+  setStoredMtgDeck,
+} from '../../src/app/data/storage';
 import { STRINGS } from '../../src/app/i18n/strings';
 import { AGENT_INSTRUCTIONS } from '../../src/app/data/agent-instructions';
 import {
@@ -1495,5 +1502,262 @@ describe('DataService — Agenten-Brief (copyBrief, R2b-1)', () => {
     expect(brief.unswiped).toEqual(['Atraxa', 'Urza']);
     // The shared deck basis rides along (feature-less section).
     expect(brief.deck).toEqual(['Sol Ring', 'Mountain']);
+  });
+});
+
+/* ── Delete operations (D16/D85) ───────────────────────────────── */
+
+/**
+ * The delete UI's service layer: the paste import's discipline (queue,
+ * persist-wait, recompute, reload) verified end-to-end through the real
+ * IDB. The UiService instance is exposed here because the delete flow's
+ * view refresh decides whether the start screen reopens (wipe-all / an
+ * emptied family) — the tests assert that decision through the signal.
+ */
+describe('DataService — delete operations (D16/D85)', () => {
+  let storage: Record<string, string>;
+
+  beforeEach(async () => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    storage = {};
+    // storage.ts reads window.localStorage — emulate it (vitest runs node).
+    globalThis.window = {
+      localStorage: {
+        getItem: (key: string) => storage[key] ?? null,
+        setItem: (key: string, value: string) => {
+          storage[key] = value;
+        },
+        removeItem: (key: string) => {
+          delete storage[key];
+        },
+      },
+    } as unknown as Window & typeof globalThis;
+    mockFetch();
+    await resetDatabase();
+  });
+
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  /** createService, but with the UiService instance exposed (see above). */
+  function createServiceWithUi(): { service: DataService; ui: UiService } {
+    const ui = new UiService();
+    const injector = Injector.create({ providers: [{ provide: UiService, useValue: ui }] });
+    const service = runInInjectionContext(injector, () => new DataService());
+    return { service, ui };
+  }
+
+  it('deleteCurrentKey removes the MTG key everywhere and falls back to the next deck', async () => {
+    await seedMtg();
+    setStoredMtgDeck(DECK);
+    const { service, ui } = createServiceWithUi();
+    await service.load();
+    expect(service.currentKey()).toBe(DECK);
+    ui.dismissModeSelect(); // the user is in the app
+
+    const result = await service.deleteCurrentKey();
+
+    expect(result).toEqual({
+      ok: true,
+      outcome: { keysRemoved: 1, removed: { current: 4, suggested: 1, liked: 0 }, restored: 0 },
+    });
+    // IDB: DECK is gone from every section of the family; DECK2 survives.
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual({
+      [DECK2]: ['Second Deck Card'],
+    });
+    expect(await getSection('mtg', 'cards', SECTION.suggested)).toEqual({ [DECK2]: [] });
+    expect(await getSection('mtg', '', SECTION.deck)).toEqual({ [DECK2]: ['Second Deck'] });
+    expect(await getSection('mtg', '', SECTION.meta)).toEqual({ [DECK2]: { name: 'Second Deck' } });
+    // View: the loader fell back to DECK2; data remains → no reopen.
+    expect(service.currentKey()).toBe(DECK2);
+    expect(service.currentCards()).toEqual(['Second Deck Card']);
+    expect(ui.modeSelectDismissed()).toBe(true);
+    // The stored slot pointed at the deleted key — cleared.
+    expect(getStoredMtgDeck()).toBeNull();
+  });
+
+  it('deleteCurrentKey of the LAST deck returns the app to the how-to', async () => {
+    await seedMtg({
+      current: { [DECK]: ['Sol Ring'] },
+      suggested: {},
+      liked: {},
+      deck: { [DECK]: [] },
+      meta: {},
+    });
+    setStoredMtgDeck(DECK);
+    const { service, ui } = createServiceWithUi();
+    await service.load();
+    ui.dismissModeSelect();
+
+    const result = await service.deleteCurrentKey();
+
+    expect(result.ok).toBe(true);
+    // The family is empty: the loader has nothing to fall back to, the
+    // first-visit flag is true again → the start screen (how-to) takes
+    // over instead of stranding the user on the "no deck" overlay.
+    expect(service.firstVisit()).toBe(true);
+    expect(ui.modeSelectDismissed()).toBe(false);
+    expect(getStoredMtgDeck()).toBeNull();
+  });
+
+  it('deleteCurrentCategory wipes the whole family and leaves the other untouched', async () => {
+    await seedMtg();
+    await seedGeschenke();
+    setStoredMtgDeck(DECK);
+    setStoredGeschenkePerson('oma');
+    const { service, ui } = createServiceWithUi();
+    await service.load();
+    ui.dismissModeSelect();
+
+    const result = await service.deleteCurrentCategory();
+
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.outcome.keysRemoved).toBe(2); // DECK + DECK2
+    expect(result.ok && result.outcome.removed.current).toBe(5); // 4 + 1
+    // MTG: everything of the family gone …
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual({});
+    expect(await getSection('mtg', 'cards', SECTION.suggested)).toEqual({});
+    expect(await getSection('mtg', '', SECTION.deck)).toEqual({});
+    expect(await getSection('mtg', '', SECTION.meta)).toEqual({});
+    // … geschenke untouched.
+    expect(await getSection('geschenke', '', SECTION.current)).toEqual(GESCHENKE_CURRENT);
+    expect(await getSection('geschenke', '', SECTION.meta)).toEqual(GESCHENKE_META);
+    // View: the MTG family is empty → the start screen reopens; the
+    // geschenke data keeps firstVisit false → tiles, not the how-to.
+    expect(ui.modeSelectDismissed()).toBe(false);
+    expect(service.firstVisit()).toBe(false);
+    // The MTG stored slot is cleared; the geschenke one stays.
+    expect(getStoredMtgDeck()).toBeNull();
+    expect(getStoredGeschenkePerson()).toBe('oma');
+  });
+
+  it('resetCurrentProgress moves the swiped items back and reloads the view', async () => {
+    await seedMtg({
+      current: { [DECK]: ['Fresh Card'] },
+      suggested: { [DECK]: ['Swiped One', 'Swiped Two'] },
+      liked: { [DECK]: ['Swiped Two'] }, // MTG: liked stays in suggested
+      deck: { [DECK]: ['Fresh Card'] },
+      meta: { [DECK]: { name: 'Test Deck' } },
+    });
+    const { service, ui } = createServiceWithUi();
+    await service.load();
+    ui.dismissModeSelect();
+
+    const result = await service.resetCurrentProgress();
+
+    expect(result).toEqual({
+      ok: true,
+      outcome: { keysRemoved: 1, removed: { current: 0, suggested: 2, liked: 1 }, restored: 2 },
+    });
+    // IDB: the swiped items are back in current ('Swiped Two' deduped —
+    // it sat in suggested AND liked), the progress sections are clear.
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual({
+      [DECK]: ['Fresh Card', 'Swiped One', 'Swiped Two'],
+    });
+    expect(await getSection('mtg', 'cards', SECTION.suggested)).toEqual({});
+    expect(await getSection('mtg', 'cards', SECTION.liked)).toEqual({});
+    // View reloaded: the restored items are swipable again; data remains.
+    expect(service.currentCards()).toEqual(['Fresh Card', 'Swiped One', 'Swiped Two']);
+    expect(ui.modeSelectDismissed()).toBe(true);
+  });
+
+  it('wipeAll empties every family, clears the stored prefs and reopens the how-to', async () => {
+    await seedMtg();
+    await seedGeschenke();
+    setStoredMode('mtg-cards');
+    setStoredMtgDeck(DECK);
+    setStoredGeschenkePerson('oma');
+    const { service, ui } = createServiceWithUi();
+    await service.load();
+    ui.dismissModeSelect();
+
+    const result = await service.wipeAll();
+
+    expect(result).toEqual({
+      ok: true,
+      // Keys counted per family and summed: DECK + DECK2 (mtg) + oma.
+      outcome: { keysRemoved: 3, removed: { current: 6, suggested: 2, liked: 1 }, restored: 0 },
+    });
+    // Every family's pools are empty …
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual({});
+    expect(await getSection('geschenke', '', SECTION.current)).toEqual({});
+    expect(await getSection('geschenke', '', SECTION.meta)).toEqual({});
+    // … the stored prefs are factory-clean …
+    expect(getStoredMode()).toBeNull();
+    expect(getStoredMtgDeck()).toBeNull();
+    expect(getStoredGeschenkePerson()).toBeNull();
+    // … and the app is home: how-to (every pool empty), start screen up.
+    expect(service.firstVisit()).toBe(true);
+    expect(ui.modeSelectDismissed()).toBe(false);
+  });
+
+  it('refuses the key ops without an active key, and everything while a fly-off animates', async () => {
+    await seedMtg();
+    const { service } = createServiceWithUi();
+    // No load yet → no active key.
+    expect(await service.deleteCurrentKey()).toEqual({ ok: false, error: 'no-key' });
+    expect(await service.resetCurrentProgress()).toEqual({ ok: false, error: 'no-key' });
+    expect(await service.previewDelete('key')).toBeNull();
+
+    await service.load();
+    expect(service.decide('like')).toBe(true); // starts the fly-off
+    expect(await service.deleteCurrentKey()).toEqual({ ok: false, error: 'busy' });
+    expect(await service.resetCurrentProgress()).toEqual({ ok: false, error: 'busy' });
+    expect(await service.wipeAll()).toEqual({ ok: false, error: 'busy' });
+    vi.advanceTimersByTime(400);
+  });
+
+  it('previewDelete reports the counts WITHOUT writing — the delete then matches', async () => {
+    await seedMtg();
+    const { service } = createServiceWithUi();
+    await service.load();
+
+    const preview = await service.previewDelete('key');
+    expect(preview).toEqual({
+      keysRemoved: 1,
+      removed: { current: 4, suggested: 1, liked: 0 },
+      restored: 0,
+    });
+    // Nothing written by the preview …
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual(MTG_CURRENT);
+
+    // … and the delete's own outcome carries the same numbers.
+    const result = await service.deleteCurrentKey();
+    expect(result.ok ? result.outcome : null).toEqual(preview);
+  });
+
+  it('previewDelete covers category, progress and wipe-all too', async () => {
+    await seedMtg({
+      current: { [DECK]: ['A'] },
+      suggested: { [DECK]: ['S'] },
+      liked: {},
+      deck: { [DECK]: ['A'] },
+      meta: {},
+    });
+    await seedGeschenke();
+    const { service } = createServiceWithUi();
+    await service.load();
+
+    expect(await service.previewDelete('category')).toEqual({
+      keysRemoved: 1,
+      removed: { current: 1, suggested: 1, liked: 0 },
+      restored: 0,
+    });
+    expect(await service.previewDelete('progress')).toEqual({
+      keysRemoved: 1,
+      removed: { current: 0, suggested: 1, liked: 0 },
+      restored: 1,
+    });
+    expect(await service.previewDelete('all')).toEqual({
+      keysRemoved: 2, // DECK (mtg) + oma (geschenke)
+      removed: { current: 2, suggested: 2, liked: 1 },
+      restored: 0,
+    });
+    // The previews wrote nothing — the pools are untouched.
+    expect(await getSection('mtg', 'cards', SECTION.current)).toEqual({ [DECK]: ['A'] });
+    expect(await getSection('geschenke', '', SECTION.current)).toEqual(GESCHENKE_CURRENT);
   });
 });

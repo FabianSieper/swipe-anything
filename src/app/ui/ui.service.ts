@@ -99,11 +99,33 @@ export class UiService {
     this._pasteModalOpen.set(false);
   }
 
+  /* ── data dialog (delete operations, D16/D85) ────────────────── */
+  private readonly _dataModalOpen = signal(false);
+  readonly dataModalOpen = this._dataModalOpen.asReadonly();
+
+  /** Opens the data dialog (the topbar «Daten» entry). */
+  openDataModal(): void {
+    this._dataModalOpen.set(true);
+  }
+
+  closeDataModal(): void {
+    this._dataModalOpen.set(false);
+  }
+
   /* ── start-up mode-select screen ────────────────────────────── */
   private readonly _modeSelectDismissed = signal(false);
   readonly modeSelectDismissed = this._modeSelectDismissed.asReadonly();
 
   dismissModeSelect(): void {
     this._modeSelectDismissed.set(true);
+  }
+
+  /**
+   * Brings the start screen back (D85): a wipe-all — or a delete that
+   * left the active family empty — returns the app to its home. The fresh
+   * first-visit flag decides what the screen shows (how-to vs tiles).
+   */
+  reopenModeSelect(): void {
+    this._modeSelectDismissed.set(false);
   }
 }

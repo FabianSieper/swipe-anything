@@ -181,6 +181,28 @@ swipes and the WebGL stage must behave identically (§8).
     aria-label are the privacy note (D59 — the user shares actively); it
     is disabled while the app is loading or mid fly-off (M7) and absent
     without an active key — the start card carries no brief entry.
+16. **Data dialog (the delete surface)**: the topbar data icon (D16/D85)
+    opens the app's only deletion UI — four operations, each behind its
+    own confirmation: delete the current group (every section of its
+    family — MTG: both card views + the shared lists), empty the whole
+    category (family-scoped: the two MTG categories share one data
+    family, so both views and the shared lists go together), reset the
+    active group's swipe progress (the swiped items move back into its
+    pool), delete everything (every family — the app returns to the
+    first-visit how-to, D85). The confirmation shows the pre-delete
+    counts (an advisory preview — when it cannot run, the confirmation
+    simply omits them; the task's own outcome reports the true
+    numbers); deletes are permanent, there is no undo, and the hint says
+    so before the first click. Modal conventions like the paste dialog
+    (item 14) with two twists: focus lands on the first action and the
+    confirm step on *Cancel* — never on a destructive button — and the
+    strings follow the ACTIVE category's language (the dialog operates
+    inside a category, unlike the family-independent paste modal). The
+    data button stands down while the app is loading or mid fly-off (M7,
+    like the brief button); while a delete is queued/running the dialog
+    locks its close (K2.5). A delete that empties what is on screen — or
+    the wipe-all — hands the session to the start screen (how-to when
+    every pool is empty) and closes the dialog.
 
 ## 4. Data & pool rules
 
@@ -306,9 +328,12 @@ swipes and the WebGL stage must behave identically (§8).
    paste entry — a user-operated dialog (topbar button D65, §3.14)
    carrying the agent's payload; the start card fills inline with the
    same contract (§2 item 5, R2b-3). The paste contract is fill-only:
-   the agent has no delete path (D9); until the in-app delete UI (D16,
-   D85) lands, the only deletion is the browser-wide data wipe (D4).
-   Beyond these, no agent machinery in the UI.
+   the agent has no delete path (D9) — deletion is a user operation
+   through the in-app data dialog (§3.16, D16/D85): delete the current
+   group, empty the category (its whole data family), reset progress or
+   delete everything, each behind its own confirmation. The only other
+   deletion stays the browser-wide data wipe (D4). Beyond these, no
+   agent machinery in the UI.
 4. **Paste import (contract 3 — the browser fill path)**: an agent produces
    a JSON payload — `{ contract: 3, family, feature, key, items,
    groupContext? }` — the user pastes into the app; it is validated, merged

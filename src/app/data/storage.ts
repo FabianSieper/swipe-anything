@@ -35,6 +35,17 @@ function setItem(key: string, value: string): void {
 }
 
 /**
+ * Removes a value from localStorage.
+ */
+function removeItem(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore removal errors (e.g., private browsing)
+  }
+}
+
+/**
  * Gets the current mode from storage.
  */
 export function getStoredMode(): string | null {
@@ -46,6 +57,14 @@ export function getStoredMode(): string | null {
  */
 export function setStoredMode(mode: string): void {
   setItem(STORAGE_KEYS.mode, mode);
+}
+
+/**
+ * Clears the stored category — the wipe-all (D85) returns the app to its
+ * factory state: no remembered category, deck or person.
+ */
+export function clearStoredMode(): void {
+  removeItem(STORAGE_KEYS.mode);
 }
 
 /**
@@ -63,6 +82,15 @@ export function setStoredMtgDeck(key: string): void {
 }
 
 /**
+ * Clears the stored MTG deck key — the delete UI (D16/D85) drops it when
+ * the stored deck is deleted, so the next boot falls back to a
+ * data-carrying deck instead of a dead preference.
+ */
+export function clearStoredMtgDeck(): void {
+  removeItem(STORAGE_KEYS.mtgDeck);
+}
+
+/**
  * Gets the stored Geschenke person key.
  */
 export function getStoredGeschenkePerson(): string | null {
@@ -74,6 +102,14 @@ export function getStoredGeschenkePerson(): string | null {
  */
 export function setStoredGeschenkePerson(key: string): void {
   setItem(STORAGE_KEYS.geschenkePerson, key);
+}
+
+/**
+ * Clears the stored Geschenke person key — the delete UI (D16/D85) drops
+ * it when the stored person is deleted.
+ */
+export function clearStoredGeschenkePerson(): void {
+  removeItem(STORAGE_KEYS.geschenkePerson);
 }
 
 /**

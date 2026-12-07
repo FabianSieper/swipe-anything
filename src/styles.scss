@@ -1783,6 +1783,215 @@ swipe-stage {
   cursor: default;
 }
 
+/* ── Data dialog (delete operations, D16/D85) ─────────────────── */
+/* The paste modal's paper-and-glass, one layer deeper: the card carries
+   the four action rows (label + description) plus the confirm step —
+   same z-index as the paste modal (both are app-view dialogs and never
+   open at once). */
+
+.data-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.25s var(--ease), visibility 0s linear 0.25s;
+}
+
+.data-modal.open {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transition: opacity 0.25s var(--ease), visibility 0s;
+}
+
+.data-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(240, 238, 234, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.data-card {
+  position: relative;
+  width: min(560px, 92vw);
+  padding: 2rem 2.2rem;
+  border-radius: 21px;
+  background: linear-gradient(160deg, #fdfcfa 0%, #f1eee9 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 30px 60px rgba(52, 46, 40, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.data-title {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 1.35rem;
+  color: var(--ink);
+}
+
+.data-hint,
+.data-desc {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* The confirm step's quantity line (D16): the preview counts — the user
+   sees the numbers before saying yes. */
+.data-counts {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink);
+  border-left: 2px solid var(--glass-border);
+  padding-left: 0.8rem;
+}
+
+.data-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.data-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  text-align: left;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: var(--glass-strong);
+  padding: 0.75rem 0.95rem;
+  transition: background 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+
+.data-action:hover:not([disabled]) {
+  background: var(--tint);
+}
+
+.data-action[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.data-action-label {
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.data-action-desc {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+/* The wipe-all row reads as the destructive one it is — copper-deep,
+   the palette's own alarm colour (the error texts use it too). */
+.data-action.data-danger {
+  border-color: rgba(160, 82, 45, 0.35);
+}
+
+.data-action.data-danger .data-action-label {
+  color: var(--accent-deep);
+}
+
+.data-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.data-cancel {
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass-strong);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.55rem 1.3rem;
+  transition: background 0.18s var(--ease);
+}
+
+.data-cancel:hover:not([disabled]) {
+  background: var(--tint);
+}
+
+.data-confirm {
+  border: none;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.55rem 1.5rem;
+  transition: background 0.18s var(--ease);
+}
+
+.data-confirm:hover:not([disabled]) {
+  background: var(--accent-deep);
+}
+
+.data-confirm[disabled],
+.data-cancel[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Persistent live region (the paste modal's discipline): reserves a line
+   so a one-line outcome never shifts the layout, and the empty region
+   stays in the a11y tree. */
+.data-result {
+  min-height: 1.3em;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+.data-result.error {
+  color: var(--accent-deep);
+}
+
+.data-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.data-close {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  background: var(--glass-strong);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s var(--ease);
+}
+
+.data-close:hover:not([disabled]) {
+  background: var(--tint);
+}
+
+.data-close[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* ── Responsive ─────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .topbar {

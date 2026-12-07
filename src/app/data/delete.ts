@@ -11,6 +11,9 @@
  *   family's scope. For MTG one call covers both features AND the shared
  *   deck/meta/context lists; the scope comes from the family's adapter
  *   (D30: family knowledge lives in the adapters, the core knows none).
+ * - `deleteFamilies(familyScopes)` wipes every listed family in ONE
+ *   transaction (the wipe-all operation, D85) — keys counted per family
+ *   and summed, like the old /__agent/all route.
  * - `resetProgress(family, scopes, dedupKey, key)` is move-back-first:
  *   swiped items return to `current` BEFORE suggested/liked are cleared —
  *   a swipe prunes the item from current, so clearing alone would NOT
@@ -18,8 +21,12 @@
  *   identity (D74: MTG the normalized name, geschenke the id with name
  *   fallback); restored items append — the original pre-swipe order is
  *   not recoverable.
+ * - `countKeyDeletion` / `countProgressReset` run the SAME read+plan as
+ *   the matching delete but write NOTHING — the confirmation dialog's
+ *   quantity messages (D16: the user sees what would go before saying
+ *   yes).
  *
- * Both read ONE atomic snapshot (readSections) and commit ONE
+ * Every operation reads ONE atomic snapshot (readSections) and commits ONE
  * transaction (writeSections) — the same discipline as the paste import.
  * Unknown keys are idempotent no-ops (zero counts, nothing written);
  * never-created sections are never created by a delete. The counts back
@@ -34,6 +41,24 @@ export interface DeleteScope {
   section: string;
 }
 
+/** A family paired with its delete scope (the adapters' deleteScopes). */
+export interface FamilyScopes {
+  family: string;
+  scopes: DeleteScope[];
+}
+
+/**
+ * The four delete operations of the data dialog (D16/D85 — the carry-over
+ * of the old server's /__agent/key|category|progress|all):
+ *
+ * - `key`      — the active key, across every section of its family
+ *                (MTG: both features + the shared deck/meta/context lists)
+ * - `category` — every key of the active family
+ * - `progress` — the active key's swiped items move back into its pool
+ * - `all`      — every family (the app returns to the first-visit how-to)
+ */
+export type DeleteOp = 'key' | 'category' | 'progress' | 'all';
+
 /** What a delete operation removed or restored. */
 export interface DeleteOutcome {
   /** Distinct keys removed — 0 when the key never existed (no-op). */
@@ -41,6 +66,23 @@ export interface DeleteOutcome {
   /** Pool items removed, counted per pool section (current/suggested/liked). */
   removed: { current: number; suggested: number; liked: number };
   /** resetProgress only: items moved back into current. */
+  restored: number;
+}
+
+/**
+ * The total pool items an outcome removed (current + suggested + liked) —
+ * the dialog's quantity messages count THIS. The counting rule lives
+ * here, not in the view.
+ */
+export function itemsRemoved(outcome: DeleteOutcome): number {
+  return outcome.removed.current + outcome.removed.suggested + outcome.removed.liked;
+}
+
+/** A planned delete: the writes to commit + the counts they carry. */
+interface DeletePlan {
+  writes: SectionWrite<unknown>[];
+  keysRemoved: number;
+  removed: { current: number; suggested: number; liked: number };
   restored: number;
 }
 
@@ -61,68 +103,120 @@ function isPoolSection(section: string): section is PoolSection {
   return COUNTED_SECTIONS.has(section);
 }
 
+/** Every section id a set of family scopes covers (read snapshot input). */
+function scopeIds(familyScopes: ReadonlyArray<FamilyScopes>): string[] {
+  const ids: string[] = [];
+  for (const { family, scopes } of familyScopes) {
+    for (const scope of scopes) {
+      const id = sectionId(family, scope.feature, scope.section);
+      if (ids.indexOf(id) === -1) ids.push(id);
+    }
+  }
+  return ids;
+}
+
+/**
+ * Plans the key deletion across the given families (pure — the snapshot
+ * decides, nothing is read or written here). Keys are counted PER FAMILY
+ * and summed: the same key string in two families counts twice, matching
+ * the old /__agent/all's per-family sum.
+ */
+function planKeyDeletion(
+  snapshot: ReadonlyMap<string, Record<string, unknown>>,
+  familyScopes: ReadonlyArray<FamilyScopes>,
+  key: string | null,
+): DeletePlan {
+  const removed = { current: 0, suggested: 0, liked: 0 };
+  const writes: SectionWrite<unknown>[] = [];
+  let keysRemoved = 0;
+
+  for (const { family, scopes } of familyScopes) {
+    const keysHit = new Set<string>();
+    for (const scope of scopes) {
+      const record = snapshot.get(sectionId(family, scope.feature, scope.section));
+      if (record === undefined) continue; // never created — untouched
+      const targets =
+        key === null ? Object.keys(record) : Object.hasOwn(record, key) ? [key] : [];
+      if (!targets.length) continue; // no match — the record stays as it is
+
+      const next: Record<string, unknown> = { ...record };
+      for (const k of targets) {
+        const value = next[k];
+        delete next[k];
+        keysHit.add(k);
+        if (isPoolSection(scope.section) && Array.isArray(value)) {
+          removed[scope.section] += value.length;
+        }
+      }
+      writes.push({ family, feature: scope.feature, section: scope.section, data: next });
+    }
+    keysRemoved += keysHit.size;
+  }
+
+  return { writes, keysRemoved, removed, restored: 0 };
+}
+
+/** Commits a planned key deletion — ONE transaction, or nothing at all. */
+async function commitKeyDeletion(
+  familyScopes: ReadonlyArray<FamilyScopes>,
+  key: string | null,
+): Promise<DeleteOutcome> {
+  const snapshot = await readSections(scopeIds(familyScopes));
+  const plan = planKeyDeletion(snapshot, familyScopes, key);
+  if (plan.writes.length) await writeSections(plan.writes);
+  return { keysRemoved: plan.keysRemoved, removed: plan.removed, restored: plan.restored };
+}
+
 /**
  * Deletes `key` (or every key when null) from every scope of the family.
  * One transaction for all affected records — a partial delete cannot be
  * observed. Records without a match are never rewritten.
  */
-export async function deleteKeys(
+export function deleteKeys(
   family: string,
   scopes: DeleteScope[],
   key: string | null,
 ): Promise<DeleteOutcome> {
-  const ids = scopes.map((scope) => sectionId(family, scope.feature, scope.section));
-  const snapshot = await readSections(ids);
-
-  const removed = { current: 0, suggested: 0, liked: 0 };
-  const keysHit = new Set<string>();
-  const writes: SectionWrite<unknown>[] = [];
-
-  for (const scope of scopes) {
-    const record = snapshot.get(sectionId(family, scope.feature, scope.section));
-    if (record === undefined) continue; // never created — untouched
-    const targets =
-      key === null
-        ? Object.keys(record)
-        : Object.hasOwn(record, key)
-          ? [key]
-          : [];
-    if (!targets.length) continue; // no match — the record stays as it is
-
-    const next: Record<string, unknown> = { ...record };
-    for (const k of targets) {
-      const value = next[k];
-      delete next[k];
-      keysHit.add(k);
-      if (isPoolSection(scope.section) && Array.isArray(value)) {
-        removed[scope.section] += value.length;
-      }
-    }
-    writes.push({ family, feature: scope.feature, section: scope.section, data: next });
-  }
-
-  if (writes.length) await writeSections(writes);
-  return { keysRemoved: keysHit.size, removed, restored: 0 };
+  return commitKeyDeletion([{ family, scopes }], key);
 }
 
 /**
- * Resets swipe progress: the swiped items of `key` (or every key when
- * null) move back into current, then the progress sections are cleared —
- * in ONE transaction, so a crash can never leave the items in limbo
- * (swiped but not restorable). suggested is gathered before liked: MTG
- * keeps liked items in suggested too (the full block-list), so identity
- * dedup is what keeps the pool free of doubles.
- *
- * @param dedupKey - the family's item identity (the adapters'
- *   importDedupKey): MTG the normalized name, geschenke the id with name
- *   fallback (D74/W3).
+ * Wipes every listed family (all keys) in ONE transaction — the wipe-all
+ * operation (D85). The families' scopes come from their adapters, so the
+ * core still knows no family (D30).
  */
-export async function resetProgress(
-  family: string,
-  scopes: DeleteScope[],
-  dedupKey: (item: SwipeItem) => string,
+export function deleteFamilies(familyScopes: ReadonlyArray<FamilyScopes>): Promise<DeleteOutcome> {
+  return commitKeyDeletion(familyScopes, null);
+}
+
+/**
+ * The confirmation dialog's quantity message for a key deletion: the
+ * same read+plan as deleteKeys/deleteFamilies, writing nothing.
+ */
+export async function countKeyDeletion(
+  familyScopes: ReadonlyArray<FamilyScopes>,
   key: string | null,
 ): Promise<DeleteOutcome> {
+  const snapshot = await readSections(scopeIds(familyScopes));
+  const plan = planKeyDeletion(snapshot, familyScopes, key);
+  return { keysRemoved: plan.keysRemoved, removed: plan.removed, restored: plan.restored };
+}
+
+/**
+ * Plans the progress reset for ONE family (pure): move-back-first — the
+ * swiped items per key (suggested, then liked) append to current unless
+ * current already carries their identity (D74 dedup); then the progress
+ * sections clear. Existence-guarded: a progress section that was never
+ * written stays unwritten (no empty {} records); `current` IS written
+ * when items move back — that is the point of the reset.
+ */
+function planProgressReset(
+  snapshot: ReadonlyMap<string, Record<string, unknown>>,
+  family: string,
+  scopes: ReadonlyArray<DeleteScope>,
+  dedupKey: (item: SwipeItem) => string,
+  key: string | null,
+): DeletePlan {
   // One (current ← suggested, liked) pair per feature carrying a pool.
   const features = Array.from(
     new Set(
@@ -131,15 +225,6 @@ export async function resetProgress(
         .map((scope) => scope.feature),
     ),
   );
-
-  const readIds: string[] = [];
-  for (const feature of features) {
-    for (const section of [SECTION.current, SECTION.suggested, SECTION.liked]) {
-      const id = sectionId(family, feature, section);
-      if (readIds.indexOf(id) === -1) readIds.push(id);
-    }
-  }
-  const snapshot = await readSections(readIds);
 
   const removed = { current: 0, suggested: 0, liked: 0 };
   const keysHit = new Set<string>();
@@ -186,9 +271,7 @@ export async function resetProgress(
     }
 
     // Then clear the progress sections (the key's entries, or every
-    // entry). Existence guard per section: a progress section that was
-    // never written stays unwritten — the module's no-create invariant
-    // (a suggested-only key must not materialize an empty liked record).
+    // entry) — existence-guarded per section (see plan doc).
     const nextSuggested: Record<string, unknown> = { ...suggestedRecord };
     const nextLiked: Record<string, unknown> = { ...likedRecord };
     for (const k of progressKeys) {
@@ -216,6 +299,60 @@ export async function resetProgress(
     }
   }
 
-  if (writes.length) await writeSections(writes);
-  return { keysRemoved: keysHit.size, removed, restored };
+  return { writes, keysRemoved: keysHit.size, removed, restored };
+}
+
+/**
+ * Resets swipe progress: the swiped items of `key` (or every key when
+ * null) move back into current, then the progress sections are cleared —
+ * in ONE transaction, so a crash can never leave the items in limbo
+ * (swiped but not restorable).
+ *
+ * @param dedupKey - the family's item identity (the adapters'
+ *   importDedupKey): MTG the normalized name, geschenke the id with name
+ *   fallback (D74/W3).
+ */
+export async function resetProgress(
+  family: string,
+  scopes: DeleteScope[],
+  dedupKey: (item: SwipeItem) => string,
+  key: string | null,
+): Promise<DeleteOutcome> {
+  const plan = await planProgress(family, scopes, dedupKey, key);
+  if (plan.writes.length) await writeSections(plan.writes);
+  return { keysRemoved: plan.keysRemoved, removed: plan.removed, restored: plan.restored };
+}
+
+/**
+ * The confirmation dialog's quantity message for a progress reset: the
+ * same read+plan as resetProgress, writing nothing.
+ */
+export async function countProgressReset(
+  family: string,
+  scopes: DeleteScope[],
+  dedupKey: (item: SwipeItem) => string,
+  key: string | null,
+): Promise<DeleteOutcome> {
+  const plan = await planProgress(family, scopes, dedupKey, key);
+  return { keysRemoved: plan.keysRemoved, removed: plan.removed, restored: plan.restored };
+}
+
+/**
+ * Reads ONE atomic snapshot and plans the progress reset — the shared
+ * read+plan half of resetProgress/countProgressReset (the key pair's
+ * planKeyDeletion/commitKeyDeletion split, mirrored). The reset only
+ * ever touches the three pool sections, per feature.
+ */
+async function planProgress(
+  family: string,
+  scopes: ReadonlyArray<DeleteScope>,
+  dedupKey: (item: SwipeItem) => string,
+  key: string | null,
+): Promise<DeletePlan> {
+  const poolScopes: DeleteScope[] = [];
+  for (const scope of scopes) {
+    if (isPoolSection(scope.section)) poolScopes.push(scope);
+  }
+  const snapshot = await readSections(scopeIds([{ family, scopes: poolScopes }]));
+  return planProgressReset(snapshot, family, poolScopes, dedupKey, key);
 }

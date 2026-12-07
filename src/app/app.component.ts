@@ -30,6 +30,7 @@ import { ZoomComponent } from './ui/zoom/zoom.component';
 import { PreviewComponent } from './ui/preview/preview.component';
 import { ModeSelectComponent } from './ui/mode-select/mode-select.component';
 import { PasteModalComponent } from './ui/paste-modal/paste-modal.component';
+import { DataModalComponent } from './ui/data-modal/data-modal.component';
 import { isRingSurface } from './ui/ring-surfaces';
 
 @Component({
@@ -44,6 +45,7 @@ import { isRingSurface } from './ui/ring-surfaces';
     PreviewComponent,
     ModeSelectComponent,
     PasteModalComponent,
+    DataModalComponent,
   ],
   template: `
     <div class="app-shell" [attr.data-category]="data.category()">
@@ -70,6 +72,7 @@ import { isRingSurface } from './ui/ring-surfaces';
       <swipe-preview [attr.inert]="shellInert() ? '' : null" />
       <swipe-mode-select />
       <swipe-paste-modal />
+      <swipe-data-modal />
 
       @for (t of toasts(); track t.id) {
         <div class="toast show" role="status">{{ t.message }}</div>
@@ -103,9 +106,13 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly toasts = computed(() => this.data.toasts());
   readonly error = computed(() => this.data.error());
 
-  /** App shell behind a modal overlay (start dialog, open zoom, paste modal). */
+  /** App shell behind a modal overlay (start dialog, open zoom, paste modal, data dialog). */
   readonly shellInert = computed(
-    () => !this.ui.modeSelectDismissed() || this.data.zoomed() || this.ui.pasteModalOpen()
+    () =>
+      !this.ui.modeSelectDismissed() ||
+      this.data.zoomed() ||
+      this.ui.pasteModalOpen() ||
+      this.ui.dataModalOpen()
   );
   /** The zoom host is inert only while the start dialog covers it. */
   readonly zoomHostInert = computed(() => !this.ui.modeSelectDismissed());
@@ -178,11 +185,13 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
     // The start-up mode-select screen owns the keyboard (it is a modal dialog).
     if (!this.ui.modeSelectDismissed()) return;
     // The picker / category menus own their keys while open, and the paste
-    // modal owns the keyboard while shown (typing must not swipe).
+    // and data modals own the keyboard while shown (typing must not swipe;
+    // arrows must not decide behind the inert shell).
     if (
       this.ui.pickerMenuOpen() ||
       this.ui.categoryMenuOpen() ||
-      this.ui.pasteModalOpen()
+      this.ui.pasteModalOpen() ||
+      this.ui.dataModalOpen()
     )
       return;
 

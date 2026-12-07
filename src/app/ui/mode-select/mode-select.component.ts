@@ -15,7 +15,7 @@
  * screen — the start card fills inline instead.
  */
 
-import { AfterViewInit, Component, ElementRef, ViewChild, computed, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, ViewChild, computed, effect, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService, PasteImportOutcome } from '../../data/data.service';
 import { UiService } from '../ui.service';
@@ -130,7 +130,19 @@ export class ModeSelectComponent implements AfterViewInit {
     return r.kind === 'ok' ? this.paste().resultOk(r.imported, r.skipped) : r.message;
   });
 
-  constructor(public readonly data: DataService, public readonly ui: UiService) {}
+  constructor(public readonly data: DataService, public readonly ui: UiService) {
+    // Reopening the screen (a delete landed the app back home, D85) must
+    // land keyboard/AT focus on the dialog again — ngAfterViewInit only
+    // runs once. Deferred a macrotask like the paste modal's focus
+    // handback: Angular has to drop the `dismissed` class (visibility)
+    // first, or a hidden element rejects focus(). At boot the effect's
+    // first run and ngAfterViewInit focus the same element — harmless.
+    effect(() => {
+      if (!this.ui.modeSelectDismissed()) {
+        setTimeout(() => this.dialogRef?.nativeElement.focus(), 0);
+      }
+    });
+  }
 
   ngAfterViewInit(): void {
     // Land keyboard/AT focus on the dialog itself — no tile starts

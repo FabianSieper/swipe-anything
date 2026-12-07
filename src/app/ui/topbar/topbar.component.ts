@@ -18,7 +18,7 @@ import { UiService } from '../ui.service';
 import { SoundService } from '../sound.service';
 import { PickerComponent } from '../picker/picker.component';
 import { IconComponent } from '../icons/icon.component';
-import { pasteForLang } from '../../i18n/strings';
+import { pasteForLang, deleteForLang } from '../../i18n/strings';
 import type { CategoryId, SwipeCategory } from '../../data/categories';
 
 @Component({
@@ -122,6 +122,23 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
           ><swipe-icon name="copy" [size]="19" /></button>
         }
 
+        <!-- Data dialog (D16/D85): the delete surface next to the fill
+             entries — the modal it opens owns the keyboard while shown
+             (paste-modal pattern). Category-scoped → the category's
+             language (like the brief entry above). Busy disables it like
+             the brief button (M7): a delete mid-fly-off would race the
+             decision — the service refuses it too (K2.5), the disabled
+             state just keeps the user from clicking into that. -->
+        <button
+          class="icon-btn"
+          type="button"
+          data-data
+          [title]="deleteStrings().buttonTitle"
+          [attr.aria-label]="deleteStrings().buttonTitle"
+          [disabled]="data.loading() || data.animating()"
+          (click)="ui.openDataModal()"
+        ><swipe-icon name="trash" [size]="19" /></button>
+
         <button
           class="icon-btn"
           type="button"
@@ -165,6 +182,8 @@ export class TopbarComponent {
   readonly pasteStrings = computed(() =>
     pasteForLang(typeof navigator === 'object' ? navigator.language : undefined)
   );
+  /** The data dialog operates inside a category → its language (D16). */
+  readonly deleteStrings = computed(() => deleteForLang(this.data.strings().lang));
   readonly category = computed(() => this.data.activeCategory());
   readonly categoryName = computed(() => this.catName(this.category()));
   readonly progressLabel = computed(() => {
@@ -212,10 +231,11 @@ export class TopbarComponent {
   /* ── keyboard ───────────────────────────────────────────────── */
   @HostListener('document:keydown', ['$event'])
   onDocumentKeydown(event: KeyboardEvent): void {
-    // Stands down while the paste modal owns the keyboard — otherwise the
-    // menu's arrow-key preventDefault would kill the caret keys in its
-    // textarea (keyboard users can Tab from here into the modal's trigger).
-    if (!this.open() || this.ui.pasteModalOpen()) return;
+    // Stands down while a modal owns the keyboard — otherwise the
+    // menu's arrow-key preventDefault would kill the caret keys in the
+    // paste textarea (keyboard users can Tab from here into the modal's
+    // trigger), and the data dialog would lose its Tab trap.
+    if (!this.open() || this.ui.pasteModalOpen() || this.ui.dataModalOpen()) return;
     const menu = this.catMenuRef?.nativeElement;
     if (!menu) return;
     const items = Array.from(menu.querySelectorAll<HTMLElement>('.category-option'));
