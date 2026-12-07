@@ -324,6 +324,57 @@ export async function injectFixturePools(page: Page): Promise<void> {
   });
 }
 
+/** 1×1 transparent PNG as a data URL — the mock card art (no network). */
+export const MOCK_CARD_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+/**
+ * The card name a Scryfall request targets — the search `q` param (with
+ * the `lang:en ` prefix the lookup adds) or the exact `exact` param.
+ * Shared by the global mock and specs that mock Scryfall themselves, so
+ * the query-format knowledge lives in one place (next to mockCardData).
+ */
+export function scryfallRequestName(url: URL): string {
+  return (
+    (url.searchParams.get('q') ?? '').replace(/^lang:en\s+/, '') ||
+    url.searchParams.get('exact') ||
+    ''
+  );
+}
+
+/**
+ * Hermetic Scryfall mock (R5): the app queries Scryfall directly from
+ * the browser, so every app spec owns that boundary — no spec may hit
+ * the live API (a prefetch storm rate-limited the suite: 429 → backoff
+ * → no art → the preview test failed on a zero-height box). The answer
+ * follows each endpoint's shape; the search hit carries the requested
+ * name, so the lookup's fuzzy→exact rule (card-lookup.ts) accepts it.
+ *
+ * Register BEFORE the first navigation (openApp does). A test that
+ * registers its OWN `**api.scryfall.com/**` route LATER takes precedence
+ * — Playwright checks routes in reverse registration order — so such a
+ * test passes `{ mockCards: false }` to openApp.
+ */
+export async function mockCardData(page: Page): Promise<void> {
+  await page.route('**api.scryfall.com/**', async (route) => {
+    const url = new URL(route.request().url());
+    const name = scryfallRequestName(url) || 'Unknown Card';
+    const card = {
+      name,
+      mana_cost: '{2}',
+      type_line: 'Creature — Test',
+      oracle_text: 'E2E mock card.',
+      edhrec_rank: 1,
+      image_uris: { normal: MOCK_CARD_PNG },
+      prices: { eur: '1.00', usd: '1.00' },
+    };
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(url.pathname.includes('/search') ? { data: [card] } : card),
+    });
+  });
+}
+
 /**
  * Open the app with the fixture pools injected, pick a swipe category on
  * the start screen and wait until the session has loaded (the progress
@@ -334,8 +385,16 @@ export async function injectFixturePools(page: Page): Promise<void> {
  * injects the fixtures and reloads once — the app then reads them and
  * shows the tiles. Budgets match the old cold-boot seed import: the two
  * fast boots replace one slow seeded boot.
+ *
+ * Card lookups are mocked (mockCardData) unless `mockCards: false` —
+ * for a test that registers its own Scryfall route first.
  */
-export async function openApp(page: Page, category: Category = 'mtg-cards'): Promise<void> {
+export async function openApp(
+  page: Page,
+  category: Category = 'mtg-cards',
+  opts: { mockCards?: boolean } = {},
+): Promise<void> {
+  if (opts.mockCards !== false) await mockCardData(page);
   await page.goto('/');
   await waitForStartScreen(page);
   await injectFixturePools(page);

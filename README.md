@@ -157,10 +157,11 @@ swipe-anything/
 5. **Read-back**: the topbar brief button copies a self-contained JSON
    document — the four swipe lists + groupContext + the full agent
    guide — for the user's agent (REQUIREMENTS §6 item 10).
-6. **Card data** (MTG: images, prices, EDHREC rank) is loaded lazily from the
-   server proxy (`/mtg/card?name=`) with a Scryfall fallback and an in-memory
-   cache; the next 2 card images are preloaded. (Geschenke shows no card art —
-   gifts are text.)
+6. **Card data** (MTG: images, prices, EDHREC rank) is loaded lazily — the
+   browser queries Scryfall directly (fuzzy search accepted only on an
+   exact-name hit, else the exact endpoint) and caches lookups in
+   IndexedDB for 24 h; the next 2 card images are preloaded. (Geschenke
+   shows no card art — gifts are text.)
 7. **Copy**: at the end (or anytime via the panel), the button copies the liked
    items — MTG as `1x <card name>` per line (paste-able into the Archidekt
    import text area), Geschenke as `- <gift name>` markdown bullets. With an

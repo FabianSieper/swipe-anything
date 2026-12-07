@@ -40,6 +40,7 @@ import type { AppView, DeckMeta, ModeAdapter, PersonMeta } from './adapter';
 import { mtgAdapter } from './mtg-adapter';
 import { geschenkeAdapter } from './geschenke-adapter';
 import { getSection, readSections, writeSections, sectionId, SECTION, type SectionWrite } from './db';
+import { lookupCard } from './card-lookup';
 import {
   parsePastePayload,
   mergeImportedItems,
@@ -1123,8 +1124,9 @@ export class DataService implements OnDestroy {
 
   /* ── card data (mtg) ────────────────────────────────────────── */
   /**
-   * Fetches card data: server proxy first, Scryfall fallback, cached by
-   * normalized name. Concurrent calls for the same name share one request.
+   * Fetches card data: the Scryfall lookup (card-lookup.ts — IDB cache
+   * with a 24 h TTL, 429 backoff), memoized per session in memory.
+   * Concurrent calls for the same name share one request.
    */
   async fetchCardData(name: string): Promise<CardData | null> {
     const key = normalizeName(name);
@@ -1133,8 +1135,7 @@ export class DataService implements OnDestroy {
     let pending = this._cardInflight.get(key);
     if (!pending) {
       pending = (async () => {
-        let result = await this.fetchCardDataViaServer(name);
-        if (!result) result = await this.fetchCardDataFromScryfall(name);
+        const result = await lookupCard(name);
         if (result) {
           this._cache.set(key, result);
           this._cacheRev.update((v) => v + 1);
@@ -1149,41 +1150,6 @@ export class DataService implements OnDestroy {
 
   getCachedCard(name: string): CardData | undefined {
     return this._cache.get(normalizeName(name));
-  }
-
-  private async fetchCardDataViaServer(name: string): Promise<CardData | null> {
-    try {
-      const res = await fetch('/mtg/card?name=' + encodeURIComponent(name), { cache: 'no-store' });
-      if (!res.ok) return null;
-      const result = await res.json();
-      if (!result || !result.name) return null;
-      return result;
-    } catch {
-      return null;
-    }
-  }
-
-  private async fetchCardDataFromScryfall(name: string): Promise<CardData | null> {
-    try {
-      const res = await fetch('https://api.scryfall.com/cards/named?exact=' + encodeURIComponent(name));
-      if (!res.ok) return null;
-      const card = await res.json();
-      if (!card || !card.name) return null;
-      return {
-        name: card.name,
-        manaCost: card.mana_cost || '',
-        typeLine: card.type_line || '',
-        oracleText: card.oracle_text || '',
-        edhrecRank: typeof card.edhrec_rank === 'number' ? card.edhrec_rank : null,
-        image:
-          (card.image_uris && (card.image_uris.normal || card.image_uris.large || card.image_uris.art_crop)) ||
-          null,
-        priceEur: (card.prices && card.prices.eur) || null,
-        priceUsd: (card.prices && card.prices.usd) || null,
-      };
-    } catch {
-      return null;
-    }
   }
 
   /* ── copy + toast ───────────────────────────────────────────── */

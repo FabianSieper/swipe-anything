@@ -188,7 +188,8 @@ swipes and the WebGL stage must behave identically (§8).
 1. Data lives in the **browser's IndexedDB** (database `swipe-anything`:
    `sections` store — one record per `family|feature|section` holding a
    key→value map; `assets` store for image blobs; a single `state` record
-   with the schema version). **No seed import (D73):** the app ships with
+   with the schema version; a `cardCache` store for Scryfall card lookups,
+   24 h TTL — R5). **No seed import (D73):** the app ships with
    empty pools — a fresh browser starts on the how-to card (§2 item 5)
    and every key is filled through the paste contract. The `data/seed/`
    directory survives ONLY as the server-side fixture for
@@ -228,9 +229,13 @@ swipes and the WebGL stage must behave identically (§8).
    (D24, R2c): it wrote the server's `data/` files, which the app never
    reads — the agent fetches decks (Archidekt) and card data (Scryfall)
    with its own tools.
-5. **Card data** (MTG only): images/prices/EDHREC rank load lazily via the
-   server proxy `/mtg/card?name=` (Scryfall fallback, in-memory cache); the
-   next two card images are preloaded. A card with no data still shows (name +
+5. **Card data** (MTG only): images/prices/EDHREC rank load lazily — the
+   browser queries Scryfall directly (R5; CORS is enabled there): a fuzzy
+   search accepted only on an exact-name hit, else the exact `/cards/named`
+   endpoint (the old server proxy's parity rule). Lookups are cached in the
+   `cardCache` store for 24 h — a stale entry still answers while a 429
+   `Retry-After` backoff holds — and memoized per session; the next two
+   card images are preloaded. A card with no data still shows (name +
    `noArtData` marker). Geschenke has no card-data fetch — its images
    are direct third-party URLs (§4 item 2).
 6. Server endpoints (serve.mjs): GET/POST per family
@@ -240,8 +245,8 @@ swipes and the WebGL stage must behave identically (§8).
    management routes (§6.7), `POST /__test/reset`. *Transition note
    (R1b):* the app no longer reads or writes any of them — they serve the
    legacy contract (and the API e2e specs) until their removal in R5.
-   The `/mtg/card` proxy stays until step 5.2, when Scryfall is called
-   directly from the browser with a persistent card cache.
+   The `/mtg/card` proxy is unused since the R5 browser-side lookup
+   (§4 item 5) and goes with the rest of the data API.
 
 ## 5. 3D stage (shared by all categories)
 

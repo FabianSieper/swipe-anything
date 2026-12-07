@@ -10,27 +10,31 @@
  * in their adapters).
  *
  * Stores:
- * - sections: keyed container records (current/deck/given/suggested/liked/meta)
- * - assets:   image blobs keyed by asset id (agent image imports land here)
- * - state:    single 'app' record — schema version
+ * - sections:  keyed container records (current/deck/given/suggested/liked/meta)
+ * - assets:    image blobs keyed by asset id (agent image imports land here)
+ * - state:     single 'app' record — schema version
+ * - cardCache: Scryfall card lookups keyed by normalized card name (R5)
  *
  * Versioning: bump DB_VERSION and extend the upgrade path. When another
  * tab requests a higher version, this connection closes instead of
  * blocking the upgrade (versionchange), so stale tabs never deadlock.
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import type { CardData } from '../core/model/item';
 
 export const DB_NAME = 'swipe-anything';
 
 /**
  * Schema version — bump on every store/shape change and add the migration
  * to the upgrade path below. Existing databases upgrade in place.
+ * v2 (R5): added the cardCache store (Scryfall card data, browser-side).
  */
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export const SECTIONS_STORE = 'sections';
 export const ASSETS_STORE = 'assets';
 export const STATE_STORE = 'state';
+export const CARD_CACHE_STORE = 'cardCache';
 
 /**
  * The section vocabulary — the app-wide section names a family may use.
@@ -89,10 +93,22 @@ export interface AppStateRecord {
   schemaVersion: number;
 }
 
+/**
+ * One cached Scryfall card lookup (R5): the mapped card data plus the
+ * fetch time the TTL (card-lookup.ts) measures against. Keyed by the
+ * normalized card name.
+ */
+export interface CardCacheRecord {
+  id: string;
+  card: CardData;
+  fetchedAt: number;
+}
+
 interface SwipeDb extends DBSchema {
   sections: { key: string; value: SectionRecord };
   assets: { key: string; value: AssetRecord };
   state: { key: string; value: AppStateRecord };
+  cardCache: { key: string; value: CardCacheRecord };
 }
 
 /**
@@ -123,6 +139,9 @@ export function openDatabase(): Promise<IDBPDatabase<SwipeDb>> {
         }
         if (!db.objectStoreNames.contains(STATE_STORE)) {
           db.createObjectStore(STATE_STORE, { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains(CARD_CACHE_STORE)) {
+          db.createObjectStore(CARD_CACHE_STORE, { keyPath: 'id' });
         }
       },
     }).then((db) => {
@@ -274,4 +293,21 @@ export async function putAsset(id: string, blob: Blob, contentType: string): Pro
 export async function getAsset(id: string): Promise<AssetRecord | undefined> {
   const db = await openDatabase();
   return db.get(ASSETS_STORE, id);
+}
+
+/**
+ * Reads one cached Scryfall card lookup; undefined when the name was
+ * never cached. The TTL decision belongs to the caller (card-lookup.ts).
+ */
+export async function getCardCacheEntry(id: string): Promise<CardCacheRecord | undefined> {
+  const db = await openDatabase();
+  return db.get(CARD_CACHE_STORE, id);
+}
+
+/**
+ * Writes (replaces) one cached Scryfall card lookup.
+ */
+export async function putCardCacheEntry(entry: CardCacheRecord): Promise<void> {
+  const db = await openDatabase();
+  await db.put(CARD_CACHE_STORE, entry);
 }
