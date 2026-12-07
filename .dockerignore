@@ -11,5 +11,6 @@ e2e/
 test/
 .agents/
 data
+data-backup-*.tar.gz
 *.log
 .DS_Store
