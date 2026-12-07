@@ -11,9 +11,7 @@
     "test:watch": "vitest",
     "test:core": "vitest run test/core",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json",
-    "test:e2e": "npm run test:e2e:api && npm run test:e2e:app",
-    "test:e2e:api": "playwright test --project=api --reporter=list",
-    "test:e2e:app": "playwright test --project=chromium --project=webkit --workers=4",
+    "test:e2e": "playwright test --project=chromium --project=webkit --workers=4",
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {

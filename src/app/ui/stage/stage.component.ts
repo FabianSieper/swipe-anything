@@ -46,7 +46,7 @@ interface CardFace {
   price: string;
   desc: string;
   loaded: boolean;
-  /** Rich item fields (REQUIREMENTS §6.3) — all optional. */
+  /** Rich item fields (REQUIREMENTS §4 item 2) — all optional. */
   icon: string;
   giftImage: string | null;
   tags: string[];
@@ -255,7 +255,7 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
       price: this.cardPrice(),
       desc: rich ? String(rich.description ?? '') : '',
       loaded: this.cardLoaded(),
-      // Rich item fields (REQUIREMENTS §6.3) — optional, degrade gracefully.
+      // Rich item fields (REQUIREMENTS §4 item 2) — optional, degrade gracefully.
       icon: rich && typeof rich['icon'] === 'string' ? rich['icon'] : '',
       giftImage: rich && typeof rich['image'] === 'string' ? rich['image'] : null,
       tags:

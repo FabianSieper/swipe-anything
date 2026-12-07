@@ -873,7 +873,7 @@ swipe-stage {
     inset 0 -8px 16px rgba(52, 46, 40, 0.06);
 }
 
-/* Agent-supplied image for a gift item (REQUIREMENTS §6.3): a framed cover
+/* Agent-supplied image for a gift item (REQUIREMENTS §4 item 2): a framed cover
    image where the MTG branch shows its art; the medallion stays the fallback. */
 .gift-img {
   width: 100%;
@@ -884,7 +884,7 @@ swipe-stage {
   box-shadow: 0 14px 30px rgba(52, 46, 40, 0.18);
 }
 
-/* Optional agent tags, shown as small pills under the description. */
+/* Optional agent tags, shown as small chips under the description. */
 .tag-chips {
   list-style: none;
   display: flex;
@@ -1646,7 +1646,7 @@ swipe-stage {
   word-break: break-word;
 }
 
-/* ── Paste modal (contract 3 fill entry, REQUIREMENTS §6 item 9) ──
+/* ── Paste modal (contract 3 fill entry, REQUIREMENTS §6 item 4) ──
    The same paper-and-glass language as the zoom/how-to surfaces. It hides
    via visibility (like .zoom) so the closed dialog leaves the a11y tree
    and the tab order. z-index sits above the zoom AND above the start

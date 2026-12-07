@@ -3,9 +3,8 @@
 An interactive "Tinder" for suggestions — Magic cards, commanders and gift
 ideas — in one app. One item at a time: like or reject. Swiped items land in
 the block-list (already suggested); liked items additionally land in the saved
-list. Both lists are persisted in the browser's IndexedDB — browser-only; the
-server is static **for the app** during the transition (the legacy HTTP data
-API stays until R5 but the app no longer uses it).
+list. Both lists are persisted in the browser's IndexedDB — browser-only;
+the server is purely static (R5): it serves the built app and nothing else.
 
 Built with **Angular 19 + TypeScript** (strict, standalone components, signals)
 and a **Three.js** stage: a calm stone-and-copper card-gallery world —
@@ -38,25 +37,21 @@ node serve.mjs          # → http://localhost:4173
 
 Then open **http://localhost:4173**.
 
-> The app must be opened via the local server — MTG card data (art,
-> prices) loads through it. All app state lives in the browser's
-> IndexedDB (REQUIREMENTS §4.1); the server's `data/` files are legacy
-> until R5 and the app never reads them. Opening the built HTML directly
-> (file://) shows an error overlay.
+> All app state lives in the browser's IndexedDB (REQUIREMENTS §4.1);
+> the server is purely static (R5) — it serves the built app and nothing
+> else. Card art/prices load from Scryfall directly. Opening the built
+> HTML directly (file://) shows an error overlay.
 
-For development with hot reload, run the server **and** `npm start` in
-parallel — the dev server proxies `/mtg` and `/geschenke` to port 4173 (see
-`proxy.conf.json`).
+For development with hot reload, run `npm start` (ng serve) — no backend
+needed: all data is browser-local, card data comes from Scryfall direct.
 
-## Data files (legacy until R5)
+## Data
 
-> **The app's runtime data lives in the browser's IndexedDB**
-> (REQUIREMENTS §4.1) — filled through the paste contract (`agent.md`),
-> never through files. The `data/` tree is legacy server state until R5:
-> `data/seed/` survives only as the server-side fixture for
-> `POST /__test/reset` (the pure-API e2e specs rely on it). The legacy
-> schemas (`data/<family>/*.json`) double as the shape of the browser
-> database records; REQUIREMENTS §4/§6 document them.
+> There are none anymore (R5): the app's runtime data lives in the
+> browser's IndexedDB (REQUIREMENTS §4.1) — filled through the paste
+> contract (`agent.md`), never through files. The old `data/` tree (seed
+> fixtures + runtime state) went with the legacy server; the record
+> shapes are documented in REQUIREMENTS §4.
 
 ## MTG workflow
 
@@ -98,12 +93,12 @@ Same shape as MTG, German UI:
 npm run build                    # Angular production build → dist/
 npm run typecheck                # tsc strict
 npm test                         # Vitest unit tests (core + data layers)
-npm run test:e2e                 # Playwright e2e (api serial + app parallel)
+npm run test:e2e                 # Playwright e2e (Chromium + WebKit, parallel)
 ```
 
 ## Browser support
 
-**Safari (WebKit) and Chrome (Chromium).** The app-facing e2e specs run
+**Safari (WebKit) and Chrome (Chromium).** The e2e specs run
 the full flow in both engines — including localStorage persistence across
 reload. A storage gate (R4) replaces the app with a full-screen
 explanation card when the browser blocks IndexedDB/localStorage — it
@@ -120,7 +115,7 @@ swipe-anything/
 │   │   ├── modes/         #   Registry-driven category adapters (normalize, bookkeeping, copy format)
 │   │   ├── pool.ts        #   Pool construction (current − deck/given − suggested)
 │   │   └── session.ts     #   Swipe session (current/undo, decision bookkeeping)
-│   ├── data/              # Adapters, paste import (contract 3), brief, db (IndexedDB), DataService (signals)
+│   ├── data/              # Adapters, paste import (contract 3), brief, db (IndexedDB), card-lookup (Scryfall), DataService (signals)
 │   ├── scene/             # Three.js stage: gallery monoliths, cursor water + card mirror,
 │   │                      #   horizon mountains, sun, sky, motes, post pipeline (grain/aberration/vignette),
 │   │                      #   cursor ring, SceneService (rAF loop, pointer, lifecycle)
@@ -130,10 +125,9 @@ swipe-anything/
 │   └── app.component.ts   # Root shell: canvas binding, custom cursor, keyboard, toast/hint/error
 ├── agent.md               # The agent guide (SSOT) — served at /agent.md, embedded in every brief
 ├── tools/                 # Prebuild: agent-instructions generator (agent.md → TS constant)
-├── serve.mjs              # Local server: serves dist/ + the legacy data API (until R5)
+├── serve.mjs              # Local static server: serves dist/ (R5 — no API)
 ├── test/                  # Vitest unit tests (core/, data/)
 ├── e2e/                   # Playwright specs + page objects
-├── data/                  # Legacy server data + seed/ (test fixture; legacy until R5)
 ├── REQUIREMENTS.md        # Behavioral ground truth — keep it up to date!
 └── .agents/skills/        # Repo skills: repo-work, codebase-architect, LLM-fill skills
 ```
@@ -143,7 +137,7 @@ swipe-anything/
 1. **Fill**: an agent produces a contract-3 payload (`agent.md`); the
    user pastes it — the app validates, merges append-only (dedup by
    `id`/name against the unswiped list) and reveals it live, no reload
-   (REQUIREMENTS §6 item 9). A new key auto-registers with the first
+   (REQUIREMENTS §6 item 4). A new key auto-registers with the first
    landing import.
 2. **Swipe** (like/nope): the item leaves `current`, enters `suggested`
    — when liked, additionally `liked`. The sections persist in one
@@ -156,7 +150,7 @@ swipe-anything/
    `suggested` (and `liked`).
 5. **Read-back**: the topbar brief button copies a self-contained JSON
    document — the four swipe lists + groupContext + the full agent
-   guide — for the user's agent (REQUIREMENTS §6 item 10).
+   guide — for the user's agent (REQUIREMENTS §6 item 5).
 6. **Card data** (MTG: images, prices, EDHREC rank) is loaded lazily — the
    browser queries Scryfall directly (fuzzy search accepted only on an
    exact-name hit, else the exact endpoint) and caches lookups in
@@ -195,12 +189,8 @@ task run        # build (first run) + start app and tunnel
   projects' Taskfiles.
 - The stack survives Pi reboots via `restart: unless-stopped` (the Docker
   daemon is enabled at boot); no systemd unit.
-- `docker-entrypoint.sh` provisions the legacy `data/mtg` +
-  `data/geschenke` files from the committed `data/seed/` snapshots on
-  first boot; the bind-mounted `./data` keeps those legacy files across
-  container recreation. The app itself is browser-only (IndexedDB) — the
-  server's data goes away at R5.
-- Load: the server only serves static files and the JSON API — all
+- The container is stateless (R5): all app data is browser-local
+  (IndexedDB); the server only serves static files and all
   rendering/animation happens in the browser, so the Pi stays idle.
 
 ## Development

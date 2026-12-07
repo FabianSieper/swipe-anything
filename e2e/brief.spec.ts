@@ -1,6 +1,6 @@
 /**
  * E2E tests — the Agenten-Brief button (REQUIREMENTS.md §3 item 15,
- * §6 item 10): the topbar read-back entry next to the paste button.
+ * §6 item 5): the topbar read-back entry next to the paste button.
  * One click copies the active key's self-contained contract-3 document
  * to the clipboard; the privacy note (D59) lives in the button title.
  *
@@ -14,7 +14,7 @@ import { openApp, readClipboard, grantClipboard, installClipboardHook, waitForSt
 
 const DECK = 'https://archidekt.com/decks/test-deck';
 
-/** The mtg top-level schema order (§6 item 10) — geschenke swaps deck→given. */
+/** The mtg top-level schema order (§6 item 5) — geschenke swaps deck→given. */
 function schemaOrder(basisKey: 'deck' | 'given'): string[] {
   return [
     'contract',
@@ -45,7 +45,7 @@ test.describe('Agent brief button', () => {
     ).toBe(true);
 
     // One like + one nope: liked/disliked/swiped all fill (the formulas
-    // of §6 item 10), the button settles once the fly-offs are done.
+    // of §6 item 5), the button settles once the fly-offs are done.
     const stage = new StagePage(page);
     await stage.like();
     await expect(stage.progressLabel).toHaveText('1 / 8 cards');

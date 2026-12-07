@@ -10,8 +10,6 @@ coverage
 e2e/
 test/
 .agents/
-data/mtg
-data/geschenke
-data/assets
+data
 *.log
 .DS_Store

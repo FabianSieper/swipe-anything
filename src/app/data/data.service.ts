@@ -3,10 +3,10 @@
  *
  * Browser-only refactor: all user data lives in the browser's IndexedDB
  * (db.ts). The app starts empty (D73 — no seed): every pool is filled
- * through the paste-import contract (§6 item 9). The service owns the
+ * through the paste-import contract (§6 item 4). The service owns the
  * swipe session, persists every decision as one atomic IndexedDB
- * transaction, fetches card art (server proxy → Scryfall fallback → cache
- * — the proxy goes away in R5) and exposes everything as signals for the
+ * transaction, fetches card art (Scryfall direct, with a 24 h IDB
+ * cache — card-lookup.ts, R5) and exposes everything as signals for the
  * UI. UI components delegate all data work here.
  *
  * Data model: every swipe category (see `categories.ts`) resolves to a data
@@ -200,7 +200,7 @@ export class DataService implements OnDestroy {
   };
 
   constructor() {
-    // Best-effort persistent storage (REQUIREMENTS §6.4): asks the browser
+    // Best-effort persistent storage (REQUIREMENTS §6 item 2): asks the browser
     // not to evict the database under storage pressure. Silent — a denied
     // or missing API only means the documented eviction risk stays.
     globalThis.navigator?.storage?.persist?.()?.catch(() => {});

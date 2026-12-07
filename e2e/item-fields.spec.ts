@@ -1,16 +1,14 @@
 /**
- * E2E tests — the rich item fields on the app side (REQUIREMENTS §6):
- * how the card face renders an item's optional fields (icon medallion,
- * image, tag chips) and how a swipe persists them into the browser
- * database (the id rides through as the dedup identity; the persisted
- * field whitelist is exhaustive — D74).
+ * E2E tests — the rich item fields on the app side (REQUIREMENTS §4
+ * item 2): how the card face renders an item's optional fields (icon
+ * medallion, image, tag chips) and how a swipe persists them into the
+ * browser database (the id rides through as the dedup identity; the
+ * persisted field whitelist is exhaustive — D74).
  *
- * Extracted from agent-items.spec.ts for the parallel app group (E2E
- * split): these tests shape the BROWSER database directly (injectPool)
- * and never touch the server files. The server-contract counterpart
- * (POST bodies, normalization, manifest) stays in agent-items.spec.
- * The card image rides along as a data URL until the real asset flow
- * lands (R2/R5).
+ * These tests shape the BROWSER database directly (injectPool) — the
+ * server is purely static (R5) and holds no data. The image field
+ * carries a direct URL (D74 — no upload flow); a data URL exercises
+ * the same rendering path.
  */
 
 import { test, expect } from '@playwright/test';
@@ -18,10 +16,10 @@ import { openApp, injectPool, readSection, waitForStartScreen } from './helpers'
 
 test.describe('Item fields (app-side)', () => {
   test('the card face renders icon, image and tags', async ({ page }) => {
-    // Interim asset flow (R1b): the image rides along as a data URL — the
-    // browser database has no upload endpoint yet (R2/R5 bring the real
-    // asset flow). The card face renders whatever the item's image field
-    // carries, so a data URL exercises the same rendering path. The URL
+    // The image field carries a direct URL (D74) — there is no upload
+    // flow (the assets store is dormant). The card face renders whatever
+    // the item's image field carries, so a data URL exercises the same
+    // rendering path. The URL
     // must be a DECODABLE image: since R2a-2 (design §2.6) a card whose
     // image fails to load degrades to the medallion (never the broken-image
     // icon), so a truncated stub would be swapped out before we can see it.

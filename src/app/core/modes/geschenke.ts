@@ -23,8 +23,9 @@ export const geschenkeMode: ModeDefinition = {
     const desc = String((obj && obj.description) || '').trim();
     if (desc) gift.description = desc;
 
-    // Optional rich fields (REQUIREMENTS.md §6, D74) survive normalisation,
-    // so agent-attached id/tags/image/price ride through swipes into liked.
+    // Optional rich fields (REQUIREMENTS.md §4 item 2, D74) survive
+    // normalisation, so agent-attached id/tags/image/price ride through
+    // swipes into liked.
     // No `icon` (D74) — the field set is id/name/description/image/tags/price.
     if (Array.isArray(obj['tags'])) {
       const tags = (obj['tags'] as unknown[]).map((t) => String(t).trim()).filter(Boolean);

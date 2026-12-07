@@ -98,7 +98,7 @@ const DECK2 = 'https://archidekt.com/decks/2';
 const DECK3 = 'https://archidekt.com/decks/3';
 
 /**
- * Fetch mock for the card-data lookups (server proxy / Scryfall): `routes`
+ * Fetch mock for the card-data lookups (Scryfall): `routes`
  * serves canned bodies (URL → JSON). Everything else 404s. Records every
  * request URL.
  */

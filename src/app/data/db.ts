@@ -11,7 +11,8 @@
  *
  * Stores:
  * - sections:  keyed container records (current/deck/given/suggested/liked/meta)
- * - assets:    image blobs keyed by asset id (agent image imports land here)
+ * - assets:    image blobs keyed by asset id — dormant since D74 (paste
+ *              carries images as direct URLs; nothing writes here)
  * - state:     single 'app' record — schema version
  * - cardCache: Scryfall card lookups keyed by normalized card name (R5)
  *
@@ -280,7 +281,8 @@ export async function putAppState(patch: Partial<Omit<AppStateRecord, 'id'>>): P
 }
 
 /**
- * Stores an image blob (agent imports) under its asset id.
+ * Stores an image blob under its asset id. Dormant: the paste contract
+ * carries images as direct URLs (D74) — nothing writes here anymore.
  */
 export async function putAsset(id: string, blob: Blob, contentType: string): Promise<void> {
   const db = await openDatabase();

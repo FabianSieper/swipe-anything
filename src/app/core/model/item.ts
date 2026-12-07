@@ -20,7 +20,7 @@ export interface SwipeItemObject {
 }
 
 /**
- * A card data object returned from the Scryfall API (or the local server proxy).
+ * A card data object returned from the Scryfall API (via card-lookup.ts).
  */
 export interface CardData {
   name: string;

@@ -1,5 +1,5 @@
 /**
- * E2E tests — the paste modal (contract 3, REQUIREMENTS §6 item 9): the
+ * E2E tests — the paste modal (contract 3, REQUIREMENTS §6 item 4): the
  * fill entry's dialog semantics, the keyboard stand-down, the live import
  * flow (inline result, view switch, dedup), the error reporting and the
  * gift-image fallback for URLs that fail to load.

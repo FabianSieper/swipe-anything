@@ -74,8 +74,7 @@
               "buildTarget": "swipe-anything:build:production"
             },
             "development": {
-              "buildTarget": "swipe-anything:build:development",
-              "proxyConfig": "proxy.conf.json"
+              "buildTarget": "swipe-anything:build:development"
             }
           },
           "defaultConfiguration": "development"

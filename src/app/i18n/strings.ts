@@ -259,7 +259,7 @@ export interface PasteStrings {
   /** Inline success result; skipped items are mentioned only when > 0. */
   resultOk: (imported: number, skipped: number) => string;
   /**
-   * Error texts per locale-neutral code (REQUIREMENTS §6 item 9). Keyed by
+   * Error texts per locale-neutral code (REQUIREMENTS §6 item 4). Keyed by
    * the code union: a new code without a translation breaks the build.
    */
   errors: Record<PasteImportErrorCode, string>;

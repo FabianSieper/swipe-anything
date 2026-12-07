@@ -3,7 +3,7 @@
  *
  * The user pastes the JSON payload an agent produced; the data layer
  * validates, merges it append-only and reveals it live (no reload, D61).
- * The outcome is reported inline (REQUIREMENTS §6 item 9). The modal is
+ * The outcome is reported inline (REQUIREMENTS §6 item 4). The modal is
  * family-independent — the payload carries its own family — so its strings
  * follow the browser language, like the how-to card.
  *
@@ -23,7 +23,7 @@
  * an import is queued/running the dialog locks its close: the queue
  * serialises imports anyway, but holding the dialog until the outcome
  * lands also means a second concurrent import cannot be started from the
- * UI — the concurrent-import wrinkle of REQUIREMENTS §6 item 9 stays
+ * UI — the concurrent-import wrinkle of REQUIREMENTS §6 item 4 stays
  * theoretical. The inline outcome paragraph is a persistent live region
  * (always rendered, static role=status): screen readers announce text
  * changes reliably only when the region already lives in the a11y tree —
@@ -231,7 +231,7 @@ export class PasteModalComponent {
       // A batch is several pastes: clear the textarea for the next payload.
       this.text.set('');
       // The dialog stays open for the next paste — the inline result
-      // above is the feedback (REQUIREMENTS §6 item 9). The start card
+      // above is the feedback (REQUIREMENTS §6 item 4). The start card
       // fills inline and dismisses itself (R2b-3); this modal no longer
       // sits over the start screen.
     } else {

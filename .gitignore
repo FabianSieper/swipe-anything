@@ -19,10 +19,8 @@ coverage/
 *.swp
 *.swo
 
-# Runtime data (mutated by the app + e2e tests); data/seed/ holds the fixtures
-data/mtg/
-data/geschenke/
-data/assets/
+# Legacy server data (the server is static since R5); covers leftovers
+data/
 
 # Deployment secrets (Cloudflare tunnel token on the Pi) — never commit
 .env

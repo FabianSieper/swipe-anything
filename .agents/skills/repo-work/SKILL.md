@@ -5,8 +5,9 @@ description: How to work in the swipe-anything repo — reading and maintaining 
 
 # Working in swipe-anything
 
-This repo is an Angular 19 + Three.js + Node-server app ("Tinder" for card /
-gift suggestions). This skill is the entry point for any agent working here.
+This repo is a browser-only Angular 19 + Three.js app with a local static
+Node server ("Tinder" for card / gift suggestions). This skill is the entry
+point for any agent working here.
 
 ## 1. Ground truth first
 
@@ -30,8 +31,8 @@ npm run test:e2e     # Playwright suite against serve.mjs + dist
 ```
 
 All four must pass. For visual/scene changes, additionally serve the build
-(`node serve.mjs`, port 4173, `POST /__test/reset` restores seed data) and
-screenshot the affected flows with Playwright before pushing.
+(`node serve.mjs`, port 4173) and screenshot the affected flows with
+Playwright before pushing.
 
 ## 3. Layering rules
 
@@ -41,7 +42,7 @@ src/app/data/    adapters, storage keys, fetch, DataService signals
 src/app/scene/   Three.js world — framework-agnostic, knows nothing about Angular
 src/app/ui/      thin Angular components + services; delegates logic to services
 src/app/i18n/    per-family string tables (mtg: en, geschenke: de)
-serve.mjs        local server: dist/ + data API + /__test/reset
+serve.mjs        local static server: serves dist/ only (R5 — no API)
 .agents/skills/  repo skills (this directory)
 ```
 

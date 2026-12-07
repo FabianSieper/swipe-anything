@@ -4,7 +4,7 @@
  * Family specifics living here (D30): cards are plain strings, the deck and
  * meta lists are shared across both features (sectionId feature ''), and a
  * swipe writes the FULL block-list into `suggested` (liked items stay in it —
- * the export/`disliked` semantics depend on that, §6.6).
+ * the brief/`disliked` semantics depend on that, §6 item 5).
  */
 
 import type { AppView, ModeAdapter } from './adapter';

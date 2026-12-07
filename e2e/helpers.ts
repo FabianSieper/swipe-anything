@@ -3,36 +3,22 @@
  *
  * The app shows a full-screen category-select on boot (REQUIREMENTS.md §2)
  * and keeps ALL user data in the browser (IndexedDB — src/app/data/db.ts):
- * every swipe persists locally, and the server's data files are stale for
- * the app since the browser-only switch (R1b). The app also starts EMPTY
- * (D73 — no auto-seed): a fresh context lands on the how-to card, so tests
- * that need pools must (a) inject them into the browser database and
- * (b) dismiss the start screen. clearPools / injectPool / readSection
- * operate on IndexedDB directly; injectFixturePools restores the old
- * seed-equivalent content openApp relies on. resetData is kept ONLY for
- * the pure-API specs (the server stays up until R5).
+ * every swipe persists locally. Since R5 the server is purely static — it
+ * serves dist/ and nothing else. The app also starts EMPTY (D73 — no
+ * auto-seed): a fresh context lands on the how-to card, so tests that need
+ * pools must (a) inject them into the browser database and (b) dismiss the
+ * start screen. clearPools / injectPool / readSection operate on IndexedDB
+ * directly; injectFixturePools restores the old seed-equivalent content
+ * openApp relies on.
  */
 
-import { Page, APIRequestContext, BrowserContext, expect } from '@playwright/test';
+import { Page, BrowserContext, expect } from '@playwright/test';
 
 /** Swipe-category ids (mirror of src/app/data/categories.ts). */
 export type Category = 'mtg-cards' | 'mtg-commanders' | 'geschenke';
 
 /** The app database name (mirror of DB_NAME in src/app/data/db.ts). */
 const DB_NAME = 'swipe-anything';
-
-/**
- * Restores the server's data files to the seed snapshots.
- *
- * API-SPECS ONLY (R1b): the app reads/writes IndexedDB exclusively now —
- * this reset has no effect on app behaviour. The server (and its files)
- * stays live until R5 for the old agent contract; the pure-API specs rely
- * on a clean server state.
- */
-export async function resetData(request: APIRequestContext): Promise<void> {
-  const res = await request.post('/__test/reset');
-  expect(res.ok()).toBeTruthy();
-}
 
 /**
  * Clears the app's pools in the browser database (IndexedDB).

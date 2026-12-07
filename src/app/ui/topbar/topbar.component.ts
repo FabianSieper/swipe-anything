@@ -94,7 +94,7 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
         <!-- Paste entry (D65): opens the append frame — the picker's
              «new group» entry opens the create-group one (D80c). The
              modal it opens owns the keyboard while shown (REQUIREMENTS
-             §6 item 9). -->
+             §6 item 4). -->
         <button
           class="icon-btn"
           type="button"
@@ -106,7 +106,7 @@ import type { CategoryId, SwipeCategory } from '../../data/categories';
 
         <!-- Agenten-Brief (R2b, design §3.4): the read-back entry next to
              the paste button — one click copies the active key's
-             self-contained contract-3 document (§6 item 10). The title is
+             self-contained contract-3 document (§6 item 5). The title is
              the privacy note (D59); busy disables it (M7); without an
              active key there is no brief entry (the start card carries
              none, §3 item 15). -->

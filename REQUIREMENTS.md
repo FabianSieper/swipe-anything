@@ -14,9 +14,8 @@
 An interactive "Tinder" for suggestions: one item at a time, like or reject.
 Items that were swiped land in the block-list ("already suggested"); liked items
 additionally land in the saved list ("liked"). Everything is persisted in the
-**browser's IndexedDB** — the app is browser-only; the server is static
-**for the app** during the transition (the legacy HTTP data contract stays
-reachable until R5, but the app no longer reads or writes it). Two data
+**browser's IndexedDB** — the app is browser-only; the server is purely
+static (R5 — it serves the built app and nothing else). Two data
 families ship today, rendered as three peer **swipe categories**:
 
 | Category id | Family | UI language | Content |
@@ -65,7 +64,7 @@ swipes and the WebGL stage must behave identically (§8).
    agent guide (the `/agent.md` content) to the clipboard — the
    discovery channel (D69) in one click — and below it a JSON field
    where the user pastes the contract-3 payload the agent returned
-   (§6 item 9). A successful import dismisses the start screen and
+   (§6 item 4). A successful import dismisses the start screen and
    lands on the imported pool (design §4.3); a rejected or no-op paste
    keeps the card and reports inline in a persistent `role=status`
    region. The condition is a
@@ -119,7 +118,7 @@ swipes and the WebGL stage must behave identically (§8).
 5. **Progress**: `n / m cards|Ideen` label + progress bar.
 6. **Empty state** when the pool is exhausted: localized title/hint —
    the hint points at the fill path (ask the agent for a new JSON
-   payload and paste it into the app, §6 item 9; no reload, R2c).
+   payload and paste it into the app, §6 item 4; no reload, R2c).
    Geschenke additionally shows the session summary (liked · rejected);
    MTG shows none. There is **no restart button** by design.
 7. **Zoom**: `Space` (or the card) opens the zoom overlay with the full card /
@@ -159,7 +158,7 @@ swipes and the WebGL stage must behave identically (§8).
     mutes/unmutes it (persisted in localStorage). Silent until the first user
     gesture, per browser autoplay policy.
 14. **Paste modal (the fill entry)**: the topbar paste icon (D65) opens a
-    dialog where the user pastes the agent's JSON payload (§6 item 9); the
+    dialog where the user pastes the agent's JSON payload (§6 item 4); the
     picker menu's «New group» entry (D80c) opens the same dialog in a
     create-group frame — its own title and hint, the payload handling identical
     — while the topbar entry keeps the append frame. The start card does NOT
@@ -173,11 +172,11 @@ swipes and the WebGL stage must behave identically (§8).
     (the payload carries its own family). The outcome reports inline in a
     persistent `role=status` live region: success "N added[, M skipped]" clears
     the textarea for the next paste of a batch; errors keep the text for fixing
-    and map the §6 item 9 codes to de/en strings. While an import is
+    and map the §6 item 4 codes to de/en strings. While an import is
     queued/running the dialog locks its close — a second concurrent import
     cannot be started from the UI.
 15. **Brief button (the read-back entry)**: next to the paste icon (D65)
-    the topbar carries the brief button (§6 item 10) — one click copies
+    the topbar carries the brief button (§6 item 5) — one click copies
     the active key's Agenten-Brief to the clipboard. Its title and
     aria-label are the privacy note (D59 — the user shares actively); it
     is disabled while the app is loading or mid fly-off (M7) and absent
@@ -191,14 +190,11 @@ swipes and the WebGL stage must behave identically (§8).
    with the schema version; a `cardCache` store for Scryfall card lookups,
    24 h TTL — R5). **No seed import (D73):** the app ships with
    empty pools — a fresh browser starts on the how-to card (§2 item 5)
-   and every key is filled through the paste contract. The `data/seed/`
-   directory survives ONLY as the server-side fixture for
-   `POST /__test/reset` (the pure-API specs rely on it) and goes away
-   with the legacy server at R5. The app-state seed marker was removed
-   without a DB version bump — records written by older versions keep
-   the inert field. The old `data/<family>/*.json` files are legacy
-   operation until R5; `POST /__test/reset` restores them but no longer
-   affects the app. Schemas: see README §Data files.
+   and every key is filled through the paste contract. The app-state seed
+   marker was removed without a DB version bump — records written by
+   older versions keep the inert field. The `assets` store is dormant:
+   the paste contract carries images as direct URLs (D74), so nothing
+   writes blobs anymore. Schemas: see README §Data.
 2. **Geschenke item model & group context** (D74/D75): a geschenke item is
    an object — `id` (the dedup key; required unless `name` is set, may
    equal the name), `name` (the card display text; falls back to `id`),
@@ -210,7 +206,10 @@ swipes and the WebGL stage must behave identically (§8).
    writes it (D75 preserve-if-absent), the agent brief reads it (R2b).
    `image` renders with `referrerpolicy="no-referrer"`; a URL that fails
    to load (blocked mixed content, dead link) degrades to the medallion —
-   never a broken-image icon. Third-party images are a tracking surface
+   never a broken-image icon. The card face renders what is present —
+   `description` as text, `image` as a framed cover, `tags` as chips
+   under the description — and degrades gracefully when a field is
+   absent. Third-party images are a tracking surface
    (noted in the agent docs, R2a-4).
 3. **Pool** = `current[key]` − deck (MTG, incl. "Removed"/"To Be Removed") /
    given (Geschenke) − `suggested[key]`. Exclusion matches by item
@@ -221,7 +220,7 @@ swipes and the WebGL stage must behave identically (§8).
    entries, and decide() removes the exact swiped entry by index
    (hand-edited duplicates must not lose copies).
 4. Filling a group: the agent produces a contract-3 payload (agent.md)
-   and the user pastes it (§6 item 9) — a new key auto-registers with
+   and the user pastes it (§6 item 4) — a new key auto-registers with
    the import (empty items register nothing). Suggestions are crafted by
    the LLM agent skills (`.agents/skills/mtg-tinder-suggestions/`,
    `…/geschenke-tinder-suggestions/`). The former `scripts/` tooling
@@ -238,15 +237,6 @@ swipes and the WebGL stage must behave identically (§8).
    card images are preloaded. A card with no data still shows (name +
    `noArtData` marker). Geschenke has no card-data fetch — its images
    are direct third-party URLs (§4 item 2).
-6. Server endpoints (serve.mjs): GET/POST per family
-   (`/mtg/suggestions`, `/mtg/suggested`, `/mtg/liked`, the `commander-*`
-   variants, `/geschenke/suggestions|suggested|liked`, `/mtg/deck`),
-   `/mtg/card` proxy, the `DELETE /__agent/key|category|progress|all`
-   management routes (§6.7), `POST /__test/reset`. *Transition note
-   (R1b):* the app no longer reads or writes any of them — they serve the
-   legacy contract (and the API e2e specs) until their removal in R5.
-   The `/mtg/card` proxy is unused since the R5 browser-side lookup
-   (§4 item 5) and goes with the rest of the data API.
 
 ## 5. 3D stage (shared by all categories)
 
@@ -284,26 +274,14 @@ swipes and the WebGL stage must behave identically (§8).
 
 ## 6. Agent interface (local agents, background)
 
-> **Transition note (R1b, F16; pivot D56–D72):** everything below describes the
-> SERVER-side contract as it still exists — serve.mjs is untouched until
-> R5. The app no longer participates in it: pools and swipe state live in
-> the browser database (§4.1), so HTTP filling, management and export do
-> not reach the app's data. The browser-side agent contract is now
-> **paste-in / brief-out** (contract 3, item 9): the agent writes a JSON
-> payload the user pastes into the app (filling), and the app builds a
-> self-contained **Agenten-Brief** the user hands back to the agent (R2b).
-> The earlier CDP sketch (`window.agentImport` / `window.agentExport`) was
-> superseded by this pivot; the endpoints are removed in R5.
-> Items 2–3 and 6–8 therefore describe legacy behaviour that still works
-> against the server files but is inert for the app.
->
-> **Deliberate change (R1b, D35):** the app's IDB write path stores raw
-> state — the old POST-handler normalization (trim, case-insensitive
-> dedup, name-drop, field-strip) has no counterpart, so duplicate and
-> whitespace variants of an item survive in the database. Data hygiene
-> arrives with the paste-import contract (R2a, contract 3, item 9), which
-> normalizes and dedups on import; the hand-curated seed it replaces is
-> gone with D73.
+> **R5 — the server is purely static.** Everything below is the
+> browser-side contract: the agent writes a JSON payload the user pastes
+> into the app (filling, item 4), and the app builds a self-contained
+> **Agenten-Brief** the user hands back to the agent (read-back, item 5).
+> The legacy HTTP contract (manifest, POST filling, image upload, export,
+> management routes, test reset) is gone with the server's data layer;
+> the earlier CDP sketch (`window.agentImport` / `window.agentExport`)
+> was superseded by the paste/brief pivot (D56–D72) before that.
 
 1. **Self-describing**: the served HTML links the agent guide via
    `<meta name="swipe-agent" content="/agent.md">` — a static build copy
@@ -311,102 +289,27 @@ swipes and the WebGL stage must behave identically (§8).
    same text the Agenten-Brief embeds (R2b). The meta marker is a
    fragile fallback (D76b — page-source readers may never see custom
    meta tags); the real discovery path is the user handing the agent the
-   guide or the brief. The legacy HTTP-era manifest `GET /__agent`
-   (categories, key fields, endpoints, item schema, workflow,
-   persistence) stays until R5.
-2. **Filling**: an agent POSTs a pool per category (`/mtg/suggestions` with
-   `archLink`, `/geschenke/suggestions` with `key`, …). Per item only `name`
-   is required; every other field is optional; items without a name are
-   dropped silently (the response count reflects the survivors). A brand-new
-   key auto-registers itself on that POST — MTG gets an empty `deck` entry in
-   the shared suggestions file, Geschenke an empty `meta` entry — so it shows
-   up in the picker without any script run (labels fall back to the key until
-   meta supplies a name); existing deck lists/meta are never touched.
-3. **Rich items & media**: geschenke items are objects with optional
-   `description`, `tags`, `image`, `icon` and `price` (everything besides
-   `name` optional); the fields survive normalization on the way into
-   `suggested`/`liked`, so agent-attached data persists across swipes and
-   reloads. Geschenke suggestions POSTs accept an optional `meta` object
-   (name/occasion/budget/…) merged into the person meta. Images upload as
-   raw bytes (`POST /__agent/image`, content-type decides the extension,
-   4 MB cap) and are served from `/__agent/image/<file>`; items reference
-   the returned URL so the JSON stays small. The card face renders what is
-   present — `icon` replaces the fallback medallion emoji, `image` shows a
-   framed cover image, `tags` render as pills under the description — and
-   degrades gracefully to the plain medallion/text card when absent. Within
-   one POST, gifts are deduplicated case-insensitively (the first occurrence
-   wins), so the response count stays honest.
-4. **Persistence**: the server contract's pools live in `data/<family>/*.json`
-   (atomic writes); the APP's pools and swipe results live in the browser's
-   IndexedDB (§4.1) and survive browser sessions and reloads. **Clearing
-   browser data is DEFINITIVE data loss (D4):** site-data deletion,
-   eviction under storage pressure, "delete cookies and site data when you
-   close all windows" settings and profile switches all wipe the database
-   with no server copy and no restore path — the agent simply refills
-   afterwards. The app best-effort requests persistent storage
-   (`navigator.storage.persist()`); a denied request only means the
-   documented eviction risk stays. **Multi-tab:** last write wins — each
-   tab writes its whole section record from the state it loaded, so a
-   stale tab can clobber a newer one; a tab whose database version is
+   guide or the brief.
+2. **Persistence**: the app's pools and swipe results live in the
+   browser's IndexedDB (§4.1) and survive browser sessions and reloads.
+   **Clearing browser data is DEFINITIVE data loss (D4):** site-data
+   deletion, eviction under storage pressure, "delete cookies and site
+   data when you close all windows" settings and profile switches all
+   wipe the database with no server copy and no restore path — the agent
+   simply refills afterwards. The app best-effort requests persistent
+   storage (`navigator.storage.persist()`); a denied request only means
+   the documented eviction risk stays. **Multi-tab:** last write wins —
+   each tab writes its whole section record from the state it loaded, so
+   a stale tab can clobber a newer one; a tab whose database version is
    superseded closes its connection instead of deadlocking the upgrade.
-5. **User-facing surface**: the HTTP contract has no UI and stays inert
-   for the app (R5). The deliberate agent-facing surface is the paste entry — a
-   user-operated dialog (topbar button D65, §3.14) carrying the agent's
-   payload; the start card fills inline with the same contract (§2 item 5,
-   R2b-3). Beyond these, no agent machinery in the UI.
-6. **Export**: `GET /__agent/export?category=<id>&key=<k>&list=<unswiped|swiped|liked|disliked>&format=<json|csv>`
-   returns one list of the active key. The lists mirror the pool rules:
-   unswiped = `current[key]` − deck/given − suggested − liked (the app's
-   merged view: geschenke files are disjoint, MTG keeps the full
-   block-list); swiped = suggested ∪ liked; liked = liked; disliked =
-   suggested − liked. Items keep their rich
-   fields; CSV uses the columns `name,description,tags,image,icon,price`
-   (tags joined with `; `, UTF-8 BOM for Excel). The topbar export menu is
-   gone (R2b-5, D80d): the user's copy paths are the panels' copy buttons
-   (§3 item 9) and the Agenten-Brief (§6 item 10) — no human-facing CSV
-   export remains, the deliberate trade of D80d. *Transition note
-   (R1b, D34):* the endpoint computes from the server's `data/` files —
-   the app's live state (browser database) is invisible to it, so the
-   exported lists are stale w.r.t. the app; the endpoint is removed in R5.
-7. **Management**: `DELETE /__agent/key?category&key` removes one key from
-   every file of its family (pools + the auto-registered deck/meta/given
-   entries; MTG keys live in both features — one delete covers both),
-   `DELETE /__agent/category?category` removes every key of a category (the
-   two MTG categories share one data layer — wiping either wipes both
-   views), `DELETE /__agent/progress?category&key?` clears suggested+liked
-   for one key or — without `key` — the whole category, so every item can be
-   swiped again: because the app prunes swiped items from `current`, the
-   reset first moves them back into `current` (dedup by name; they append —
-   the original pre-swipe order is not recoverable), then clears the
-   progress files (current/deck/given/meta otherwise untouched), and
-   `DELETE /__agent/all`
-   wipes every pool — the app returns to the first-visit how-to (§2.5) on
-   next load. All operations are idempotent (unknown key → 200, zero
-   removed; bad scope → 400), agent-only (no destructive UI exists), and
-   take effect on the next page load. Keys must be URL-encoded in the query
-   (MTG archLinks contain `:` and `/`); `keysRemoved` in the deleteKey
-   response tells "deleted" from "never existed". *Transition note
-   (R1b):* these routes manipulate the server's `data/` files, which the
-   app no longer reads — **for the app they are no-ops** until R5. They
-   still work against the legacy files and are covered by the API e2e
-   specs. Browser-side deletion comes with the delete-UI (D16); the
-   paste-import contract (R2a) is fill-only — the agent has no delete
-   path (D9). The app returns to the
-   first-visit how-to (§2.5) when every pool in the browser database is
-   empty.
- 8. **Robustness** (critical-review hardening): JSON POST bodies must be a
-   JSON object (400 otherwise — a bare `null`/`0`/`false`/`""` can no
-   longer hang the request) and are capped at 5 MB (413). Data routes
-   accept GET/POST only (405 otherwise). `__proto__` is a reserved key
-   (400 — assigning it would hit the prototype setter and vanish). MTG
-   pools are plain strings; rich objects there are 400 (rich items are
-   geschenke-only, item 3). A corrupt data file is moved to
-   `<file>.corrupt` instead of being silently replaced, and a leading BOM
-   is stripped. Empty image uploads are rejected. A handler failure after
-   headers went out closes that response — it never kills the server.
-   Export filenames are RFC 6266 (ASCII fallback + `filename*=UTF-8''`),
-   so non-latin1 keys export normally.
-9. **Paste import (contract 3 — the browser fill path)**: an agent produces
+3. **User-facing surface**: the deliberate agent-facing surface is the
+   paste entry — a user-operated dialog (topbar button D65, §3.14)
+   carrying the agent's payload; the start card fills inline with the
+   same contract (§2 item 5, R2b-3). The paste contract is fill-only:
+   the agent has no delete path (D9); until the in-app delete UI (D16,
+   D85) lands, the only deletion is the browser-wide data wipe (D4).
+   Beyond these, no agent machinery in the UI.
+4. **Paste import (contract 3 — the browser fill path)**: an agent produces
    a JSON payload — `{ contract: 3, family, feature, key, items,
    groupContext? }` — the user pastes into the app; it is validated, merged
    append-only and revealed **live, with no reload** (D61). `contract: 3` is
@@ -443,18 +346,15 @@ swipes and the WebGL stage must behave identically (§8).
    active view — items surface on the next load/switch. Data stays safe;
    the paste modal sidesteps this: it locks its close while an import is
    queued/running (§3.14), so a second concurrent import cannot be started
-   from the UI. *Transition note (R2a):* the data/logic core (R2a-1), the
-   paste modal with its a11y + localized strings (R2a-2) and the empty
-   start with the start card's fill entry (R2a-3) have landed; the agent
-   brief (the output half) is R2b.
-10. **Agent brief (contract 3 — the browser read-back path)**: the output
+   from the UI.
+5. **Agent brief (contract 3 — the browser read-back path)**: the output
    half of the pivot (D59–D72): one action copies a self-contained JSON
    document to the clipboard — `{ contract: 3, family, feature, key,
    groupContext, instructions, unswiped, swiped, liked, disliked,
    deck | given }`, in that field order; the dedup basis rides as `deck`
    (MTG) or `given` (geschenke) — never both, never `meta`. In the
    browser-only app the basis is empty — nothing writes `deck`/`given`
-   (payloads carrying them are rejected, §6 item 9); the formulas'
+   (payloads carrying them are rejected, §6 item 4); the formulas'
    subtraction guards seed-era records, and the agent carries the
    deck/given exclusion itself (`agent.md`).
    `instructions` is the full agent guide: the SSOT constant of §6 item 1,
@@ -470,25 +370,23 @@ swipes and the WebGL stage must behave identically (§8).
    icon, no unknown fields). Privacy (D59): structured meta (budget/
    occasion) never enters the document — the top-level field list is
    exact. Clipboard serialization is 2-space indented; a refused
-   clipboard reuses the copy-failed toast. *Transition note (R2b):* the
-   data layer and the clipboard method (R2b-1) and the topbar button —
-   privacy title, busy guard, absent on the start card — have landed
-   (R2b-2, §3 item 15).
+   clipboard reuses the copy-failed toast.
 
 ## 7. Non-goals
 
 - No automatic Archidekt sync (copy/paste is manual).
-- No accounts, no cloud — local server only; offline except the Scryfall CDN.
+- No accounts, no cloud — a static file server plus the browser; the only
+  external traffic is Scryfall (card data, §4 item 5).
 - No in-app LLM integration — agents fill the pools through the documented
-  contract (§6; the HTTP contract is inert for the app since R1b — the
-  paste-import contract is the filling path, R2a); the app never calls
-  a model.
+  contract (§6 — the paste-import contract is the filling path); the app
+  never calls a model.
 - No card/gift editing in the app (read & decide tool).
 
 ## 8. Verification seams
 
 - **Unit (Vitest)**: `test/core`, `test/data` — pool, session machine,
-  bookkeeping, copy formats, adapters/storage, the storage gate's failure
+  bookkeeping, copy formats, adapters/storage, the Scryfall card lookup
+  (cache TTL, 429 backoff, fuzzy→exact parity), the storage gate's failure
   matrix (probe throw, open reject/hang/sync-throw, warm connection).
 - **E2E (Playwright)**: swipe flows, mode-select gating, zoom, panels, copy,
   picker, category switching, empty state, the storage-gate card (shadowed
@@ -499,15 +397,13 @@ swipes and the WebGL stage must behave identically (§8).
   gets a fresh context (fresh database — the app starts empty, D73), pools
   are injected and wiped through the IDB helpers (`injectPool` /
   `clearPools` / `readSection`; `openApp` injects the seed-equivalent
-  fixtures so content-dependent premises hold), and the server reset
-  (`POST /__test/reset`) serves only the API specs that test the legacy
-  contract.
-  The suite is split (E2E optimization): the API specs (`agent-*.spec`)
-  pin the browser-independent HTTP contract and run once, serially — they
-  share the server's data files. The app-facing specs run in parallel in
-  **both supported engines** (Chromium and WebKit): localStorage
-  persistence across reloads, pointer-driven swipes and the stage must
-  behave identically. WebKit cannot grant `clipboard-write` (its per-page
+  fixtures so content-dependent premises hold), and card lookups are
+  mocked hermetically (`mockCardData`, registered by `openApp`) — no spec
+  touches the live Scryfall API (direct calls under a prefetch storm once
+  rate-limited the suite).
+  The specs run in parallel in **both supported engines** (Chromium and
+  WebKit): localStorage persistence across reloads, pointer-driven swipes
+  and the stage must behave identically. WebKit cannot grant `clipboard-write` (its per-page
   permission path knows `clipboard-read` only) and refuses clipboard
   read-back — the copy tests capture the app's `writeText` there instead
   of reading the real clipboard.

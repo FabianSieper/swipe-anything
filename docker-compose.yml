@@ -14,8 +14,6 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:4300:4173"
-    volumes:
-      - ./data:/app/data
     networks:
       - swipe-network
     healthcheck:
