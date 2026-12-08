@@ -442,4 +442,10 @@ swipes and the WebGL stage must behave identically (§8).
   see-through overlays are a headless-capture artifact — do not rework the
   glass for it.
 - **Gates**: `npm run build`, `npm run typecheck`, `npm test`,
-  `npm run test:e2e` — all must pass before pushing.
+  `npm run test:e2e` — all must pass before pushing. **Docs-only
+  exception**: a change confined to Markdown that no build consumes
+  (README.md, REQUIREMENTS.md, `.agents/skills/`) run the first three
+  as a sanity check and skip `test:e2e` (the image build consumes none of
+  them either); the commit message must name the exception explicitly.
+  `agent.md` is a build input (generator → bundled constant, served copy)
+  — changes there are never docs-only.

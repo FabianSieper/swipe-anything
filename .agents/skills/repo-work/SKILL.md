@@ -30,7 +30,12 @@ npm test             # Vitest unit tests (test/core, test/data)
 npm run test:e2e     # Playwright suite against serve.mjs + dist
 ```
 
-All four must pass. For visual/scene changes, additionally serve the build
+All four must pass — with one exception: **docs-only changes** (Markdown
+no build consumes: README.md, REQUIREMENTS.md, `.agents/skills/`) run
+`typecheck` + `test` + `build` as a sanity check, skip `test:e2e`, and
+name the exception in the commit message. `agent.md` is a build input
+(generator → bundled constant, served copy) — changes there are never
+docs-only. For visual/scene changes, additionally serve the build
 (`node serve.mjs`, port 4173) and screenshot the affected flows with
 Playwright before pushing.
 
