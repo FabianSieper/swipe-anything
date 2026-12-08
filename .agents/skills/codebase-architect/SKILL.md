@@ -29,9 +29,10 @@ policy) lives in the `repo-work` skill.
 ```
 src/app/
   core/           # Pure logic, typed, unit-tested (no DOM, no API calls)
-  data/         # Adapters + storage + fetch (API layer)
-  scene/        # Three.js architectural space (framework-agnostic)
-  ui/           # Angular components (thin, delegating to services)
+  data/           # Adapters, paste import, brief, IndexedDB, Scryfall lookups, DataService
+  scene/          # Three.js architectural space (framework-agnostic)
+  ui/             # Angular components (thin, delegating to services)
+  i18n/           # Per-family string tables (mtg: en, geschenke: de)
 ```
 
 ## Import style

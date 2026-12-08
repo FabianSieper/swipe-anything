@@ -53,6 +53,16 @@ needed: all data is browser-local, card data comes from Scryfall direct.
 > fixtures + runtime state) went with the legacy server; the record
 > shapes are documented in REQUIREMENTS §4.
 
+**Know the loss paths (D4).** IndexedDB is the only storage — clearing
+browser data is definitive data loss: site-data deletion, eviction under
+storage pressure, a "delete cookies and site data when you close all
+windows" setting, or a profile switch all wipe the pools and swipe
+results (REQUIREMENTS §6 item 2). There is no export or backup by design:
+the legacy export is gone — the client menu with R2b, the server's
+endpoint with R5 — and the brief button is a read-back for your agent,
+not a restore (D17). There is no automatic sync — copy/paste is manual
+(REQUIREMENTS §7). Deleting is permanent — no undo (REQUIREMENTS §3.16).
+
 ## MTG workflow
 
 There are no files to fill anymore — **you fill the app through your AI
@@ -120,7 +130,8 @@ swipe-anything/
 │   │                      #   horizon mountains, sun, sky, motes, post pipeline (grain/aberration/vignette),
 │   │                      #   cursor ring, SceneService (rAF loop, pointer, lifecycle)
 │   ├── ui/                # Standalone components: topbar, stage, panels, picker, preview, zoom,
-│   │                      #   mode-select, paste-modal + UiService + SoundService (hover tick) + line-icon set
+│   │                      #   mode-select, paste-modal, data-modal, gate-card + UiService + SoundService
+│   │                      #   (hover tick) + line-icon set
 │   ├── i18n/              # Per-family strings (mtg: en, geschenke: de)
 │   └── app.component.ts   # Root shell: canvas binding, custom cursor, keyboard, toast/hint/error
 ├── agent.md               # The agent guide (SSOT) — served at /agent.md, embedded in every brief
@@ -160,6 +171,10 @@ swipe-anything/
    items — MTG as `1x <card name>` per line (paste-able into the Archidekt
    import text area), Geschenke as `- <gift name>` markdown bullets. With an
    `execCommand` fallback for non-secure contexts.
+8. **Delete** (topbar data icon): delete the current group, wipe a whole
+   category family, reset a group's progress, or wipe everything — every
+   option behind its own confirmation, deletes are permanent (REQUIREMENTS
+   §3.16).
 
 ## Keyboard
 
@@ -168,7 +183,7 @@ swipe-anything/
 | `←` / `→` | decide (reject / like) |
 | `Space` | zoom the current card |
 | `←` / `→` (while zoomed) | decide while zoomed |
-| `Escape` | close zoom / panels / picker / hover preview / error overlay |
+| `Escape` | close zoom / panels / picker / hover preview / error overlay / paste & data dialogs / category menu |
 
 ## Deployment (Raspberry Pi)
 
