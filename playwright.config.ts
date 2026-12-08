@@ -8,9 +8,10 @@ import { defineConfig, devices } from '@playwright/test';
  * a fresh Playwright context is a fresh, EMPTY database (D73 — no
  * auto-seed), so app-facing specs inject the seed-equivalent fixtures
  * (injectFixturePools) or shape pools through the IDB helpers (injectPool
- * / clearPools / readSection in e2e/helpers.ts). Card lookups go to
- * Scryfall directly from the browser, so the suite mocks them hermetically
- * (mockCardData, registered by openApp) — no spec touches the live API.
+ * / clearPools / readSection in e2e/helpers.ts). The app makes no
+ * external requests of its own (R7 Phase A, D88 — the Scryfall lookup is
+ * gone); specs that inject image URLs answer them through data URLs or
+ * route mocks, so the suite stays hermetic.
  *
  * Every test gets a fresh browser context (fresh IndexedDB) and never
  * touches shared state, so the spec files run in PARALLEL across the two

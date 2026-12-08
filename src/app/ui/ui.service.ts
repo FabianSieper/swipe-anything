@@ -9,10 +9,11 @@
 import { Injectable, signal, computed } from '@angular/core';
 
 /**
- * The hover-preview target (a card name + where to show it).
+ * The hover-preview target (the item's own image URL + where to show it —
+ * R7 Phase A, D88: no more name-based Scryfall resolution).
  */
 export interface PreviewTarget {
-  name: string;
+  image: string;
   x: number;
   y: number;
 }
@@ -48,12 +49,12 @@ export class UiService {
     this._suggestedPanelOpen.set(false);
   }
 
-  /* ── hover preview (mtg only) ───────────────────────────────── */
+  /* ── hover preview (item image when set — D88) ──────────────── */
   private readonly _preview = signal<PreviewTarget | null>(null);
   readonly preview = this._preview.asReadonly();
 
-  showPreview(name: string, x: number, y: number): void {
-    this._preview.set({ name, x, y });
+  showPreview(image: string, x: number, y: number): void {
+    this._preview.set({ image, x, y });
   }
 
   hidePreview(): void {

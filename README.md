@@ -39,11 +39,13 @@ Then open **http://localhost:4173**.
 
 > All app state lives in the browser's IndexedDB (REQUIREMENTS §4.1);
 > the server is purely static (R5) — it serves the built app and nothing
-> else. Card art/prices load from Scryfall directly. Opening the built
+> else. Items may carry their own image URLs (R7 Phase A, D88 — the
+> Scryfall lookup is gone). Opening the built
 > HTML directly (file://) shows an error overlay.
 
 For development with hot reload, run `npm start` (ng serve) — no backend
-needed: all data is browser-local, card data comes from Scryfall direct.
+needed: all data is browser-local, and the app makes no external requests
+of its own (R7 Phase A, D88).
 
 ## Data
 
@@ -125,7 +127,7 @@ swipe-anything/
 │   │   ├── modes/         #   Registry-driven category adapters (normalize, bookkeeping, copy format)
 │   │   ├── pool.ts        #   Pool construction (current − deck/given − suggested)
 │   │   └── session.ts     #   Swipe session (current/undo, decision bookkeeping)
-│   ├── data/              # Adapters, paste import (contract 3), brief, db (IndexedDB), card-lookup (Scryfall), DataService (signals)
+│   ├── data/              # Adapters, paste import (contract 3), brief, db (IndexedDB), DataService (signals)
 │   ├── scene/             # Three.js stage: gallery monoliths, cursor water + card mirror,
 │   │                      #   horizon mountains, sun, sky, motes, post pipeline (grain/aberration/vignette),
 │   │                      #   cursor ring, SceneService (rAF loop, pointer, lifecycle)
@@ -162,11 +164,11 @@ swipe-anything/
 5. **Read-back**: the topbar brief button copies a self-contained JSON
    document — the four swipe lists + groupContext + the full agent
    guide — for the user's agent (REQUIREMENTS §6 item 5).
-6. **Card data** (MTG: images, prices, EDHREC rank) is loaded lazily — the
-   browser queries Scryfall directly (fuzzy search accepted only on an
-   exact-name hit, else the exact endpoint) and caches lookups in
-   IndexedDB for 24 h; the next 2 card images are preloaded. (Geschenke
-   shows no card art — gifts are text.)
+6. **Item images**: an item may carry a direct image URL — stage, zoom and
+   the panel hover-preview render it; items without one show the fallback
+   face. There is no external card-data lookup (R7 Phase A, D88 — the
+   Scryfall integration is gone); agents deliver images through the paste
+   contract.
 7. **Copy**: at the end (or anytime via the panel), the button copies the liked
    items — MTG as `1x <card name>` per line (paste-able into the Archidekt
    import text area), Geschenke as `- <gift name>` markdown bullets. With an

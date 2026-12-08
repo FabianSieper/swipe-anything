@@ -11,17 +11,17 @@
  *
  * Stores:
  * - sections:  keyed container records (current/deck/given/suggested/liked/meta)
- * - assets:    image blobs keyed by asset id — dormant since D74 (paste
- *              carries images as direct URLs; nothing writes here)
  * - state:     single 'app' record — schema version
- * - cardCache: Scryfall card lookups keyed by normalized card name (R5)
+ *
+ * (R7 Phase A, D88: the `assets` and `cardCache` stores are gone — assets
+ * was dormant since D74, Scryfall lookups no longer exist. The upgrade
+ * path drops both from older databases.)
  *
  * Versioning: bump DB_VERSION and extend the upgrade path. When another
  * tab requests a higher version, this connection closes instead of
  * blocking the upgrade (versionchange), so stale tabs never deadlock.
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { CardData } from '../core/model/item';
 
 export const DB_NAME = 'swipe-anything';
 
@@ -29,13 +29,12 @@ export const DB_NAME = 'swipe-anything';
  * Schema version — bump on every store/shape change and add the migration
  * to the upgrade path below. Existing databases upgrade in place.
  * v2 (R5): added the cardCache store (Scryfall card data, browser-side).
+ * v3 (R7 Phase A, D88): dropped the cardCache and assets stores.
  */
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export const SECTIONS_STORE = 'sections';
-export const ASSETS_STORE = 'assets';
 export const STATE_STORE = 'state';
-export const CARD_CACHE_STORE = 'cardCache';
 
 /**
  * The section vocabulary — the app-wide section names a family may use.
@@ -76,13 +75,6 @@ export interface SectionRecord {
   data: Record<string, unknown>;
 }
 
-/** A stored image blob with its MIME type. */
-export interface AssetRecord {
-  id: string;
-  blob: Blob;
-  contentType: string;
-}
-
 /**
  * The single app-state record. The seed marker field (`seedVersion`) was
  * removed with the seed import (D73) — records written by older versions
@@ -94,22 +86,9 @@ export interface AppStateRecord {
   schemaVersion: number;
 }
 
-/**
- * One cached Scryfall card lookup (R5): the mapped card data plus the
- * fetch time the TTL (card-lookup.ts) measures against. Keyed by the
- * normalized card name.
- */
-export interface CardCacheRecord {
-  id: string;
-  card: CardData;
-  fetchedAt: number;
-}
-
 interface SwipeDb extends DBSchema {
   sections: { key: string; value: SectionRecord };
-  assets: { key: string; value: AssetRecord };
   state: { key: string; value: AppStateRecord };
-  cardCache: { key: string; value: CardCacheRecord };
 }
 
 /**
@@ -135,15 +114,22 @@ export function openDatabase(): Promise<IDBPDatabase<SwipeDb>> {
         if (!db.objectStoreNames.contains(SECTIONS_STORE)) {
           db.createObjectStore(SECTIONS_STORE, { keyPath: 'id' });
         }
-        if (!db.objectStoreNames.contains(ASSETS_STORE)) {
-          db.createObjectStore(ASSETS_STORE, { keyPath: 'id' });
-        }
         if (!db.objectStoreNames.contains(STATE_STORE)) {
           db.createObjectStore(STATE_STORE, { keyPath: 'id' });
         }
-        if (!db.objectStoreNames.contains(CARD_CACHE_STORE)) {
-          db.createObjectStore(CARD_CACHE_STORE, { keyPath: 'id' });
-        }
+        // v3 (R7 Phase A, D88): drop the retired stores (assets — dormant
+        // since D74 — and cardCache, Scryfall gone). They are no longer in
+        // SwipeDb, so the typed surface rejects their names; the migration
+        // goes through an untyped helper on purpose. Guarded with
+        // contains() — legacy databases differ (v1 carried assets but
+        // no cardCache), and deleting a missing store throws.
+        const dropStore = (name: string): void => {
+          if ((db.objectStoreNames as unknown as DOMStringList).contains(name)) {
+            (db as unknown as { deleteObjectStore: (n: string) => void }).deleteObjectStore(name);
+          }
+        };
+        dropStore('assets');
+        dropStore('cardCache');
       },
     }).then((db) => {
       // Another tab opening a higher version: close so its upgrade can
@@ -278,38 +264,4 @@ export async function putAppState(patch: Partial<Omit<AppStateRecord, 'id'>>): P
   const db = await openDatabase();
   const current = await getAppState();
   await db.put(STATE_STORE, { ...current, ...patch, id: APP_STATE_ID });
-}
-
-/**
- * Stores an image blob under its asset id. Dormant: the paste contract
- * carries images as direct URLs (D74) — nothing writes here anymore.
- */
-export async function putAsset(id: string, blob: Blob, contentType: string): Promise<void> {
-  const db = await openDatabase();
-  await db.put(ASSETS_STORE, { id, blob, contentType });
-}
-
-/**
- * Reads back a stored image blob; undefined when the id is unknown.
- */
-export async function getAsset(id: string): Promise<AssetRecord | undefined> {
-  const db = await openDatabase();
-  return db.get(ASSETS_STORE, id);
-}
-
-/**
- * Reads one cached Scryfall card lookup; undefined when the name was
- * never cached. The TTL decision belongs to the caller (card-lookup.ts).
- */
-export async function getCardCacheEntry(id: string): Promise<CardCacheRecord | undefined> {
-  const db = await openDatabase();
-  return db.get(CARD_CACHE_STORE, id);
-}
-
-/**
- * Writes (replaces) one cached Scryfall card lookup.
- */
-export async function putCardCacheEntry(entry: CardCacheRecord): Promise<void> {
-  const db = await openDatabase();
-  await db.put(CARD_CACHE_STORE, entry);
 }

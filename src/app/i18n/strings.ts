@@ -34,7 +34,6 @@ export interface ModeStrings {
   panelEmptySuggested: string;
   copyButton: string;
   closeButton: string;
-  noArtData: string;
   categoryLabel: string;
   modeSelectSub: string;
   copyToast: (n: number) => string;
@@ -156,7 +155,6 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     panelEmptySuggested: 'No suggested cards yet.',
     copyButton: 'Copy list',
     closeButton: 'Close',
-    noArtData: '(no data)',
     categoryLabel: 'Category',
     modeSelectSub: 'What shall we continue with?',
     copyToast: (n) => 'Copied: ' + n + ' cards',
@@ -201,7 +199,6 @@ export const STRINGS: Record<Mode, ModeStrings> = {
     panelEmptySuggested: 'Noch keine Vorschläge.',
     copyButton: 'Liste kopieren',
     closeButton: 'Schließen',
-    noArtData: '(keine Daten)',
     categoryLabel: 'Kategorie',
     modeSelectSub: 'Womit sollen wir weitermachen?',
     copyToast: (n) => 'Kopiert: ' + n + ' Ideen',

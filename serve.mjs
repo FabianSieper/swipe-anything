@@ -1,9 +1,10 @@
 /* Static file server for the swipe-anything app (R5: purely static).
  *
  * The app is browser-only — all user data lives in the browser's
- * IndexedDB, and card art is queried from Scryfall directly. This
- * server does one job: serve the built Angular app from dist/ and
- * nothing else. No API, no data files, no writes.
+ * IndexedDB, and the app makes no external requests of its own (R7:
+ * the Scryfall lookup is gone). This server does one job: serve the
+ * built Angular app from dist/ and nothing else. No API, no data files,
+ * no writes.
  *
  * Usage: node serve.mjs  →  http://localhost:4173
  */

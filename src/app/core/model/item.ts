@@ -20,20 +20,6 @@ export interface SwipeItemObject {
 }
 
 /**
- * A card data object returned from the Scryfall API (via card-lookup.ts).
- */
-export interface CardData {
-  name: string;
-  manaCost: string;
-  typeLine: string;
-  oracleText: string;
-  edhrecRank: number | null;
-  image: string | null;
-  priceEur: string | null;
-  priceUsd: string | null;
-}
-
-/**
  * Session state for the swipe flow.
  */
 export interface SwipeSession {

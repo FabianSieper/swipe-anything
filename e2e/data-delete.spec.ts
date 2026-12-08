@@ -87,8 +87,7 @@ test.describe('Data dialog (delete operations)', () => {
     await page.keyboard.press('Escape');
     // The loader fell back to the surviving deck.
     await expect(page.locator('.progress-label')).toHaveText('0 / 2 cards');
-    // MTG card faces carry the name in the art's alt (no .card-name node).
-    await expect(page.locator('.card.top img.card-img')).toHaveAttribute('alt', 'Rhystic Study');
+    await expect(page.locator('.card.top .card-name')).toHaveText('Rhystic Study');
 
     // IDB: the deleted key is gone from every section of the family …
     const current = await readSection(page, 'mtg', 'cards', 'current');
@@ -121,8 +120,7 @@ test.describe('Data dialog (delete operations)', () => {
     // reconstructable), the progress sections are clear.
     await expect(stage.progressLabel).toHaveText('0 / 8 cards');
     await expect(stage.suggestedBadge).toBeHidden();
-    // MTG card faces carry the name in the art's alt (no .card-name node).
-    await expect(page.locator('.card.top img.card-img')).toHaveAttribute('alt', 'Counterspell');
+    await expect(page.locator('.card.top .card-name')).toHaveText('Counterspell');
 
     const current = await readSection(page, 'mtg', 'cards', 'current');
     expect(current?.[DECK]).toHaveLength(8);
@@ -202,13 +200,13 @@ test.describe('Data dialog (delete operations)', () => {
     // owns the keyboard — arrows must not decide behind the inert shell,
     // Space must not zoom.
     await openApp(page, 'mtg-cards');
-    await expect(page.locator('.card.top img.card-img')).toHaveAttribute('alt', 'Sol Ring');
+    await expect(page.locator('.card.top .card-name')).toHaveText('Sol Ring');
 
     await openDataDialog(page);
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowLeft');
     await expect(page.locator('.progress-label')).toHaveText('0 / 8 cards');
-    await expect(page.locator('.card.top img.card-img')).toHaveAttribute('alt', 'Sol Ring');
+    await expect(page.locator('.card.top .card-name')).toHaveText('Sol Ring');
     await page.keyboard.press('Space');
     await expect(page.locator('.zoom.open')).toHaveCount(0);
 

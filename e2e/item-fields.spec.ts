@@ -59,6 +59,10 @@ test.describe('Item fields (app-side)', () => {
   });
 
   test('a swipe keeps the rich fields end to end', async ({ page }) => {
+    // Hermetic image (REQUIREMENTS §8): a data URL exercises the same
+    // rendering/persistence path without any external request.
+    const dataUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     // Boot first (the database must exist), then inject the person.
     await page.goto('/');
     await waitForStartScreen(page);
@@ -67,7 +71,7 @@ test.describe('Item fields (app-side)', () => {
       feature: '',
       key: 'rich-probe',
       items: [
-        { name: 'Kerze', id: 'kerze-probe', tags: ['wohnen'], image: 'https://example.com/k.png', icon: '🕯️' },
+        { name: 'Kerze', id: 'kerze-probe', tags: ['wohnen'], image: dataUrl, icon: '🕯️' },
       ],
       extraSections: { meta: {} },
     });
@@ -101,7 +105,7 @@ test.describe('Item fields (app-side)', () => {
     const gift = (liked?.['rich-probe'] as Array<Record<string, unknown>>)[0];
     expect(gift.name).toBe('Kerze');
     expect(gift.tags).toEqual(['wohnen']);
-    expect(gift.image).toBe('https://example.com/k.png');
+    expect(gift.image).toBe(dataUrl);
     // D74: the id rides through swipes (dedup identity); icon left the
     // field set — the whitelist is exhaustive.
     expect(gift.id).toBe('kerze-probe');

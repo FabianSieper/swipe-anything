@@ -5,9 +5,9 @@
  * (db.ts). The app starts empty (D73 — no seed): every pool is filled
  * through the paste-import contract (§6 item 4). The service owns the
  * swipe session, persists every decision as one atomic IndexedDB
- * transaction, fetches card art (Scryfall direct, with a 24 h IDB
- * cache — card-lookup.ts, R5) and exposes everything as signals for the
- * UI. UI components delegate all data work here.
+ * transaction and exposes everything as signals for the UI. UI
+ * components delegate all data work here. (R7 Phase A, D88: the
+ * Scryfall card-data fetch is gone — items carry their own image URLs.)
  *
  * Data model: every swipe category (see `categories.ts`) resolves to a data
  * family — MTG keyed by Archidekt link, Geschenke keyed by person slug. The
@@ -35,12 +35,10 @@ import {
   itemIdentity,
   normalizeName,
 } from '../core';
-import type { CardData } from '../core/model/item';
 import type { AppView, DeckMeta, ModeAdapter, PersonMeta } from './adapter';
 import { mtgAdapter } from './mtg-adapter';
 import { geschenkeAdapter } from './geschenke-adapter';
 import { getSection, readSections, writeSections, sectionId, SECTION, type SectionWrite } from './db';
-import { lookupCard } from './card-lookup';
 import {
   parsePastePayload,
   mergeImportedItems,
@@ -195,9 +193,6 @@ export class DataService implements OnDestroy {
 
   /* ── non-signal internals ───────────────────────────────────── */
   private _session: SwipeSession | null = null;
-  private readonly _cache = new Map<string, CardData>();
-  private readonly _cardInflight = new Map<string, Promise<CardData | null>>();
-  private readonly _cacheRev = signal(0);
   private _swipeTimer: ReturnType<typeof setTimeout> | null = null;
   private _toastTimer: ReturnType<typeof setTimeout> | null = null;
   private _toastCounter = 0;
@@ -256,14 +251,6 @@ export class DataService implements OnDestroy {
     return card ? itemName(card) : '';
   });
 
-  /**
-   * The card `offset` positions ahead of the current one (offset 0 = current).
-   * Used for art preloading.
-   */
-  currentCardAt(offset: number): SwipeItem | null {
-    return this._session ? this._session.peek(offset) : null;
-  }
-
   readonly remaining = computed<number>(() => {
     this._revision();
     return this._session ? this._session.remaining() : 0;
@@ -300,12 +287,6 @@ export class DataService implements OnDestroy {
   readonly zoomed = computed<boolean>(() => this._state().zoomed);
   readonly loading = computed<boolean>(() => this._state().loading);
   readonly error = computed<{ title: string; message: string } | null>(() => this._state().error);
-  /**
-   * Bumped whenever the card cache gains an entry. The cache map itself is
-   * not reactive — readers like the zoom overlay depend on this so a slow
-   * art fetch landing while the overlay is open still re-renders it.
-   */
-  readonly cacheRevision = this._cacheRev.asReadonly();
 
   readonly emptySummary = computed<string | null>(() => {
     const fn = this.strings().emptySummary;
@@ -873,11 +854,9 @@ export class DataService implements OnDestroy {
     this.ui.setPickerMenuOpen(false);
   }
 
-  /** Clears timers, cache and session before a reload (mode/key/feature switch). */
+  /** Clears timers and session before a reload (mode/key/feature switch). */
   private resetTransient(): void {
     this.clearSwipeTimer();
-    this._cache.clear();
-    this._cardInflight.clear();
     this._session = null;
     this._revision.update((v) => v + 1);
   }
@@ -1311,36 +1290,6 @@ export class DataService implements OnDestroy {
       family: adapter.id,
       scopes: adapter.deleteScopes(),
     }));
-  }
-
-  /* ── card data (mtg) ────────────────────────────────────────── */
-  /**
-   * Fetches card data: the Scryfall lookup (card-lookup.ts — IDB cache
-   * with a 24 h TTL, 429 backoff), memoized per session in memory.
-   * Concurrent calls for the same name share one request.
-   */
-  async fetchCardData(name: string): Promise<CardData | null> {
-    const key = normalizeName(name);
-    if (this._cache.has(key)) return this._cache.get(key)!;
-
-    let pending = this._cardInflight.get(key);
-    if (!pending) {
-      pending = (async () => {
-        const result = await lookupCard(name);
-        if (result) {
-          this._cache.set(key, result);
-          this._cacheRev.update((v) => v + 1);
-        }
-        return result;
-      })();
-      this._cardInflight.set(key, pending);
-      pending.finally(() => this._cardInflight.delete(key));
-    }
-    return pending;
-  }
-
-  getCachedCard(name: string): CardData | undefined {
-    return this._cache.get(normalizeName(name));
   }
 
   /* ── copy + toast ───────────────────────────────────────────── */

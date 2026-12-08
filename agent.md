@@ -71,8 +71,8 @@ nothing on a new key.
 - `feature` is required: `"cards"` or `"commanders"`. One deck has two
   pools — send one payload per feature.
 - `key`: a stable deck id; an Archidekt deck URL is the convention.
-- Items are **plain strings** (card names). Card art and prices resolve
-  lazily inside the app — never send them.
+- Items are **plain strings** (card names). The app fetches no card art
+  or prices itself (R7: the Scryfall lookup is gone) — never send them.
 
 ```json
 {

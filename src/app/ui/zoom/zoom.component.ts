@@ -1,17 +1,16 @@
 /**
  * Zoom — the full-screen card overlay (Space toggles it).
  *
- * Shows the current card large: in mtg mode the card art + price (read from
- * the data cache the stage already populated), in geschenke mode the emoji +
- * name + description. Clicking the backdrop closes it; arrow keys are handled
- * globally (like / nope while zoomed) by the root component.
+ * Shows the current item large: its own image when one is set (R7 Phase A,
+ * D88 — the Scryfall art/price is gone), otherwise the 🃏 fallback, plus
+ * name and description. Clicking the backdrop closes it; arrow keys are
+ * handled globally (like / nope while zoomed) by the root component.
  */
 
 import { Component, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService } from '../../data/data.service';
 import { IconComponent } from '../icons/icon.component';
-import { itemName } from '../../core';
 
 @Component({
   selector: 'swipe-zoom',
@@ -27,45 +26,27 @@ import { itemName } from '../../core';
         (click)="close()"
       ><swipe-icon name="x" [size]="17" /></button>
       <div class="zoom-card" (click)="$event.stopPropagation()">
-        @if (isMtg()) {
-          @if (image(); as img) {
-            <img class="zoom-img" [src]="img" [alt]="name()" />
-          } @else {
-            <div class="art-fallback">🃏</div>
-          }
-          <div class="zoom-price" [hidden]="!price()">{{ price() }}</div>
+        @if (image(); as img) {
+          <img class="zoom-img" [src]="img" [alt]="name()" />
         } @else {
-          <div class="zoom-emoji">🎁</div>
-          <h2 class="zoom-name">{{ name() }}</h2>
-          <p class="zoom-desc" [hidden]="!desc()">{{ desc() }}</p>
+          <div class="art-fallback">🃏</div>
         }
+        <h2 class="zoom-name">{{ name() }}</h2>
+        <p class="zoom-desc" [hidden]="!desc()">{{ desc() }}</p>
       </div>
     </div>
   `,
   styles: [],
 })
 export class ZoomComponent {
-  readonly isMtg = computed(() => this.data.family() === 'mtg');
   readonly name = computed(() => this.data.currentCardName());
 
-  /** Card art from the cache the stage populated (not re-fetched here). */
-  private readonly cached = computed(() => {
-    // Depend on zoomed + name + the cache revision: the cache map itself is
-    // not reactive, so a slow art fetch landing while the overlay is open
-    // must still re-render it (review finding — it used to stay 🃏 until
-    // the overlay was closed and reopened).
-    this.data.zoomed();
-    this.data.cacheRevision();
-    return this.data.getCachedCard(this.name());
-  });
-
-  readonly image = computed(() => this.cached()?.image ?? null);
-  readonly price = computed(() => {
-    const card = this.cached();
-    if (!card) return '';
-    if (card.priceEur) return '€' + card.priceEur;
-    if (card.priceUsd) return '$' + card.priceUsd;
-    return '';
+  /** The item's own image URL (D88) — the only image path. */
+  readonly image = computed(() => {
+    const card = this.data.currentCard();
+    return card && typeof card === 'object' && typeof card['image'] === 'string'
+      ? (card['image'] as string)
+      : null;
   });
 
   readonly desc = computed(() => {

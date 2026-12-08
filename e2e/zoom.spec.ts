@@ -8,7 +8,7 @@
 import { test, expect } from '@playwright/test';
 import { ZoomPage } from './pages/zoom.page';
 import { StagePage } from './pages/stage.page';
-import { openApp, MOCK_CARD_PNG, scryfallRequestName } from './helpers';
+import { openApp, waitForStartScreen, injectPool } from './helpers';
 
 test.describe('Zoom overlay', () => {
   test('Space opens and closes the zoom', async ({ page }) => {
@@ -74,38 +74,56 @@ test.describe('Zoom overlay', () => {
   });
 });
 
-test.describe('Zoom art (MTG)', () => {
-  test('art landing while the zoom is open re-renders it (cache revision)', async ({ page }) => {
-    // Hold every Scryfall call until the test releases it: the art is then
-    // GUARANTEED to land after the zoom opened — the cache-revision
-    // re-render (review-2 fix, pinned by review-5 T-4) must pick it up.
-    // The app queries Scryfall directly (R5): a search first (the lookup
-    // accepts the hit only when the name matches — the mock answers with
-    // the requested name, so the search path is the one that lands), in
-    // the shape of the endpoint that was asked.
-    const releases: Array<() => void> = [];
-    await page.route('**api.scryfall.com/**', async (route) => {
-      const url = new URL(route.request().url());
-      const name = scryfallRequestName(url);
-      const card = { name, image_uris: { normal: MOCK_CARD_PNG }, prices: { eur: '1.50' } };
-      await new Promise<void>((resolve) => releases.push(resolve));
+test.describe('Zoom (MTG)', () => {
+  test('shows the fallback face + name for items without an image', async ({ page }) => {
+    await openApp(page, 'mtg-cards');
+
+    const zoom = new ZoomPage(page);
+    await page.keyboard.press('Space');
+    await expect(zoom.zoom).toBeVisible();
+    // MTG fixture items are plain strings — no image URL — so the zoom
+    // shows the fallback face plus the name (R7 Phase A, D88: the item's
+    // own image is the only image path).
+    await expect(zoom.zoomName).toHaveText('Sol Ring');
+    await expect(page.locator('.zoom .art-fallback')).toBeVisible();
+  });
+});
+
+test.describe('Zoom image path', () => {
+  test('shows the item image when the item carries one', async ({ page }) => {
+    // Hermetic (REQUIREMENTS §8): the third-party image URL is answered
+    // by a local route.
+    await page.route('**/zoom-fixture.png', async (route) => {
       await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify(url.pathname.includes('/search') ? { data: [card] } : card),
+        contentType: 'image/png',
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64',
+        ),
       });
     });
+    await page.goto('/');
+    await waitForStartScreen(page);
+    await injectPool(page, {
+      family: 'geschenke',
+      feature: '',
+      key: 'zoom-probe',
+      items: [{ name: 'Kerze', image: 'https://example.com/zoom-fixture.png' }],
+      extraSections: { meta: {} },
+    });
+    await page.reload();
+    const select = page.locator('.mode-select');
+    await expect(select).toBeVisible({ timeout: 15_000 });
+    await page.locator('.mode-option[data-category="geschenke"]').click();
+    await expect(select).toBeHidden();
 
-    // Own route first, so openApp must NOT add the global mock (the later
-    // registration would win and the hold would never fire).
-    await openApp(page, 'mtg-cards', { mockCards: false });
     await page.keyboard.press('Space');
-    await expect(page.locator('.zoom')).toHaveClass(/open/);
-    await expect(page.locator('.zoom .art-fallback')).toBeVisible(); // art not landed yet
-
-    releases.forEach((resolve) => resolve());
-
-    await expect(page.locator('.zoom-img')).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('.zoom-price')).toHaveText('€1.50');
-    await expect(page.locator('.zoom')).toHaveClass(/open/); // overlay stayed open
+    const zoom = new ZoomPage(page);
+    await expect(zoom.zoom).toBeVisible();
+    await expect(zoom.zoomName).toHaveText('Kerze');
+    await expect(page.locator('.zoom-img')).toHaveAttribute(
+      'src',
+      'https://example.com/zoom-fixture.png',
+    );
   });
 });

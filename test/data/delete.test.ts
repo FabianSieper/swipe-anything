@@ -13,9 +13,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   DB_NAME,
   closeDatabase,
-  getAsset,
   getSection,
-  putAsset,
   putSection,
 } from '../../src/app/data/db';
 import { deleteKeys, resetProgress } from '../../src/app/data/delete';
@@ -143,15 +141,6 @@ describe('deleteKeys', () => {
     await deleteKeys('mtg', MTG_SCOPES, null);
 
     expect(await getSection('geschenke', '', 'current')).toEqual({ p: [{ name: 'x' }] });
-  });
-
-  it('keeps the assets store untouched (wipeAll keeps image assets — old §6.7)', async () => {
-    await putAsset('asset-1', new Blob(['x']), 'image/png');
-    await seed('mtg', 'cards', 'current', { K1: ['a'] });
-
-    await deleteKeys('mtg', MTG_SCOPES, null);
-
-    expect(await getAsset('asset-1')).toBeDefined();
   });
 
   it('treats a prototype-chain key (__proto__) as an ordinary unknown key', async () => {

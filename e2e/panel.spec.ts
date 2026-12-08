@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 import { PanelPage } from './pages/panel.page';
 import { StagePage } from './pages/stage.page';
 import { PreviewPage } from './pages/preview.page';
-import { openApp } from './helpers';
+import { openApp, waitForStartScreen, injectPool } from './helpers';
 
 test.describe('Panel interactions', () => {
   test('user can open liked panel', async ({ page }) => {
@@ -78,13 +78,40 @@ test.describe('Panel interactions', () => {
     expect(hovered.fg, 'hover must keep the text dark').toBeLessThan(0.45);
   });
 
-  test('hovering a liked row shows the card preview (mtg)', async ({ page }) => {
-    await openApp(page);
+  test('hovering a liked row shows the item image preview when it carries one', async ({ page }) => {
+    // The preview shows the item's OWN image URL (R7 Phase A, D88 — the
+    // Scryfall card preview is gone). The fixture image stays hermetic:
+    // a route answers the third-party URL locally.
+    await page.route('**/preview-fixture.png', async (route) => {
+      await route.fulfill({
+        contentType: 'image/png',
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64',
+        ),
+      });
+    });
+    await page.goto('/');
+    await waitForStartScreen(page);
+    await injectPool(page, {
+      family: 'geschenke',
+      feature: '',
+      key: 'preview-person',
+      items: [{ name: 'Kerze', image: 'https://example.com/preview-fixture.png' }],
+      // The meta registration section is what makes the key a picker
+      // candidate (F4-B) — without it the pool never loads.
+      extraSections: { meta: { name: 'Preview Person' } },
+    });
+    await page.reload();
+    const select = page.locator('.mode-select');
+    await expect(select).toBeVisible({ timeout: 15_000 });
+    await page.locator('.mode-option[data-category="geschenke"]').click();
+    await expect(select).toBeHidden();
 
-    // Like one card so the liked panel has a row to hover.
+    // Like the item so the liked panel has a row to hover.
     const stage = new StagePage(page);
     await stage.like();
-    await expect(stage.progressLabel).toHaveText('1 / 8 cards');
+    await expect(stage.progressLabel).toHaveText('1 / 1 Ideen');
 
     const panel = new PanelPage(page);
     await panel.openLiked();
@@ -92,6 +119,10 @@ test.describe('Panel interactions', () => {
     const preview = new PreviewPage(page);
     await preview.show();
     await expect(page.locator('.preview.show')).toBeVisible();
+    await expect(page.locator('.preview.show img')).toHaveAttribute(
+      'src',
+      'https://example.com/preview-fixture.png',
+    );
 
     // Moving the pointer away hides it again.
     await page.mouse.move(600, 500);

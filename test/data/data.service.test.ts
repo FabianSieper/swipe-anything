@@ -95,33 +95,9 @@ function createService(): DataService {
   return runInInjectionContext(injector, () => new DataService());
 }
 
-/** One recorded fetch. */
-interface RecordedRequest {
-  url: string;
-}
-
 const DECK = 'https://archidekt.com/decks/1';
 const DECK2 = 'https://archidekt.com/decks/2';
 const DECK3 = 'https://archidekt.com/decks/3';
-
-/**
- * Fetch mock for the card-data lookups (Scryfall): `routes`
- * serves canned bodies (URL → JSON). Everything else 404s. Records every
- * request URL.
- */
-function mockFetch(routes: Record<string, unknown> = {}): RecordedRequest[] {
-  const requests: RecordedRequest[] = [];
-  globalThis.fetch = (async (input: any) => {
-    const url = String(input);
-    requests.push({ url });
-    const body = routes[url];
-    if (body !== undefined) {
-      return { ok: true, status: 200, json: async () => body };
-    }
-    return { ok: false, status: 404, json: async () => ({ error: 'not found' }) };
-  }) as unknown as typeof fetch;
-  return requests;
-}
 
 /** Drops the cached connection and the database, so tests start clean. */
 async function resetDatabase(): Promise<void> {
@@ -208,7 +184,6 @@ async function seedGeschenke(): Promise<void> {
 describe('DataService — MTG', () => {
   beforeEach(async () => {
     vi.useFakeTimers(FAKE_TIMERS);
-    mockFetch();
     await resetDatabase();
     await seedMtg();
   });
@@ -384,7 +359,6 @@ describe('DataService — MTG', () => {
 describe('DataService — commanders feature', () => {
   beforeEach(async () => {
     vi.useFakeTimers(FAKE_TIMERS);
-    mockFetch();
     await resetDatabase();
     await seedMtg();
     await putSection({ family: 'mtg', feature: 'commanders', section: SECTION.current, data: { [DECK]: ['Atraxa', 'Urza'] } });
@@ -427,7 +401,6 @@ describe('DataService — commanders feature', () => {
 describe('DataService — Geschenke', () => {
   beforeEach(async () => {
     vi.useFakeTimers(FAKE_TIMERS);
-    mockFetch();
     await resetDatabase();
     await seedGeschenke();
   });
@@ -474,7 +447,6 @@ describe('DataService — Geschenke', () => {
 
 describe('DataService — first-visit check', () => {
   beforeEach(async () => {
-    mockFetch();
     await resetDatabase();
   });
 
@@ -555,7 +527,6 @@ describe('DataService — first-visit check', () => {
 describe('DataService — persistence (atomic writes, failure toasts)', () => {
   beforeEach(async () => {
     vi.useFakeTimers(FAKE_TIMERS);
-    mockFetch();
     await resetDatabase();
     await seedMtg();
   });
@@ -642,7 +613,6 @@ describe('DataService — stored key fallback', () => {
         },
       },
     } as unknown as Window & typeof globalThis;
-    mockFetch();
     await resetDatabase();
   });
 
@@ -709,7 +679,6 @@ describe('DataService — stored key fallback', () => {
 describe('DataService — paste import (contract 3)', () => {
   beforeEach(async () => {
     vi.useFakeTimers(FAKE_TIMERS);
-    mockFetch();
     await resetDatabase();
   });
 
@@ -924,7 +893,6 @@ describe('DataService — paste import (contract 3)', () => {
 describe('DataService — paste import review fixes', () => {
   beforeEach(async () => {
     vi.useFakeTimers(FAKE_TIMERS);
-    mockFetch();
     await resetDatabase();
   });
 
@@ -1310,7 +1278,6 @@ describe('DataService — paste import review fixes', () => {
 describe('DataService — Agenten-Brief (copyBrief, R2b-1)', () => {
   beforeEach(async () => {
     vi.useFakeTimers(FAKE_TIMERS);
-    mockFetch();
     await resetDatabase();
     await seedMtg();
     await seedGeschenke();
@@ -1532,7 +1499,6 @@ describe('DataService — delete operations (D16/D85)', () => {
         },
       },
     } as unknown as Window & typeof globalThis;
-    mockFetch();
     await resetDatabase();
   });
 

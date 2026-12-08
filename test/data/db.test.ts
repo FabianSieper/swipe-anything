@@ -7,7 +7,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   APP_STATE_ID,
-  ASSETS_STORE,
   DB_NAME,
   DB_VERSION,
   SECTIONS_STORE,
@@ -15,11 +14,9 @@ import {
   STATE_STORE,
   closeDatabase,
   getAppState,
-  getAsset,
   getSection,
   openDatabase,
   putAppState,
-  putAsset,
   putSection,
   readSections,
   sectionId,
@@ -50,11 +47,62 @@ describe('sectionId', () => {
 });
 
 describe('openDatabase', () => {
-  it('creates the three stores on a fresh database', async () => {
+  it('creates the two stores on a fresh database (retired stores stay gone)', async () => {
     const db = await openDatabase();
     expect(db.objectStoreNames.contains(SECTIONS_STORE)).toBe(true);
-    expect(db.objectStoreNames.contains(ASSETS_STORE)).toBe(true);
     expect(db.objectStoreNames.contains(STATE_STORE)).toBe(true);
+    // R7 Phase A (D88): the retired stores are not recreated. (Cast:
+    // the typed surface only knows the current schema's store names.)
+    const stores = db.objectStoreNames as unknown as DOMStringList;
+    expect(stores.contains('assets')).toBe(false);
+    expect(stores.contains('cardCache')).toBe(false);
+  });
+
+  it('drops the retired stores on the v2 → v3 upgrade, keeping the data', async () => {
+    // Hand-build a v2-era database (sections + the two retired stores,
+    // each carrying a record), then let the app's versioned open run the
+    // migration (R7 Phase A, D88).
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 2);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        db.createObjectStore('sections', { keyPath: 'id' });
+        db.createObjectStore('assets', { keyPath: 'id' });
+        db.createObjectStore('cardCache', { keyPath: 'id' });
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(['sections', 'assets', 'cardCache'], 'readwrite');
+        tx.objectStore('sections').put({ id: 'mtg|cards|current', data: { K1: ['a'] } });
+        tx.objectStore('assets').put({
+          id: 'asset-1',
+          blob: new Blob(['x']),
+          contentType: 'image/png',
+        });
+        tx.objectStore('cardCache').put({
+          id: 'sol ring',
+          card: { name: 'Sol Ring' },
+          fetchedAt: 1,
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+
+    const db = await openDatabase();
+    expect(db.objectStoreNames.contains(SECTIONS_STORE)).toBe(true);
+    expect(db.objectStoreNames.contains(STATE_STORE)).toBe(true);
+    const stores = db.objectStoreNames as unknown as DOMStringList;
+    expect(stores.contains('assets')).toBe(false);
+    expect(stores.contains('cardCache')).toBe(false);
+    // The upgrade drops stores, not records — the surviving store kept
+    // its data.
+    const record = await db.get(SECTIONS_STORE, 'mtg|cards|current');
+    expect(record?.data).toEqual({ K1: ['a'] });
   });
 });
 
@@ -117,20 +165,6 @@ describe('app state', () => {
     // A later patch must not drop the record id.
     await putAppState({ schemaVersion: 43 });
     expect(await getAppState()).toEqual({ id: APP_STATE_ID, schemaVersion: 43 });
-  });
-});
-
-describe('assets', () => {
-  it('round-trips a blob with its content type', async () => {
-    const blob = new Blob([JSON.stringify({ ok: true })], { type: 'application/json' });
-    await putAsset('asset-1', blob, 'application/json');
-    const asset = await getAsset('asset-1');
-    expect(asset?.contentType).toBe('application/json');
-    expect(await asset?.blob.text()).toBe('{"ok":true}');
-  });
-
-  it('returns undefined for an unknown asset id', async () => {
-    expect(await getAsset('nope')).toBeUndefined();
   });
 });
 

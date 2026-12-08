@@ -363,7 +363,7 @@ export class SceneService implements OnDestroy {
     const element = this.cardElement;
     if (!element) return '';
     if (!this.cardImg || !element.contains(this.cardImg)) {
-      this.cardImg = element.querySelector('img.card-img');
+      this.cardImg = element.querySelector('img.gift-img');
     }
     return this.cardImg?.getAttribute('src') ?? '';
   }

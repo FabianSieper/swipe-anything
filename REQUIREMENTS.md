@@ -208,15 +208,16 @@ swipes and the WebGL stage must behave identically (§8).
 
 1. Data lives in the **browser's IndexedDB** (database `swipe-anything`:
    `sections` store — one record per `family|feature|section` holding a
-   key→value map; `assets` store for image blobs; a single `state` record
-   with the schema version; a `cardCache` store for Scryfall card lookups,
-   24 h TTL — R5). **No seed import (D73):** the app ships with
+   key→value map; a single `state` record with the schema version).
+   **No seed import (D73):** the app ships with
    empty pools — a fresh browser starts on the how-to card (§2 item 5)
    and every key is filled through the paste contract. The app-state seed
    marker was removed without a DB version bump — records written by
-   older versions keep the inert field. The `assets` store is dormant:
-   the paste contract carries images as direct URLs (D74), so nothing
-   writes blobs anymore. Schemas: see README §Data.
+   older versions keep the inert field. The former `assets` store
+   (dormant since D74 — the paste contract carries images as direct
+   URLs) and the `cardCache` store (Scryfall lookups, R5) were dropped in
+   R7 Phase A (D88): schema v3, and the upgrade path deletes both from
+   existing databases. Schemas: see README §Data.
 2. **Geschenke item model & group context** (D74/D75): a geschenke item is
    an object — `id` (the dedup key; required unless `name` is set, may
    equal the name), `name` (the card display text; falls back to `id`),
@@ -226,9 +227,11 @@ swipes and the WebGL stage must behave identically (§8).
    (name = id). A feature-less **`context`** section holds a short per-key
    group note (who the person is, occasion, preferences); the paste import
    writes it (D75 preserve-if-absent), the agent brief reads it (R2b).
-   `image` renders with `referrerpolicy="no-referrer"`; a URL that fails
-   to load (blocked mixed content, dead link) degrades to the medallion —
-   never a broken-image icon. The card face renders what is present —
+   `image` renders with `referrerpolicy="no-referrer"`; on the stage card
+   face a URL that fails to load (blocked mixed content, dead link)
+   degrades to the medallion — never a broken-image icon (the zoom /
+   hover-preview error fallback ships with the R7 Phase B UX package).
+   The card face renders what is present —
    `description` as text, `image` as a framed cover, `tags` as chips
    under the description — and degrades gracefully when a field is
    absent. Third-party images are a tracking surface
@@ -250,15 +253,12 @@ swipes and the WebGL stage must behave identically (§8).
    (D24, R2c): it wrote the server's `data/` files, which the app never
    reads — the agent fetches decks (Archidekt) and card data (Scryfall)
    with its own tools.
-5. **Card data** (MTG only): images/prices/EDHREC rank load lazily — the
-   browser queries Scryfall directly (R5; CORS is enabled there): a fuzzy
-   search accepted only on an exact-name hit, else the exact `/cards/named`
-   endpoint (the old server proxy's parity rule). Lookups are cached in the
-   `cardCache` store for 24 h — a stale entry still answers while a 429
-   `Retry-After` backoff holds — and memoized per session; the next two
-   card images are preloaded. A card with no data still shows (name +
-   `noArtData` marker). Geschenke has no card-data fetch — its images
-   are direct third-party URLs (§4 item 2).
+5. **Item images**: an item may carry a direct image URL (`image`,
+   http(s)) — stage, zoom and the panel hover-preview render it; an item
+   without one shows the fallback face (medallion/🃏). There is NO
+   external card-data lookup: the Scryfall integration is gone (R7
+   Phase A, D88) — agents resolve images (e.g. via Scryfall) with their
+   own tools and deliver them through the paste contract (§6).
 
 ## 5. 3D stage (shared by all categories)
 
@@ -400,8 +400,9 @@ swipes and the WebGL stage must behave identically (§8).
 ## 7. Non-goals
 
 - No automatic Archidekt sync (copy/paste is manual).
-- No accounts, no cloud — a static file server plus the browser; the only
-  external traffic is Scryfall (card data, §4 item 5).
+- No accounts, no cloud — a static file server plus the browser; the app
+  makes no external requests of its own (R7 Phase A, D88 — Scryfall gone;
+  the only network use is image URLs items carry themselves, §4 item 5).
 - No in-app LLM integration — agents fill the pools through the documented
   contract (§6 — the paste-import contract is the filling path); the app
   never calls a model.
@@ -410,8 +411,7 @@ swipes and the WebGL stage must behave identically (§8).
 ## 8. Verification seams
 
 - **Unit (Vitest)**: `test/core`, `test/data` — pool, session machine,
-  bookkeeping, copy formats, adapters/storage, the Scryfall card lookup
-  (cache TTL, 429 backoff, fuzzy→exact parity), the storage gate's failure
+  bookkeeping, copy formats, adapters/storage, the storage gate's failure
   matrix (probe throw, open reject/hang/sync-throw, warm connection).
 - **E2E (Playwright)**: swipe flows, mode-select gating, zoom, panels, copy,
   picker, category switching, empty state, the storage-gate card (shadowed
@@ -422,10 +422,10 @@ swipes and the WebGL stage must behave identically (§8).
   gets a fresh context (fresh database — the app starts empty, D73), pools
   are injected and wiped through the IDB helpers (`injectPool` /
   `clearPools` / `readSection`; `openApp` injects the seed-equivalent
-  fixtures so content-dependent premises hold), and card lookups are
-  mocked hermetically (`mockCardData`, registered by `openApp`) — no spec
-  touches the live Scryfall API (direct calls under a prefetch storm once
-  rate-limited the suite).
+  fixtures so content-dependent premises hold). The app makes no
+  external requests of its own (R7 Phase A, D88 — Scryfall gone); specs
+  that inject image URLs answer them per route, so the suite stays
+  hermetic.
   The specs run in parallel in **both supported engines** (Chromium and
   WebKit): localStorage persistence across reloads, pointer-driven swipes
   and the stage must behave identically. WebKit cannot grant `clipboard-write` (its per-page

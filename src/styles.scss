@@ -49,8 +49,8 @@
   outline-offset: 2px;
 }
 
-/* The UA `[hidden] { display: none }` loses against author `display` rules
-   (e.g. .art-loading's flex centering) — keep hidden elements truly hidden. */
+/* The UA `[hidden] { display: none }` loses against author `display`
+   rules — keep hidden elements truly hidden. */
 [hidden] {
   display: none !important;
 }
@@ -663,13 +663,12 @@ swipe-stage {
   inset: 0;
   /* No white paper ring: against dark card frames and the dark water
      column the 1px border read as a bright rim at the edge whenever the
-     card tilted. The radius matches .card-img so the art reaches the
-     corners without a white sliver. */
+     card tilted. */
   border-radius: 21px;
   background: linear-gradient(160deg, #fdfcfa 0%, #f1eee9 100%);
   box-shadow: 0 30px 60px rgba(52, 46, 40, 0.24);
-  /* Visible so the price tag can hang off the edge; the art itself clips
-     its own corners (see .card-img). */
+  /* Nothing gets clipped at the card edge; the art clips its own corners
+     (see .gift-img). */
   overflow: visible;
   /* The card is dragged as one unit — never let the browser start a native
      image/text drag or a selection mid-swipe. */
@@ -807,16 +806,6 @@ swipe-stage {
   padding: 1.2rem;
 }
 
-.card-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 21px;
-}
-
-.art-loading,
 .art-fallback {
   position: absolute;
   inset: 0;
@@ -827,22 +816,6 @@ swipe-stage {
   font-size: 2.4rem;
   color: var(--ink-soft);
   background: linear-gradient(160deg, #f1eee9, #e6e2db);
-}
-
-/* Price hangs off the right edge like a tag — clear of the card's name bar
-   and set symbol, and legible at a glance. */
-.card-price {
-  position: absolute;
-  top: 50%;
-  right: -0.9rem;
-  transform: translateY(-50%);
-  padding: 0.25rem 0.6rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--ink);
-  box-shadow: 0 4px 12px rgba(52, 46, 40, 0.2);
 }
 
 /* ── Geschenke card dressing ───────────────────────────────────
@@ -1177,14 +1150,6 @@ swipe-stage {
   border-color: var(--accent);
 }
 
-.match-img {
-  width: 40px;
-  height: 56px;
-  object-fit: cover;
-  border-radius: 6px;
-  flex: none;
-}
-
 .match-glyph {
   width: 40px;
   height: 56px;
@@ -1361,24 +1326,6 @@ swipe-stage {
   height: 100%;
   object-fit: cover;
   border-radius: 24px;
-}
-
-/* Price tag on the right edge — clear of the name bar / set symbol. */
-.zoom-price {
-  position: absolute;
-  top: 50%;
-  right: -0.9rem;
-  transform: translateY(-50%);
-  padding: 0.3rem 0.7rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  font-weight: 700;
-  font-size: 0.85rem;
-  box-shadow: 0 4px 12px rgba(52, 46, 40, 0.2);
-}
-
-.zoom-emoji {
-  font-size: 4rem;
 }
 
 .zoom-name {

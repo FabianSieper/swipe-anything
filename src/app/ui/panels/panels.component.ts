@@ -1,24 +1,19 @@
 /**
  * Panels — the liked (right) and already-suggested (left) side panels.
  *
- * Each row is clickable (copies the name) and, in mtg mode, hoverable (shows
- * the card image as a floating preview). Rows lazily load their card art. The
- * copy-list buttons export the whole list with the `execCommand` fallback.
+ * Each row is clickable (copies the name) and hoverable (shows the item's
+ * own image as a floating preview when it carries one — R7 Phase A, D88).
+ * The copy-list buttons export the whole list with the `execCommand`
+ * fallback.
  */
 
-import { Component, OnDestroy, computed, effect, signal } from '@angular/core';
+import { Component, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService } from '../../data/data.service';
 import { UiService } from '../ui.service';
 import { IconComponent } from '../icons/icon.component';
 import type { SwipeItem } from '../../core/model/item';
 import { itemName } from '../../core';
-
-/** Lazily-fetched card art for a panel row. */
-interface RowArt {
-  image: string | null;
-  typeLine: string;
-}
 
 @Component({
   selector: 'swipe-panels',
@@ -48,21 +43,13 @@ interface RowArt {
               (mouseenter)="onRowHover($event, item)"
               (mouseleave)="ui.hidePreview()"
             >
-              @if (isMtg()) {
-                @if (rowArt(item)?.image; as art) {
-                  <img class="match-img" [src]="art" alt="" />
-                }
-                <div class="info">
-                  <strong>{{ nameOf(item) }}</strong>
-                  <small>{{ rowSubtitle(item) }}</small>
-                </div>
-              } @else {
-                <span class="match-glyph">🎁</span>
-                <div class="info">
-                  <strong>{{ nameOf(item) }}</strong>
-                  <small>{{ descOf(item) }}</small>
-                </div>
-              }
+              <!-- One row shape for every item (R7 Phase A, D88: the
+                   Scryfall art/typeLine row is gone). -->
+              <span class="match-glyph">🎁</span>
+              <div class="info">
+                <strong>{{ nameOf(item) }}</strong>
+                <small>{{ descOf(item) }}</small>
+              </div>
             </div>
           }
         }
@@ -98,21 +85,13 @@ interface RowArt {
               (mouseenter)="onRowHover($event, item)"
               (mouseleave)="ui.hidePreview()"
             >
-              @if (isMtg()) {
-                @if (rowArt(item)?.image; as art) {
-                  <img class="match-img" [src]="art" alt="" />
-                }
-                <div class="info">
-                  <strong>{{ nameOf(item) }}</strong>
-                  <small>{{ rowSubtitle(item) }}</small>
-                </div>
-              } @else {
-                <span class="match-glyph">🎁</span>
-                <div class="info">
-                  <strong>{{ nameOf(item) }}</strong>
-                  <small>{{ descOf(item) }}</small>
-                </div>
-              }
+              <!-- One row shape for every item (R7 Phase A, D88: the
+                   Scryfall art/typeLine row is gone). -->
+              <span class="match-glyph">🎁</span>
+              <div class="info">
+                <strong>{{ nameOf(item) }}</strong>
+                <small>{{ descOf(item) }}</small>
+              </div>
             </div>
           }
         }
@@ -127,10 +106,7 @@ interface RowArt {
   `,
   styles: [],
 })
-export class PanelsComponent implements OnDestroy {
-  /** Card art per row, keyed by card name (mtg only). */
-  readonly rowArtMap = signal<Record<string, RowArt>>({});
-
+export class PanelsComponent {
   readonly strings = computed(() => this.data.strings());
   readonly isMtg = computed(() => this.data.family() === 'mtg');
 
@@ -150,53 +126,7 @@ export class PanelsComponent implements OnDestroy {
     this.isMtg() && this.data.feature() === 'commanders' ? 'crown' : 'ban'
   );
 
-  /** Names already requested (plain set — not read by the effect, no cycle). */
-  private readonly fetched = new Set<string>();
-  /** Names whose fetch failed — the row shows the "no data" hint instead. */
-  private readonly failed = new Set<string>();
-  private readonly fillEffect: ReturnType<typeof effect>;
-  private readonly resetEffect: ReturnType<typeof effect>;
-  private lastScope = '';
-
-  constructor(public readonly data: DataService, public readonly ui: UiService) {
-    // Lazily fill card art for every row — but only while a panel is open
-    // (the legacy filled rows on open, not eagerly on load).
-    this.fillEffect = effect(() => {
-      if (!this.isMtg() || !this.ui.anyPanelOpen()) return;
-      const items = [...this.data.liked(), ...this.data.suggested()];
-      for (const item of items) {
-        const name = itemName(item);
-        if (!name || this.fetched.has(name)) continue;
-        this.fetched.add(name);
-        void this.data.fetchCardData(name).then((card) => {
-          if (!card) {
-            this.failed.add(name);
-            this.rowArtMap.update((map) => ({ ...map, [name]: { image: null, typeLine: '' } }));
-            return;
-          }
-          this.rowArtMap.update((map) => ({
-            ...map,
-            [name]: { image: card.image, typeLine: card.typeLine || '' },
-          }));
-        });
-      }
-    });
-
-    // Clear the art cache whenever the active mode / feature / key changes.
-    this.resetEffect = effect(() => {
-      const scope = this.data.family() + '|' + this.data.feature() + '|' + (this.data.currentKey() ?? '');
-      if (scope === this.lastScope) return;
-      this.lastScope = scope;
-      this.fetched.clear();
-      this.failed.clear();
-      this.rowArtMap.set({});
-    });
-  }
-
-  ngOnDestroy(): void {
-    this.fillEffect.destroy();
-    this.resetEffect.destroy();
-  }
+  constructor(public readonly data: DataService, public readonly ui: UiService) {}
 
   nameOf(item: SwipeItem): string {
     return itemName(item);
@@ -204,19 +134,6 @@ export class PanelsComponent implements OnDestroy {
 
   descOf(item: SwipeItem): string {
     return item && typeof item === 'object' ? (item.description ?? '') : '';
-  }
-
-  rowArt(item: SwipeItem): RowArt | undefined {
-    return this.rowArtMap()[itemName(item)];
-  }
-
-  /** Type line while loading, "no data" when the fetch failed, '' otherwise. */
-  rowSubtitle(item: SwipeItem): string {
-    const name = itemName(item);
-    const art = this.rowArtMap()[name];
-    if (!art) return 'loading …';
-    if (!art.image && this.failed.has(name)) return this.data.strings().noArtData;
-    return art.typeLine;
   }
 
   trackBy(item: SwipeItem, index: number): string {
@@ -236,7 +153,15 @@ export class PanelsComponent implements OnDestroy {
   }
 
   onRowHover(event: MouseEvent, item: SwipeItem): void {
-    if (!this.isMtg()) return;
-    this.ui.showPreview(itemName(item), event.clientX, event.clientY);
+    // The hover preview shows the item's own image (D88) — rows without one
+    // simply show no preview.
+    const image = item && typeof item === 'object' && typeof item['image'] === 'string'
+      ? (item['image'] as string)
+      : null;
+    if (image) {
+      this.ui.showPreview(image, event.clientX, event.clientY);
+    } else {
+      this.ui.hidePreview();
+    }
   }
 }

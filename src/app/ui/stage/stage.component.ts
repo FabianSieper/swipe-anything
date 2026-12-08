@@ -42,13 +42,12 @@ const FLICK_VELOCITY = 450;
 /** Everything the card face template needs — decoupled from the data model. */
 interface CardFace {
   name: string;
+  /** The item's own image URL (R7 Phase A: Scryfall gone, D88) — null
+   *  degrades to the medallion, never to a broken-image icon. */
   image: string | null;
-  price: string;
   desc: string;
-  loaded: boolean;
   /** Rich item fields (REQUIREMENTS §4 item 2) — all optional. */
   icon: string;
-  giftImage: string | null;
   tags: string[];
 }
 
@@ -107,47 +106,40 @@ interface CardFace {
         </div>
       </div>
 
-      <!-- The card face, shared by the top and the outgoing card. -->
+      <!-- The card face, shared by the top and the outgoing card. One image
+           path (R7 Phase A, D88): the item's own URL when set, the medallion
+           otherwise — the Scryfall art branch is gone. -->
       <ng-template #cardFace let-face>
-        <div class="card-art" [class.gift-art]="!isMtg()">
-          @if (isMtg()) {
-            @if (face.image; as img) {
-              <img class="card-img" [src]="img" [alt]="face.name" draggable="false" />
-            }
-            <div class="art-loading" [hidden]="!!face.image || face.loaded">…</div>
-            <div class="art-fallback" [hidden]="!!face.image || !face.loaded">🃏</div>
-            <div class="card-price" [hidden]="!face.price">{{ face.price }}</div>
-          } @else {
-            @if (face.giftImage; as img) {
-              @if (giftImageFailed(img)) {
-                <div class="gift-medallion" aria-hidden="true">{{ face.icon || '🎁' }}</div>
-              } @else {
-                <img
-                  class="gift-img"
-                  [src]="img"
-                  [alt]="face.name"
-                  draggable="false"
-                  referrerpolicy="no-referrer"
-                  (error)="markGiftImageFailed(img)"
-                />
-              }
-            } @else {
+        <div class="card-art gift-art">
+          @if (face.image; as img) {
+            @if (imageFailed(img)) {
               <div class="gift-medallion" aria-hidden="true">{{ face.icon || '🎁' }}</div>
+            } @else {
+              <img
+                class="gift-img"
+                [src]="img"
+                [alt]="face.name"
+                draggable="false"
+                referrerpolicy="no-referrer"
+                (error)="markImageFailed(img)"
+              />
             }
-            <div class="card-text">
-              <h2 class="card-name">{{ face.name }}</h2>
-              <p class="card-desc" [hidden]="!face.desc">{{ face.desc }}</p>
-              @if (face.tags.length) {
-                <ul class="tag-chips" aria-hidden="true">
-                  @for (tag of face.tags; track tag) {
-                    <li>{{ tag }}</li>
-                  }
-                </ul>
-              }
-            </div>
-            @if (personLine(); as line) {
-              <div class="gift-meta">{{ line }}</div>
+          } @else {
+            <div class="gift-medallion" aria-hidden="true">{{ face.icon || '🎁' }}</div>
+          }
+          <div class="card-text">
+            <h2 class="card-name">{{ face.name }}</h2>
+            <p class="card-desc" [hidden]="!face.desc">{{ face.desc }}</p>
+            @if (face.tags.length) {
+              <ul class="tag-chips" aria-hidden="true">
+                @for (tag of face.tags; track tag) {
+                  <li>{{ tag }}</li>
+                }
+              </ul>
             }
+          </div>
+          @if (personLine(); as line) {
+            <div class="gift-meta">{{ line }}</div>
           }
         </div>
       </ng-template>
@@ -202,23 +194,18 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
    *  the card; null hides it. */
   readonly cardRing = signal<{ x: number; y: number } | null>(null);
 
-  /* Card art state (mtg) */
-  readonly cardImage = signal<string | null>(null);
-  readonly cardPrice = signal('');
-  readonly cardLoaded = signal(false);
-
-  /* Gift images arrive as third-party URLs (paste import, D58): a blocked
+  /* Item images arrive as third-party URLs (paste import, D58/D88): a blocked
      http image (mixed content) or a dead link must degrade to the
      medallion, never to the browser's broken-image icon. `no-referrer` on
      the img limits the tracking surface (design §2.6). */
-  private readonly _failedGiftImages = signal<ReadonlySet<string>>(new Set());
+  private readonly _failedImages = signal<ReadonlySet<string>>(new Set());
 
-  giftImageFailed(url: string): boolean {
-    return this._failedGiftImages().has(url);
+  imageFailed(url: string): boolean {
+    return this._failedImages().has(url);
   }
 
-  markGiftImageFailed(url: string): void {
-    this._failedGiftImages.update((failed) => new Set(failed).add(url));
+  markImageFailed(url: string): void {
+    this._failedImages.update((failed) => new Set(failed).add(url));
   }
 
   readonly isMtg = computed(() => this.data.family() === 'mtg');
@@ -251,13 +238,11 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     const rich = card && typeof card === 'object' ? card : null;
     return {
       name: card ? itemName(card) : '',
-      image: this.cardImage(),
-      price: this.cardPrice(),
+      // The item's own image URL (R7 Phase A, D88) — the only image path.
+      image: rich && typeof rich['image'] === 'string' ? rich['image'] : null,
       desc: rich ? String(rich.description ?? '') : '',
-      loaded: this.cardLoaded(),
       // Rich item fields (REQUIREMENTS §4 item 2) — optional, degrade gracefully.
       icon: rich && typeof rich['icon'] === 'string' ? rich['icon'] : '',
-      giftImage: rich && typeof rich['image'] === 'string' ? rich['image'] : null,
       tags:
         rich && Array.isArray(rich['tags'])
           ? (rich['tags'] as unknown[]).filter((t): t is string => typeof t === 'string')
@@ -273,19 +258,6 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     // its own frozen snapshot while the old one flies off.
     effect(() => {
       this.displayed.set(this.data.currentCard());
-    });
-
-    // Load the current card's art + preload the next two (mtg only).
-    effect(() => {
-      const card = this.displayed();
-      const name = card ? itemName(card) : '';
-      if (!name || !this.isMtg()) {
-        this.cardImage.set(null);
-        this.cardPrice.set('');
-        this.cardLoaded.set(false);
-        return;
-      }
-      void this.loadCardArt(name);
     });
   }
 
@@ -310,49 +282,6 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     window.removeEventListener('pointercancel', this.onWindowPointerCancel);
     document.removeEventListener('pointerleave', this.onWindowPointerLeave);
     if (this.flyTimer) clearTimeout(this.flyTimer);
-  }
-
-  /* ── card art ───────────────────────────────────────────────── */
-  private async loadCardArt(name: string): Promise<void> {
-    this.cardImage.set(null);
-    this.cardPrice.set('');
-    this.cardLoaded.set(false);
-
-    const cached = this.data.getCachedCard(name);
-    if (cached) {
-      this.applyCardData(cached);
-      this.cardLoaded.set(true);
-      this.preloadAhead();
-      return;
-    }
-    const data = await this.data.fetchCardData(name);
-    // Guard against a stale response (the card may have changed meanwhile).
-    if (itemName(this.displayed() ?? '') !== name) return;
-    if (data) this.applyCardData(data);
-    this.cardLoaded.set(true);
-    this.preloadAhead();
-  }
-
-  private applyCardData(data: { image: string | null; priceEur: string | null; priceUsd: string | null }): void {
-    this.cardImage.set(data.image);
-    const price = data.priceEur ? '€' + data.priceEur : data.priceUsd ? '$' + data.priceUsd : '';
-    this.cardPrice.set(price);
-  }
-
-  private preloadAhead(): void {
-    for (let offset = 1; offset <= 2; offset++) {
-      const next = this.data.currentCardAt(offset);
-      const name = next ? itemName(next) : '';
-      if (!name || this.data.getCachedCard(name)) continue;
-      void this.data.fetchCardData(name).then((card) => {
-        // Warm the image bytes too, so the <img> loads instantly when the
-        // card becomes top (the legacy did the same with `new Image()`).
-        if (card && card.image) {
-          const im = new Image();
-          im.src = card.image;
-        }
-      });
-    }
   }
 
   /* ── swipe ──────────────────────────────────────────────────── */
