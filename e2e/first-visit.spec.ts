@@ -97,6 +97,55 @@ test.describe('First-visit how-to', () => {
     await expect(page.locator('.overlay.show')).toHaveCount(0);
   });
 
+  test('pasting valid JSON auto-imports — no Add click needed', async ({ page }) => {
+    await page.goto('/');
+    await waitForStartScreen(page);
+    await expect(page.locator('.howto-card')).toBeVisible();
+
+    // A paste event carrying the payload (synthetic ClipboardEvent with
+    // pinned clipboardData — both engines deliver it) — the import must
+    // run on its own, without touching the insert button.
+    await page.locator('.howto-json-input').evaluate((el, payload) => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', payload);
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: dt });
+      el.dispatchEvent(event);
+    }, JSON.stringify({
+      contract: 4,
+      key: 'scifi-night',
+      items: [{ name: 'Dune' }, { name: 'Arrival' }, { name: 'Solaris' }],
+    }));
+
+    // Dismissed WITHOUT any click: the pool landed live.
+    await expect(page.locator('.mode-select')).toHaveClass(/dismissed/);
+    await expect(page.locator('.card.top .card-name')).toHaveText('Dune');
+    await expect(page.locator('.progress-label')).toHaveText('0 / 3 items');
+  });
+
+  test('pasting an invalid payload reports inline without a click', async ({ page }) => {
+    await page.goto('/');
+    await waitForStartScreen(page);
+
+    await page.locator('.howto-json-input').evaluate((el) => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', 'this is not a payload');
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: dt });
+      el.dispatchEvent(event);
+    });
+
+    // The paste alone triggered the validation: error inline, card stays,
+    // the pasted text is kept for fixing — and the Add button remains the
+    // explicit path.
+    await expect(page.locator('.howto-result')).toHaveClass(/error/);
+    await expect(page.locator('.howto-result')).toHaveText(
+      'Could not find readable JSON in this paste.'
+    );
+    await expect(page.locator('.howto-json-input')).toHaveValue('this is not a payload');
+    await expect(page.locator('.mode-select')).not.toHaveClass(/dismissed/);
+  });
+
   test('an invalid payload keeps the start card and reports inline', async ({ page }) => {
     await page.goto('/');
     await waitForStartScreen(page);

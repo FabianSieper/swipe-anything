@@ -65,6 +65,7 @@ type InlineResult =
               [placeholder]="paste.placeholder"
               [value]="inlineText()"
               (input)="onInlineInput($event)"
+              (paste)="onInlinePaste($event)"
             ></textarea>
             <p
               class="howto-result"
@@ -149,6 +150,28 @@ export class ModeSelectComponent implements AfterViewInit {
 
   onInlineInput(event: Event): void {
     this.inlineText.set((event.target as HTMLTextAreaElement | null)?.value ?? '');
+  }
+
+  /**
+   * Auto-import on paste: the how-to flow is copy-from-agent → paste, and
+   * the insert button should not sit between the two. Only a text-carrying
+   * paste triggers anything: `getData('text')` returns '' for non-text
+   * clipboards (e.g. an image), and seeding '' would clear typed content
+   * through the [value] binding without any insertion to re-sync it. The
+   * paste event fires BEFORE the textarea receives the new text — seeding
+   * `inlineText` from the clipboard right away (the (input) handler
+   * re-syncs the same value after the default insertion) also keeps
+   * synthetic paste events working without a default insertion. Submitting
+   * in a macrotask lets that sync land first; the pending guard makes a
+   * double-fire harmless. Validation is the import's own contract-4 check:
+   * an invalid paste reports inline and keeps the card, exactly like the
+   * button flow — the insert button stays for typed input and retries.
+   */
+  onInlinePaste(event: ClipboardEvent): void {
+    const text = event.clipboardData?.getData('text');
+    if (!text) return;
+    this.inlineText.set(text);
+    setTimeout(() => void this.submitInline(), 0);
   }
 
   /**
