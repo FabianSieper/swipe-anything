@@ -192,8 +192,8 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
       // Space is a button/link activation key: when a *visible* interactive
       // element has focus, let the native activation happen — keyboard users
       // must be able to press the focused button (review finding). A hidden
-      // leftover focus (e.g. the mode tile after the start screen closed via
-      // visibility:hidden) does not count, so Space still zooms there.
+      // leftover focus (e.g. a start-screen control after the screen closed
+      // via visibility:hidden) does not count, so Space still zooms there.
       const active = document.activeElement;
       const nativeActivation =
         active instanceof HTMLElement &&

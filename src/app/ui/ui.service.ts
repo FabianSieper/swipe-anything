@@ -115,8 +115,7 @@ export class UiService {
 
   /**
    * Brings the start screen back (D85): a wipe-all — or a delete that
-   * left the active family empty — returns the app to its home. The fresh
-   * first-visit flag decides what the screen shows (how-to vs tiles).
+   * leaves no groups — returns the app to its how-to home.
    */
   reopenModeSelect(): void {
     this._modeSelectDismissed.set(false);

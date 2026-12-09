@@ -44,6 +44,24 @@ test.describe('Cursor ring', () => {
     await expect(page.locator('.cursor-ring')).not.toHaveClass(/on/);
   });
 
+  test('the flat ring rides the start screen, including the backdrop margins', async ({ page }) => {
+    // No fixtures → the how-to start screen shows (user-reported bug: the
+    // water ring showed through the backdrop margins, oversized and jittery
+    // near the viewport edges; the whole modal now takes the flat twin).
+    await page.goto('/');
+    await expect(page.locator('.howto-card')).toBeVisible({ timeout: 15_000 });
+
+    // The backdrop margin beside the centered column (no card, no inner
+    // padding there): the twin must ride it like any other surface.
+    await page.mouse.move(100, 360, { steps: 5 });
+    await expect(page.locator('.cursor-ring')).toHaveClass(/on/);
+
+    // And so does the card itself.
+    const card = (await page.locator('.howto-card').boundingBox())!;
+    await page.mouse.move(card.x + card.width / 2, card.y + 40, { steps: 5 });
+    await expect(page.locator('.cursor-ring')).toHaveClass(/on/);
+  });
+
   test('the flat ring rides the empty state card', async ({ page }) => {
     await openApp(page);
 
