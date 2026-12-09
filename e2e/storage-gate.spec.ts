@@ -93,17 +93,17 @@ test.describe('Storage gate', () => {
   });
 });
 
-test.describe('Storage gate — German browser', () => {
-  // The card follows the browser language (like the how-to card and the
-  // paste modal).
+test.describe('Storage gate — non-English browser', () => {
+  // R7 (D89): the app is English-only — the card does not follow the
+  // browser language anymore (the old German table is gone).
   test.use({ locale: 'de-DE' });
 
-  test('the card explains itself in German', async ({ page }) => {
+  test('the card stays English', async ({ page }) => {
     await shadowIndexedDB(page, 'undefined');
     await page.goto('/');
-    await expect(page.locator('.gate-card h1')).toHaveText('Speicher nicht verfügbar', {
+    await expect(page.locator('.gate-card h1')).toHaveText('Storage unavailable', {
       timeout: 15_000,
     });
-    await expect(page.locator('.gate-card button')).toHaveText('Erneut versuchen');
+    await expect(page.locator('.gate-card button')).toHaveText('Try again');
   });
 });

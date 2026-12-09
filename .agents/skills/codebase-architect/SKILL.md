@@ -29,10 +29,10 @@ policy) lives in the `repo-work` skill.
 ```
 src/app/
   core/           # Pure logic, typed, unit-tested (no DOM, no API calls)
-  data/           # Adapters, paste import, brief, IndexedDB, Scryfall lookups, DataService
+  data/           # Generic adapter, paste import (contract 4), brief, IndexedDB, delete core, DataService
   scene/          # Three.js architectural space (framework-agnostic)
   ui/             # Angular components (thin, delegating to services)
-  i18n/           # Per-family string tables (mtg: en, geschenke: de)
+  i18n/           # The single English string table (D89)
 ```
 
 ## Import style
@@ -53,7 +53,8 @@ src/app/
 ## Testing strategy
 
 - **Unit tests (Vitest)**: pure core logic (`test/core`) and the data layer —
-  adapters, storage keys, pool/session bookkeeping, copy formats. No DOM.
+  the generic adapter, storage keys, pool/session bookkeeping, copy formats,
+  the paste contract. No DOM.
 - **UI tests**: Playwright with Page Object Model (`e2e/`) for user flows.
 - **No unit tests** for scene or UI — those are covered by E2E plus visual
   probes (serve the build, screenshot the flows).
@@ -64,8 +65,8 @@ src/app/
   constants whose comment explains *why* the value is what it is.
 - Module headers explain the design (what the file is, how it fits); inline
   comments explain non-obvious *why*, never the obvious *what*.
-- Comments are written in English; UI copy stays in the family language
-  (mtg: en, geschenke: de).
+- Comments are written in English; UI copy is English too — one string
+  table, no language picker (D89).
 - No redundant comments ("// increment i").
 
 ## Angular-specific

@@ -23,7 +23,7 @@ import { itemName } from '../../core';
     <!-- Liked panel (right) -->
     <aside class="panel" [class.open]="ui.likedPanelOpen()" [attr.aria-hidden]="!ui.likedPanelOpen()">
       <div class="panel-head">
-        <h3><swipe-icon [name]="likedTitleIcon()" [size]="17" /> {{ likedTitle() }}</h3>
+        <h3><swipe-icon [name]="likedTitleIcon" [size]="17" /> {{ likedTitle() }}</h3>
         <button class="close" type="button" [attr.aria-label]="strings().closeButton" (click)="ui.closePanels()"><swipe-icon name="x" [size]="15" /></button>
       </div>
       <div class="panel-body">
@@ -43,9 +43,9 @@ import { itemName } from '../../core';
               (mouseenter)="onRowHover($event, item)"
               (mouseleave)="ui.hidePreview()"
             >
-              <!-- One row shape for every item (R7 Phase A, D88: the
-                   Scryfall art/typeLine row is gone). -->
-              <span class="match-glyph">🎁</span>
+              <!-- One row shape for every item (R7, D86: the generic
+                   glyph — the family rows are gone). -->
+              <span class="match-glyph">🃏</span>
               <div class="info">
                 <strong>{{ nameOf(item) }}</strong>
                 <small>{{ descOf(item) }}</small>
@@ -65,7 +65,7 @@ import { itemName } from '../../core';
     <!-- Suggested panel (left) -->
     <aside class="panel left" [class.open]="ui.suggestedPanelOpen()" [attr.aria-hidden]="!ui.suggestedPanelOpen()">
       <div class="panel-head">
-        <h3><swipe-icon [name]="suggestedTitleIcon()" [size]="17" /> {{ suggestedTitle() }}</h3>
+        <h3><swipe-icon [name]="suggestedTitleIcon" [size]="17" /> {{ suggestedTitle() }}</h3>
         <button class="close" type="button" [attr.aria-label]="strings().closeButton" (click)="ui.closePanels()"><swipe-icon name="x" [size]="15" /></button>
       </div>
       <div class="panel-body">
@@ -85,9 +85,9 @@ import { itemName } from '../../core';
               (mouseenter)="onRowHover($event, item)"
               (mouseleave)="ui.hidePreview()"
             >
-              <!-- One row shape for every item (R7 Phase A, D88: the
-                   Scryfall art/typeLine row is gone). -->
-              <span class="match-glyph">🎁</span>
+              <!-- One row shape for every item (R7, D86: the generic
+                   glyph — the family rows are gone). -->
+              <span class="match-glyph">🃏</span>
               <div class="info">
                 <strong>{{ nameOf(item) }}</strong>
                 <small>{{ descOf(item) }}</small>
@@ -108,23 +108,11 @@ import { itemName } from '../../core';
 })
 export class PanelsComponent {
   readonly strings = computed(() => this.data.strings());
-  readonly isMtg = computed(() => this.data.family() === 'mtg');
-
-  readonly likedTitle = computed(() => {
-    if (this.isMtg() && this.data.feature() === 'commanders') return 'Liked commanders';
-    return this.data.strings().panelLikedTitle;
-  });
-  readonly suggestedTitle = computed(() => {
-    if (this.isMtg() && this.data.feature() === 'commanders') return 'Processed commanders';
-    return this.data.strings().panelSuggestedTitle;
-  });
-  /** Icon in front of each panel title: crown marks the commanders feature. */
-  readonly likedTitleIcon = computed(() =>
-    this.isMtg() && this.data.feature() === 'commanders' ? 'crown' : 'heart'
-  );
-  readonly suggestedTitleIcon = computed(() =>
-    this.isMtg() && this.data.feature() === 'commanders' ? 'crown' : 'ban'
-  );
+  /** Titles/icons come straight from the one string table (R7, D89). */
+  readonly likedTitle = computed(() => this.data.strings().panelLikedTitle);
+  readonly suggestedTitle = computed(() => this.data.strings().panelSuggestedTitle);
+  readonly likedTitleIcon = 'heart';
+  readonly suggestedTitleIcon = 'ban';
 
   constructor(public readonly data: DataService, public readonly ui: UiService) {}
 
@@ -133,7 +121,7 @@ export class PanelsComponent {
   }
 
   descOf(item: SwipeItem): string {
-    return item && typeof item === 'object' ? (item.description ?? '') : '';
+    return item.description ?? '';
   }
 
   trackBy(item: SwipeItem, index: number): string {
@@ -155,9 +143,7 @@ export class PanelsComponent {
   onRowHover(event: MouseEvent, item: SwipeItem): void {
     // The hover preview shows the item's own image (D88) — rows without one
     // simply show no preview.
-    const image = item && typeof item === 'object' && typeof item['image'] === 'string'
-      ? (item['image'] as string)
-      : null;
+    const image = typeof item.image === 'string' ? item.image : null;
     if (image) {
       this.ui.showPreview(image, event.clientX, event.clientY);
     } else {

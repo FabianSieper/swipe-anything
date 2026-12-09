@@ -46,8 +46,9 @@ interface CardFace {
    *  degrades to the medallion, never to a broken-image icon. */
   image: string | null;
   desc: string;
-  /** Rich item fields (REQUIREMENTS §4 item 2) — all optional. */
-  icon: string;
+  /** The item's price string (D86) — shown when set, where the old
+   *  Scryfall price used to sit (plan step 12, N13). */
+  price: string;
   tags: string[];
 }
 
@@ -113,7 +114,7 @@ interface CardFace {
         <div class="card-art gift-art">
           @if (face.image; as img) {
             @if (imageFailed(img)) {
-              <div class="gift-medallion" aria-hidden="true">{{ face.icon || '🎁' }}</div>
+              <div class="gift-medallion" aria-hidden="true">🃏</div>
             } @else {
               <img
                 class="gift-img"
@@ -125,7 +126,7 @@ interface CardFace {
               />
             }
           } @else {
-            <div class="gift-medallion" aria-hidden="true">{{ face.icon || '🎁' }}</div>
+            <div class="gift-medallion" aria-hidden="true">🃏</div>
           }
           <div class="card-text">
             <h2 class="card-name">{{ face.name }}</h2>
@@ -138,8 +139,8 @@ interface CardFace {
               </ul>
             }
           </div>
-          @if (personLine(); as line) {
-            <div class="gift-meta">{{ line }}</div>
+          @if (face.price) {
+            <div class="gift-meta">{{ face.price }}</div>
           }
         </div>
       </ng-template>
@@ -208,45 +209,24 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     this._failedImages.update((failed) => new Set(failed).add(url));
   }
 
-  readonly isMtg = computed(() => this.data.family() === 'mtg');
   readonly strings = computed(() => this.data.strings());
   readonly busy = computed(() => this.data.animating() || this.flying());
   readonly showEmpty = computed(() => !this.data.loading() && this.data.isEmpty());
 
-  /**
-   * Context line for gift cards (who / occasion / budget) — fills the card
-   * with the information that actually matters when choosing a gift.
-   */
-  readonly personLine = computed<string | null>(() => {
-    if (this.isMtg()) return null;
-    const state = this.data.state();
-    const key = state.personKey;
-    if (!key) return null;
-    const meta = state.meta[key];
-    if (!meta) return null;
-    const parts: string[] = [];
-    if (meta.name) parts.push(meta.name);
-    if (meta.occasion) parts.push(meta.occasion);
-    if (meta.budget) parts.push('≤ ' + meta.budget + ' €');
-    return parts.length > 0 ? parts.join(' · ') : null;
-  });
   readonly emptySummary = computed(() => this.data.emptySummary());
 
   /** The face the top card renders right now. */
   readonly topFace = computed<CardFace>(() => {
     const card = this.displayed();
-    const rich = card && typeof card === 'object' ? card : null;
+    const cardTags = card?.tags;
     return {
       name: card ? itemName(card) : '',
       // The item's own image URL (R7 Phase A, D88) — the only image path.
-      image: rich && typeof rich['image'] === 'string' ? rich['image'] : null,
-      desc: rich ? String(rich.description ?? '') : '',
-      // Rich item fields (REQUIREMENTS §4 item 2) — optional, degrade gracefully.
-      icon: rich && typeof rich['icon'] === 'string' ? rich['icon'] : '',
-      tags:
-        rich && Array.isArray(rich['tags'])
-          ? (rich['tags'] as unknown[]).filter((t): t is string => typeof t === 'string')
-          : [],
+      image: card?.image ?? null,
+      desc: card?.description ?? '',
+      // The item's price (D86) — shown when set (plan step 12, N13).
+      price: card?.price ?? '',
+      tags: Array.isArray(cardTags) ? cardTags : [],
     };
   });
 

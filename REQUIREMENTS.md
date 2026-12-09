@@ -11,256 +11,257 @@
 
 ## 1. Product
 
-An interactive "Tinder" for suggestions: one item at a time, like or reject.
-Items that were swiped land in the block-list ("already suggested"); liked items
-additionally land in the saved list ("liked"). Everything is persisted in the
-**browser's IndexedDB** — the app is browser-only; the server is purely
-static (R5 — it serves the built app and nothing else). Two data
-families ship today, rendered as three peer **swipe categories**:
+An interactive "Tinder" for **anything you can name**: suggestions, ideas,
+lists — one item at a time, like or reject. R7 (D86) made the app fully
+generic: there are no data families and no swipe categories anymore — one
+item model for every topic. Items that were swiped land in the block-list
+("already suggested"); liked items additionally land in the saved list
+("liked"). Everything is persisted in the **browser's IndexedDB** — the app
+is browser-only; the server is purely static (R5 — it serves the built app
+and nothing else).
 
-| Category id | Family | UI language | Content |
-| --- | --- | --- | --- |
-| `mtg-cards` | `mtg` | English | Card suggestions for Commander decks (keyed by Archidekt link) |
-| `mtg-commanders` | `mtg` | English | Commander suggestions (same data layer, `feature: commanders`) |
-| `geschenke` | `geschenke` | German | Gift ideas for a person (keyed by person slug) |
+Content is organized into **groups**: a group is a free-form `key` the agent
+chose (a person slug, a topic, a URL) plus its pool sections and an optional
+one-line note (`groupContext`, D75). Groups live side by side in one generic
+space; the picker switches between them when more than one carries data.
 
-Categories are **registry-driven** (`src/app/data/categories.ts`): the start
-screen and the in-app category menu render the registry, so a new category is
-one entry plus an adapter/strings family. Categories are told apart by
-emoji + localized name, never by separate colour schemes.
+The whole app speaks **English only** (D89) — there is no second language to
+pick. The 🃏 identity stays (title/favicon "swipe-anything").
 
 **Browser support: Safari (WebKit) and Chrome (Chromium).** The app-facing
 e2e specs run in both engines — localStorage persistence, pointer-driven
 swipes and the WebGL stage must behave identically (§8).
 
-## 2. Session start & category selection
+## 2. Session start & group selection
 
-1. Opening the app shows the **category select** (modal, owns the keyboard;
-   focus lands on the dialog). No tile starts pre-selected or ringed — the
-   accent rim is a hover-only affordance. Picking a category drops focus off
-   the tile before the screen fades out: focus must never remain on a
-   soon-hidden element, which would swallow the next Space/Enter through
-   native activation. While the dialog is up the rest of the app is `inert`
-   (no focus, no AT exposure), so Tab cannot escape to background controls.
-2. The stored category (`localStorage 'swipe-mode'`, legacy `'mtg'` migrated to
-   `'mtg-cards'`) preselects/continues the session; the picker menu and topbar
-   switch categories mid-session.
-3. Per-category selection state is remembered: MTG deck (`'swipe-mtg-deck'`),
-   Geschenke person (`'swipe-geschenke-person'`). The stored key is honoured
-   only when it actually carries data (present among the loaded picker
-   candidates); otherwise the app falls back to a key that does — a stale or
-   emptied selection never leaves the session without a pool.
+1. Opening the app shows the **start screen** (modal, owns the keyboard;
+   focus lands on the dialog). While the boot check is in flight it shows
+   the logo only. **Auto-dismiss (N2):** as soon as data exists — the
+   current section carries items under any key — the screen dismisses
+   itself at boot and the app loads the remembered group directly. No tile
+   click, no category select: those are gone with the categories (D86).
+   While the dialog is up the rest of the app is `inert` (no focus, no AT
+   exposure), so Tab cannot escape to background controls.
+2. The remembered group (`localStorage 'swipe-group'`) continues the
+   session. The pre-R7 keys (`swipe-mode`, `swipe-mtg-deck`,
+   `swipe-geschenke-person`) are removed once at module init — they point
+   at data the R7 upgrade cleared anyway (N6). `swipe-sound-muted` is
+   untouched (N5).
+3. The stored group is honoured only when it actually carries data (present
+   among the loaded picker candidates); otherwise the app falls back to a
+   key that does — a stale or emptied selection never leaves the session
+   without a pool.
 4. While the modal/menu owns keys, global shortcuts are suppressed.
 5. **First visit / empty start** (D73): the app ships with NO seed — a
-   fresh browser starts with empty pools, so the how-to card is the
-   normal start state until a pool is filled. When no category pool
-   carries a single item (derived from the registry across every
-   registered category's `current` section in the browser database, so
-   new categories are detected automatically), the start screen shows
-   the how-to card instead of the category tiles — wider than a card,
-   centred, app-like paper styling, not swipable, and a ring surface for
-   the cursor ring. The card follows the browser language (de/en) and
-   carries the **fill flow inline** (R2b-3): a button that copies the
-   agent guide (the `/agent.md` content) to the clipboard — the
-   discovery channel (D69) in one click — and below it a JSON field
-   where the user pastes the contract-3 payload the agent returned
-   (§6 item 4). A successful import dismisses the start screen and
-   lands on the imported pool (design §4.3); a rejected or no-op paste
-   keeps the card and reports inline in a persistent `role=status`
-   region. The condition is a
-   **reactive derivation from the real pools** (design §4.3): computed
-   at boot and refreshed after every successful paste import — not a
-   one-shot flag. While the boot check is in flight the screen shows
-   the logo only — no tiles, no how-to, no overlay flash. The start
-   screen survives boot errors: a broken default category never covers
-   the tiles (the error overlay only appears once the user is inside
-   the app), so a partially-filled app stays reachable. The app becomes
-   usable once a pool is filled through the paste contract.
+   fresh browser starts with empty pools, so the how-to card is the normal
+   start state until a group is filled. When the `current` section carries
+   no items under any key, the start screen shows the how-to card: wider
+   than a card, centred, app-like paper styling, not swipable, and a ring
+   surface for the cursor ring. The card is English (D89) and carries the
+   **fill flow inline** (R2b-3): a button that copies the agent guide (the
+   `/agent.md` content) to the clipboard — the discovery channel (D69) in
+   one click — and below it a JSON field where the user pastes the
+   contract-4 payload the agent returned (§6 item 4). A successful import
+   dismisses the start screen and lands on the imported pool (design §4.3);
+   a rejected or no-op paste keeps the card and reports inline in a
+   persistent `role=status` region. The condition is a **reactive
+   derivation from the real pools** (design §4.3): computed at boot and
+   refreshed after every successful paste import and delete — not a
+   one-shot flag. The start screen survives boot errors: a broken
+   remembered group never blocks reaching a healthy one (the error overlay
+   only appears once the user is inside the app). A wipe-all (D85)
+   reopens the screen with the how-to card. The app becomes usable once a
+   pool is filled through the paste contract.
 6. **Storage gate** (R4, D84): before the app boots, a pre-boot check
-   verifies the browser can actually persist — a strict localStorage
-   probe (private modes throw) and the real database open raced against
-   a ~5 s timeout (covers a missing `indexedDB`, an upgrade blocked by a
-   stale tab, and hangs). On failure a full-screen card replaces the app
-   (browser language, like the how-to card): allow site data, close other
-   tabs, and one recovery action — retry, which reloads and re-runs the
-   gate. The card has no data-layer dependency; the app is never booted
-   into a silently broken state.
+   verifies the browser can actually persist — a strict localStorage probe
+   (private modes throw) and the real database open raced against a ~5 s
+   timeout (covers a missing `indexedDB`, an upgrade blocked by a stale
+   tab, and hangs). On failure a full-screen card replaces the app
+   (English, D89): allow site data, close other tabs, and one recovery
+   action — retry, which reloads and re-runs the gate. The card has no
+   data-layer dependency; the app is never booted into a silently broken
+   state.
 
-## 3. Swipe session (all categories)
+## 3. Swipe session
 
-1. The stack shows one item at a time — the cards waiting behind stay hidden
-   while the current card is there; a swipe makes the next one the top card,
-   and its rise out of the pile is the reveal. Drag with tilt and direction
-   badges (LIKE/NOPE localized per family). The idle hover tilt turns the
+1. The stack shows one item at a time — the items waiting behind stay
+   hidden while the current item is there; a swipe makes the next one the
+   top card, and its rise out of the pile is the reveal. Drag with tilt and
+   direction badges (LIKE/NOPE, English). The idle hover tilt turns the
    card's face towards the cursor: the edge nearest the pointer tips away
-   from the viewer (point up → top edge back, point right → right edge back,
-   …). The tilt eases back to flat when the pointer leaves the card (it
-   never freezes at the last angle). The card art reaches its rounded
+   from the viewer (point up → top edge back, point right → right edge
+   back, …). The tilt eases back to flat when the pointer leaves the card
+   (it never freezes at the last angle). The card art reaches its rounded
    corners (no white paper ring — it read as a bright rim against dark
    frames and water), and the pointer-following sheen fades out before the
    card edge.
-2. **Decide**: drag right, like-button, `→`; drag left, reject-button, `←`.
-   Buttons carry line icons (heart / x), not emojis. A cancelled drag
+2. **Decide**: drag right, like-button, `→`; drag left, reject-button,
+   `←`. Buttons carry line icons (heart / x), not emojis. A cancelled drag
    (`pointercancel`, e.g. the system steals the touch) snaps the card back
    without a decision.
-3. Bookkeeping on decide: item leaves `current`, enters `suggested`; on like it
-   additionally enters `liked`. The three sections are written in ONE
-   IndexedDB transaction — they commit together or not at all (the old
-   serialised `suggested` → `liked` → `current` ordering existed only
-   because file writes were not atomic). A failed write raises a toast
-   (`saveFailed`) and the transaction rolls back — a failed progress save
-   never prunes `current`, the card falls back to the pool instead of being
-   lost; a full browser storage gets a dedicated hint (`saveFailedQuota`).
-   The UI never silently loses state.
+3. Bookkeeping on decide (the generic rule, D86): the item leaves
+   `current`, enters `suggested`; on like it additionally enters `liked`
+   (suggested ⊇ liked). The three sections are written in ONE IndexedDB
+   transaction — they commit together or not at all. A failed write raises
+   a toast (`saveFailed`) and the transaction rolls back — a failed
+   progress save never prunes `current`, the card falls back to the pool
+   instead of being lost; a full browser storage gets a dedicated hint
+   (`saveFailedQuota`). The UI never silently loses state.
 4. **Undo** (button / undo icon): transfers the last decided item back into
-   `current` and removes it from `suggested`/`liked`; toast confirms, or
-   "nothing to undo" when the session is fresh.
-5. **Progress**: `n / m cards|Ideen` label + progress bar.
-6. **Empty state** when the pool is exhausted: localized title/hint —
-   the hint points at the fill path (ask the agent for a new JSON
-   payload and paste it into the app, §6 item 4; no reload, R2c).
-   Geschenke additionally shows the session summary (liked · rejected);
-   MTG shows none. There is **no restart button** by design.
-7. **Zoom**: `Space` (or the card) opens the zoom overlay with the full card /
-   gift text; `←`/`→` decide while zoomed and advance; `Escape` or backdrop
-   click closes. `Space` defers to native activation when a *visible*
-   interactive element has focus (keyboard users must be able to press the
-   focused control); a hidden leftover focus does not block the zoom. The
-   open overlay is modal-like: the shell behind it is `inert`, so Tab stays
+   `current` and removes it from `suggested`/`liked` (by item identity —
+   undoing one same-name item never removes the other's bookkeeping);
+   toast confirms, or "nothing to undo" when the session is fresh.
+5. **Progress**: `n / m items` label + progress bar.
+6. **Empty state** when the pool is exhausted: title "All done" + the
+   group item count — `X liked · Y rejected` (N13: the meta-based summary
+   variants are gone with the families; every group shows the same
+   count) — and the hint pointing at the fill path (ask the agent for a
+   new JSON payload and paste it into the app, §6 item 4; no reload,
+   R2c). There is **no restart button** by design.
+7. **Zoom**: `Space` (or the card) opens the zoom overlay with the full
+   item text plus the item's price when set (D86 — where the old
+   Scryfall price sat, N13); a broken image URL degrades to the 🃏
+   fallback, never a broken-image icon (REQUIREMENTS §4 item 2). `←`/`→`
+   decide while zoomed and advance; `Escape` or backdrop click closes.
+   `Space` defers to native activation when a *visible* interactive
+   element has focus (keyboard users must be able to press the focused
+   control); a hidden leftover focus does not block the zoom. The open
+   overlay is modal-like: the shell behind it is `inert`, so Tab stays
    inside the overlay.
-8. **Hover preview**: hovering a row in the liked/suggested panels previews the
-   item above the current card; clicking a row copies its name (toast
+8. **Hover preview**: hovering a row in the liked/suggested panels previews
+   the item's own image above the current card when it carries one (D88);
+   rows without an image show no preview, and a broken image URL hides the
+   preview the same way — the error fallback covers zoom and preview alike.
+   Clicking a row copies its name in the D91 format (toast
    `copiedOne`). Rows are focusable (`role="button"`) and Enter/Space copy
    like a click.
-9. **Panels**: liked and suggested panels open from the topbar (icon buttons
-   tagged `data-panel="liked|suggested"`), show counters, can copy the full
-   list (`copyButton`) — MTG as `1x <name>` per line (Archidekt-import ready),
-   Geschenke as `- <name>` markdown bullets; clipboard failure falls back to a
-   manual-copy toast.
-10. **Picker**: switch the active deck (MTG) / person (Geschenke) from the
-    loaded keys; selection persisted (see §2). The button only renders while
-    there is more than one candidate — a single filled pool (the common agent
-    case: one deck or one person) shows no picker at all.
-    The menu additionally carries a «New group» entry (D80c) that
-    opens the paste dialog in its create-group frame; since the
-    button stays hidden for a single pool, the topbar paste entry
-    remains the way to the second group.
+9. **Panels**: liked and suggested panels open from the topbar (icon
+   buttons tagged `data-panel="liked|suggested"`), show counters, can copy
+   the full list (`copyButton`) — D91 format: one bare `<name>` per line,
+   no prefix; clipboard failure falls back to a manual-copy toast. Rows
+   carry the generic 🃏 glyph.
+10. **Picker** (D87): switch the active group from the loaded keys. The
+    chip shows the group key as its label, the group note as a meta stub
+    (~60 characters + ellipsis, empty when unset) and an initials avatar —
+    the first letter of the first alphanumeric word of the key (a URL key
+    like `https://…` degrades to `H`, accepted — the key itself stays
+    visible as the label). Selection persisted (see §2). The button only
+    renders while there is more than one candidate — a single filled group
+    (the common agent case) shows no picker at all. The menu additionally
+    carries a «New group» entry (D80c) that opens the paste dialog in its
+    create-group frame; since the button stays hidden for a single group,
+    the topbar paste entry remains the way to the second group.
 11. **Keyboard**: `←`/`→` decide, `Space` zoom (focus caveat: §3.7),
     `Escape` closes zoom/panels/picker/overlay.
-12. **Copy toast** after copying: count of copied items (localized).
-13. **Hover tick**: entering a clickable item — every button, including the
-    start-screen tiles, and the panel rows — plays a short, quiet tick: a
-    synthesized white-noise burst modelled on the reference site's measured
-    hover sound (~10 ms, peak ~0.08), then softened by user feedback (lower
-    peak, rounded attack, 5 kHz low-pass; no audio files). Rate-limited and
-    deduplicated per element; silent while the pointer is held or within
-    150 ms after release (drags never tick). The topbar sound button
-    mutes/unmutes it (persisted in localStorage). Silent until the first user
-    gesture, per browser autoplay policy.
+12. **Copy toast** after copying: count of copied items (English).
+13. **Hover tick**: entering a clickable item — every button and the panel
+    rows — plays a short, quiet tick: a synthesized white-noise burst
+    modelled on the reference site's measured hover sound (~10 ms, peak
+    ~0.08), then softened by user feedback (lower peak, rounded attack,
+    5 kHz low-pass; no audio files). Rate-limited and deduplicated per
+    element; silent while the pointer is held or within 150 ms after
+    release (drags never tick). The topbar sound button mutes/unmutes it
+    (persisted in localStorage, key untouched by R7 — N5). Silent until
+    the first user gesture, per browser autoplay policy.
 14. **Paste modal (the fill entry)**: the topbar paste icon (D65) opens a
     dialog where the user pastes the agent's JSON payload (§6 item 4); the
     picker menu's «New group» entry (D80c) opens the same dialog in a
-    create-group frame — its own title and hint, the payload handling identical
-    — while the topbar entry keeps the append frame. The start card does NOT
-    open this modal — it fills inline (§2 item 5, R2b-3); the modal is the
-    in-app top-bar entry once a group exists. Modal conventions like the
-    category select/zoom: `role=dialog` + `aria-modal`, focus lands in the
-    textarea, Tab cycles inside, Escape closes — focus returns to the trigger
-    (the topbar paste button, or the picker chip when the entry opened the
-    dialog) — the shell behind turns inert, global shortcuts stand down (§2 item
-    4). Strings follow the browser language — the modal is family-independent
-    (the payload carries its own family). The outcome reports inline in a
-    persistent `role=status` live region: success "N added[, M skipped]" clears
-    the textarea for the next paste of a batch; errors keep the text for fixing
-    and map the §6 item 4 codes to de/en strings. While an import is
-    queued/running the dialog locks its close — a second concurrent import
-    cannot be started from the UI.
+    create-group frame — its own title and hint, the payload handling
+    identical — while the topbar entry keeps the append frame. The start
+    card does NOT open this modal — it fills inline (§2 item 5, R2b-3);
+    the modal is the in-app top-bar entry once a group exists. Modal
+    conventions like the start screen/zoom: `role=dialog` + `aria-modal`,
+    focus lands in the textarea, Tab cycles inside, Escape closes — focus
+    returns to the trigger (the topbar paste button, or the picker chip
+    when the entry opened the dialog) — the shell behind turns inert,
+    global shortcuts stand down (§2 item 4). Strings are the single
+    English table (D89). The outcome reports inline in a persistent
+    `role=status` live region: success "Added: N[, skipped: M]" clears the
+    textarea for the next paste of a batch; errors keep the text for
+    fixing and map the §6 item 4 codes to English strings. While an
+    import is queued/running the dialog locks its close — a second
+    concurrent import cannot be started from the UI.
 15. **Brief button (the read-back entry)**: next to the paste icon (D65)
-    the topbar carries the brief button (§6 item 5) — one click copies
-    the active key's Agenten-Brief to the clipboard. Its title and
+    the topbar carries the brief button (§6 item 5) — one click copies the
+    active group's Agenten-Brief to the clipboard. Its title and
     aria-label are the privacy note (D59 — the user shares actively); it
     is disabled while the app is loading or mid fly-off (M7) and absent
-    without an active key — the start card carries no brief entry.
+    without an active group — the start card carries no brief entry.
 16. **Data dialog (the delete surface)**: the topbar data icon (D16/D85)
-    opens the app's only deletion UI — four operations, each behind its
-    own confirmation: delete the current group (every section of its
-    family — MTG: both card views + the shared lists), empty the whole
-    category (family-scoped: the two MTG categories share one data
-    family, so both views and the shared lists go together), reset the
-    active group's swipe progress (the swiped items move back into its
-    pool), delete everything (every family — the app returns to the
-    first-visit how-to, D85). The confirmation shows the pre-delete
-    counts (an advisory preview — when it cannot run, the confirmation
-    simply omits them; the task's own outcome reports the true
-    numbers); deletes are permanent, there is no undo, and the hint says
-    so before the first click. Modal conventions like the paste dialog
-    (item 14) with two twists: focus lands on the first action and the
-    confirm step on *Cancel* — never on a destructive button — and the
-    strings follow the ACTIVE category's language (the dialog operates
-    inside a category, unlike the family-independent paste modal). The
-    data button stands down while the app is loading or mid fly-off (M7,
-    like the brief button); while a delete is queued/running the dialog
-    locks its close (K2.5). A delete that empties what is on screen — or
-    the wipe-all — hands the session to the start screen (how-to when
-    every pool is empty) and closes the dialog.
+    opens the app's only deletion UI — **three operations** (the category
+    wipe is gone with the categories, D86), each behind its own
+    confirmation: delete the current group (every section of it), reset
+    the active group's swipe progress (the swiped items move back into its
+    pool), delete everything (every group — the app returns to the
+    first-visit how-to, D85). The confirmation shows the pre-delete counts
+    (an advisory preview — when it cannot run, the confirmation simply
+    omits them; the task's own outcome reports the true numbers); deletes
+    are permanent, there is no undo, and the hint says so before the first
+    click. Modal conventions like the paste dialog (item 14) with two
+    twists: focus lands on the first action and the confirm step on
+    *Cancel* — never on a destructive button — and the strings are the
+    single English table (D89). The data button stands down while the app
+    is loading or mid fly-off (M7, like the brief button); while a delete
+    is queued/running the dialog locks its close (K2.5). A delete that
+    empties what is on screen — or the wipe-all — hands the session to the
+    start screen (how-to when every pool is empty) and closes the dialog.
 
 ## 4. Data & pool rules
 
-1. Data lives in the **browser's IndexedDB** (database `swipe-anything`:
-   `sections` store — one record per `family|feature|section` holding a
-   key→value map; a single `state` record with the schema version).
-   **No seed import (D73):** the app ships with
-   empty pools — a fresh browser starts on the how-to card (§2 item 5)
-   and every key is filled through the paste contract. The app-state seed
-   marker was removed without a DB version bump — records written by
-   older versions keep the inert field. The former `assets` store
-   (dormant since D74 — the paste contract carries images as direct
-   URLs) and the `cardCache` store (Scryfall lookups, R5) were dropped in
-   R7 Phase A (D88): schema v3, and the upgrade path deletes both from
-   existing databases. Schemas: see README §Data.
-2. **Geschenke item model & group context** (D74/D75): a geschenke item is
-   an object — `id` (the dedup key; required unless `name` is set, may
-   equal the name), `name` (the card display text; falls back to `id`),
-   and the optional `description`, `image` (http(s) URL), `tags` (max 5)
-   and `price`. `icon` is gone (D74) — the field whitelist is exhaustive,
-   the data layer strips anything else. MTG items stay plain strings
-   (name = id). A feature-less **`context`** section holds a short per-key
-   group note (who the person is, occasion, preferences); the paste import
-   writes it (D75 preserve-if-absent), the agent brief reads it (R2b).
-   `image` renders with `referrerpolicy="no-referrer"`; on the stage card
-   face a URL that fails to load (blocked mixed content, dead link)
-   degrades to the medallion — never a broken-image icon (the zoom /
-   hover-preview error fallback ships with the R7 Phase B UX package).
-   The card face renders what is present —
-   `description` as text, `image` as a framed cover, `tags` as chips
-   under the description — and degrades gracefully when a field is
-   absent. Third-party images are a tracking surface
-   (noted in the agent docs, R2a-4).
-3. **Pool** = `current[key]` − deck (MTG, incl. "Removed"/"To Be Removed") /
-   given (Geschenke) − `suggested[key]`. Exclusion matches by item
-   identity — `itemIdentity`: the `id` with a normalized-name fallback for
-   objects (D74/W3, so same-name gifts with distinct ids stay distinct),
-   the normalized name for MTG strings — and suppresses every copy of an
-   excluded identity; duplicates stay distinct only among the surviving
-   entries, and decide() removes the exact swiped entry by index
-   (hand-edited duplicates must not lose copies).
-4. Filling a group: the agent produces a contract-3 payload (agent.md)
-   and the user pastes it (§6 item 4) — a new key auto-registers with
-   the import (empty items register nothing). Suggestions are crafted by
-   the LLM agent skills (`.agents/skills/mtg-tinder-suggestions/`,
-   `…/geschenke-tinder-suggestions/`). The former `scripts/` tooling
-   (load-deck, add-person, start-collection, build-pool) is gone
-   (D24, R2c): it wrote the server's `data/` files, which the app never
-   reads — the agent fetches decks (Archidekt) and card data (Scryfall)
-   with its own tools.
+1. Data lives in the **browser's IndexedDB** (database `swipe-anything`,
+   schema v4): a `sections` store — one record per `app|groups|<section>`
+   holding a key→value map — and a single `state` record with the schema
+   version. The section vocabulary is `current`, `suggested`, `liked` and
+   `groupContext` (the group note, D75). **No seed import (D73):** the app
+   ships with empty pools — a fresh browser starts on the how-to card
+   (§2 item 5) and every group is filled through the paste contract.
+   The former `assets` store (dormant since D74) and the `cardCache` store
+   (Scryfall lookups, R5) were dropped in R7 Phase A (D88): schema v3.
+   **R7 is a deliberate fresh start (D90/N12): the v4 upgrade CLEARS every
+   old sections/state record — the family-shaped data (mtg/geschenke keys,
+   deck/given/meta sections) does not map onto the generic group space and
+   is not migrated. Updating the app empties the browser's data.** This is
+   documented data loss, not a bug — the README says so too. Schemas: see
+   README §Data.
+2. **Generic item model (D86)**: an item is an object — `name` (required;
+   the display text and the identity fallback), and the optional `id` (the
+   dedup key), `description`, `image` (http(s) URL), `tags` (max 5) and
+   `price` (free-form string). The field whitelist is exhaustive — unknown
+   fields never reach the model (the data layer strips them). The
+   **groupContext** note (D75) is a short per-group description stored in
+   its own section, keyed like the pools; the paste import writes it
+   (preserve-if-absent), the agent brief reads it, the picker shows a stub
+   of it. `image` renders with `referrerpolicy="no-referrer"`; on the
+   stage card face a URL that fails to load (blocked mixed content, dead
+   link) degrades to the 🃏 medallion — never a broken-image icon; the
+   zoom and the hover-preview carry the same fallback. The card face
+   renders what is present — `description` as text, `image` as a
+   framed cover, `tags` as chips under the description, `price` in its own
+   line — and degrades gracefully when a field is absent. Third-party
+   images are a tracking surface (noted in the agent docs, R2a-4).
+3. **Pool** = `current[key]` − `suggested[key]` (liked items stay in
+   suggested, so the subtraction covers both). Exclusion matches by item
+   identity — `itemIdentity`: the `id` with a name fallback, compared
+   trim-and-lowercase (D86: same-name items with distinct ids stay
+   distinct) — and suppresses every copy of an excluded identity;
+   duplicates stay distinct only among the surviving entries, and decide()
+   removes the exact swiped entry by index (hand-edited duplicates must
+   not lose copies). The former deck/given subtraction is gone (D60
+   supersession, §9): the agent tracks exclusions itself from the brief.
+4. Filling a group: the agent produces a contract-4 payload (agent.md) and
+   the user pastes it (§6 item 4) — a new key registers with the import
+   (empty items register nothing). Suggestions are crafted by the LLM
+   agent; the app is topic-free. The former `scripts/` tooling (load-deck,
+   add-person, start-collection, build-pool) is gone (D24, R2c): it wrote
+   the server's `data/` files, which the app never reads.
 5. **Item images**: an item may carry a direct image URL (`image`,
    http(s)) — stage, zoom and the panel hover-preview render it; an item
-   without one shows the fallback face (medallion/🃏). There is NO
+   without one shows the fallback face (🃏 medallion). There is NO
    external card-data lookup: the Scryfall integration is gone (R7
-   Phase A, D88) — agents resolve images (e.g. via Scryfall) with their
-   own tools and deliver them through the paste contract (§6).
+   Phase A, D88) — agents resolve images with their own tools and deliver
+   them through the paste contract (§6).
 
-## 5. 3D stage (shared by all categories)
+## 5. 3D stage (shared by all groups)
 
 1. A calm stone-and-copper world behind the UI: card-gallery monoliths,
    water with cursor-reactive ripples, horizon mountains, sky, sun disc,
@@ -307,11 +308,11 @@ swipes and the WebGL stage must behave identically (§8).
 
 1. **Self-describing**: the served HTML links the agent guide via
    `<meta name="swipe-agent" content="/agent.md">` — a static build copy
-   of `agent.md` at the repo root, the contract-3 source of truth whose
-   same text the Agenten-Brief embeds (R2b). The meta marker is a
-   fragile fallback (D76b — page-source readers may never see custom
-   meta tags); the real discovery path is the user handing the agent the
-   guide or the brief.
+   of `agent.md` at the repo root, the contract-4 source of truth whose
+   same text the Agenten-Brief embeds (R2b). The meta marker is a fragile
+   fallback (D76b — page-source readers may never see custom meta tags);
+   the real discovery path is the user handing the agent the guide or the
+   brief.
 2. **Persistence**: the app's pools and swipe results live in the
    browser's IndexedDB (§4.1) and survive browser sessions and reloads.
    **Clearing browser data is DEFINITIVE data loss (D4):** site-data
@@ -326,112 +327,106 @@ swipes and the WebGL stage must behave identically (§8).
    superseded closes its connection instead of deadlocking the upgrade.
 3. **User-facing surface**: the deliberate agent-facing surface is the
    paste entry — a user-operated dialog (topbar button D65, §3.14)
-   carrying the agent's payload; the start card fills inline with the
-   same contract (§2 item 5, R2b-3). The paste contract is fill-only:
-   the agent has no delete path (D9) — deletion is a user operation
-   through the in-app data dialog (§3.16, D16/D85): delete the current
-   group, empty the category (its whole data family), reset progress or
-   delete everything, each behind its own confirmation. The only other
-   deletion stays the browser-wide data wipe (D4). Beyond these, no
-   agent machinery in the UI.
-4. **Paste import (contract 3 — the browser fill path)**: an agent produces
-   a JSON payload — `{ contract: 3, family, feature, key, items,
-   groupContext? }` — the user pastes into the app; it is validated, merged
-   append-only and revealed **live, with no reload** (D61). `contract: 3` is
-   mandatory; MTG needs `feature` ∈ {cards, commanders}, geschenke none;
+   carrying the agent's payload; the start card fills inline with the same
+   contract (§2 item 5, R2b-3). The paste contract is fill-only: the agent
+   has no delete path (D9) — deletion is a user operation through the
+   in-app data dialog (§3.16, D16/D85): delete the current group, reset
+   progress or delete everything, each behind its own confirmation. The
+   only other deletion stays the browser-wide data wipe (D4). Beyond these,
+   no agent machinery in the UI.
+4. **Paste import (contract 4 — the browser fill path)**: an agent
+   produces a JSON payload — `{ contract: 4, key, items, groupContext? }`
+   — the user pastes into the app; it is validated, merged append-only and
+   revealed **live, with no reload** (D61). `contract: 4` is mandatory;
    `key` must be non-empty after trim (trailing slashes stripped,
-   prototype-chain names rejected). `deck`/`given`/`meta` are **forbidden**
-   (D60) — their presence rejects the payload, so a blind paste can never
-   overwrite a deck. Validation fails fast, in order, writing nothing: byte
-   cap **before** parse → tolerant JSON extraction (fences/prose,
-   escape-aware, work-budgeted so a brace-heavy 1 MB paste errors instead of
-   freezing the tab) → object → contract → family → key → items array →
-   adapter feature rule → forbidden fields. Items follow the D74 model
-   (§4.2); bad items drop and count as "skipped". Merge appends to
-   `current[key]`, dedup by `id` (name fallback) against `current[key]`
-   only — suggested/liked untouched — first wins in-payload too, existing
-   order preserved; empty `items` registers no key and no ghost `context`
-   entry (M1). `groupContext` (D75) is an optional group note: absent
-   preserves the stored value, present overwrites it; it lives in the
-   feature-less `context` section (§4.2) and the agent brief reads it. Caps
-   (D76): ≤ 1 MB raw, ≤ 500 items, image URL ≤ 2 KB (field drop). Failures
-   return locale-neutral codes (`busy`, `too-large`, `invalid-json`,
-   `invalid-payload`, `forbidden-fields`, `feature`, `storage-failed`),
-   mapped to de/en strings (§3.14; browser language, like the how-to card).
-   Post-import the merge commits in ONE
-   IndexedDB transaction and mirrors into live state in the same task (a
-   later swipe can't clobber it), then the view switches to the imported
-   key/category. Swipes/undo stand down while an import is queued/running
-   and an import is refused (`busy`) during a fly-off or load, sequencing
-   the read-modify-write cycles (D40); a category switch mid-import stands
-   the reveal down (the commit still lands in IDB). Two concurrent imports
-   serialize on the queue; the second's category guard cannot tell "user
-   switched" from "first import revealed" (both leave the category ≠ the
-   enqueue-time one), so it commits without pulling its merge into the
-   active view — items surface on the next load/switch. Data stays safe;
-   the paste modal sidesteps this: it locks its close while an import is
-   queued/running (§3.14), so a second concurrent import cannot be started
-   from the UI.
-5. **Agent brief (contract 3 — the browser read-back path)**: the output
-   half of the pivot (D59–D72): one action copies a self-contained JSON
-   document to the clipboard — `{ contract: 3, family, feature, key,
-   groupContext, instructions, unswiped, swiped, liked, disliked,
-   deck | given }`, in that field order; the dedup basis rides as `deck`
-   (MTG) or `given` (geschenke) — never both, never `meta`. In the
-   browser-only app the basis is empty — nothing writes `deck`/`given`
-   (payloads carrying them are rejected, §6 item 4); the formulas'
-   subtraction guards seed-era records, and the agent carries the
-   deck/given exclusion itself (`agent.md`).
-   `instructions` is the full agent guide: the SSOT constant of §6 item 1,
-   byte-identical. `feature` is the MTG feature ('cards'/'commanders') or
-   null for geschenke; `groupContext` is the feature-less `context`
-   section's note for the key — null when unset (D75, §4.2). The four
-   lists compute from the live signals of the active key: unswiped =
-   current − deck/given − suggested − liked (buildPool, item identity);
-   swiped = suggested ∪ liked (identity-deduped); liked = liked; disliked
-   = suggested − liked. Identity-less items drop from unswiped/swiped/
-   disliked and stay raw in liked (F8 edge). Items leave in contract-3
-   shape: MTG plain strings, gifts projected onto the D74 whitelist (no
-   icon, no unknown fields). Privacy (D59): structured meta (budget/
-   occasion) never enters the document — the top-level field list is
-   exact. Clipboard serialization is 2-space indented; a refused
-   clipboard reuses the copy-failed toast.
+   prototype-chain names rejected). `family`, `feature`, `deck`, `given`
+   and `meta` are **forbidden** (N11 — one rejection code for all five:
+   contract-3 relics and human/privacy-protected data, D60/D75) — their
+   presence rejects the payload, so a blind paste can never smuggle
+   protected data in. Validation fails fast, in order, writing nothing:
+   byte cap **before** parse → tolerant JSON extraction (fences/prose,
+   escape-aware, work-budgeted so a brace-heavy 1 MB paste errors instead
+   of freezing the tab) → object → contract → forbidden fields → key →
+   items array → per-item normalization. Items follow the D86 model (§4.2;
+   `name` required); bad items drop and count as "skipped". Merge appends
+   to `current[key]`, dedup by item identity (`id`, name fallback — D86)
+   against `current[key]` only — suggested/liked untouched — first wins
+   in-payload too, existing order preserved; empty `items` registers no
+   key and no ghost `groupContext` entry (M1). `groupContext` (D75) is an
+   optional group note: absent preserves the stored value, present
+   overwrites it; it lives in the `groupContext` section (§4.1) and the
+   agent brief reads it. Caps (D76): ≤ 1 MB raw, ≤ 500 items, image URL
+   ≤ 2 KB (field drop). Failures return locale-neutral codes (`busy`,
+   `too-large`, `invalid-json`, `invalid-payload`, `forbidden-fields`,
+   `storage-failed`), mapped to English strings (§3.14; D89). Post-import
+   the merge commits in ONE IndexedDB transaction and mirrors into live
+   state in the same task (a later swipe can't clobber it), then the view
+   switches to the imported key. Swipes/undo stand down while an import is
+   queued/running and an import is refused (`busy`) during a fly-off or
+   load, sequencing the read-modify-write cycles (D40); a group switch
+   mid-import stands the reveal down (the commit still lands in IDB). Two
+   concurrent imports serialize on the queue; the second's key guard
+   cannot tell "user switched" from "first import revealed" (both leave
+   the key ≠ the enqueue-time one), so it commits without pulling its
+   merge into the active view — items surface on the next load/switch.
+   Data stays safe; the paste modal sidesteps this: it locks its close
+   while an import is queued/running (§3.14), so a second concurrent
+   import cannot be started from the UI.
+5. **Agent brief (contract 4 — the browser read-back path)**: the output
+   half of the pivot (D59–D72; R7 drops the family fields, D60
+   supersession): one action copies a self-contained JSON document to the
+   clipboard — `{ contract: 4, key, groupContext, instructions, unswiped,
+   swiped, liked, disliked }`, in that field order. `instructions` is the
+   full agent guide: the SSOT constant of §6 item 1, byte-identical.
+   `groupContext` is the `groupContext` section's note for the key — null
+   when unset (D75, §4.1). The four lists compute from the live signals of
+   the active group: unswiped = current − suggested − liked (buildPool,
+   item identity); swiped = suggested ∪ liked (identity-deduped); liked =
+   liked; disliked = suggested − liked. Identity-less items drop from
+   unswiped/swiped/disliked and stay raw in liked (F8 edge). Items leave
+   in contract-4 shape: projected onto the D86 whitelist (no unknown
+   fields). The agent tracks exclusions itself from these lists — there
+   is no deck/given dedup basis anymore (D60 supersession, §9). Privacy
+   (D59): the group note is user-written free text the user shares
+   deliberately; nothing structured rides along. Clipboard serialization
+   is 2-space indented; a refused clipboard reuses the copy-failed toast.
 
 ## 7. Non-goals
 
-- No automatic Archidekt sync (copy/paste is manual).
 - No accounts, no cloud — a static file server plus the browser; the app
   makes no external requests of its own (R7 Phase A, D88 — Scryfall gone;
   the only network use is image URLs items carry themselves, §4 item 5).
 - No in-app LLM integration — agents fill the pools through the documented
   contract (§6 — the paste-import contract is the filling path); the app
   never calls a model.
-- No card/gift editing in the app (read & decide tool).
+- No item editing in the app (read & decide tool).
 
 ## 8. Verification seams
 
-- **Unit (Vitest)**: `test/core`, `test/data` — pool, session machine,
-  bookkeeping, copy formats, adapters/storage, the storage gate's failure
-  matrix (probe throw, open reject/hang/sync-throw, warm connection).
-- **E2E (Playwright)**: swipe flows, mode-select gating, zoom, panels, copy,
-  picker, category switching, empty state, the storage-gate card (shadowed
-  storage, both engines), the stage lifecycle (canvas
-  renders in both engines, or a WebGL failure is flagged explicitly via
-  `html[data-scene="unavailable"]`) — against `serve.mjs` + built app.
-  App-facing specs run against the **browser-local IndexedDB**: every test
-  gets a fresh context (fresh database — the app starts empty, D73), pools
-  are injected and wiped through the IDB helpers (`injectPool` /
-  `clearPools` / `readSection`; `openApp` injects the seed-equivalent
-  fixtures so content-dependent premises hold). The app makes no
-  external requests of its own (R7 Phase A, D88 — Scryfall gone); specs
-  that inject image URLs answer them per route, so the suite stays
-  hermetic.
-  The specs run in parallel in **both supported engines** (Chromium and
-  WebKit): localStorage persistence across reloads, pointer-driven swipes
-  and the stage must behave identically. WebKit cannot grant `clipboard-write` (its per-page
-  permission path knows `clipboard-read` only) and refuses clipboard
-  read-back — the copy tests capture the app's `writeText` there instead
-  of reading the real clipboard.
+- **Unit (Vitest)**: `test/core`, `test/data`, `test/i18n` — pool, session
+  machine, generic bookkeeping, copy formats, generic adapter/storage, the
+  paste contract, the delete core, the string tables, the storage gate's
+  failure matrix (probe throw, open reject/hang/sync-throw, warm
+  connection).
+- **E2E (Playwright)**: swipe flows, start-screen gating (how-to +
+  auto-dismiss), zoom, panels, copy, picker/group switching, delete
+  operations, empty state, the storage-gate card (shadowed storage, both
+  engines), the stage lifecycle (canvas renders in both engines, or a
+  WebGL failure is flagged explicitly via `html[data-scene="unavailable"]`)
+  — against `serve.mjs` + built app. App-facing specs run against the
+  **browser-local IndexedDB**: every test gets a fresh context (fresh
+  database — the app starts empty, D73), pools are injected and wiped
+  through the IDB helpers (`injectPool` / `clearPools` / `readSection`;
+  `openApp` injects the fixture groups so content-dependent premises
+  hold). The app makes no external requests of its own (R7 Phase A, D88 —
+  Scryfall gone); specs that inject image URLs answer them per route, so
+  the suite stays hermetic. The specs run in parallel in **both supported
+  engines** (Chromium and WebKit): localStorage persistence across
+  reloads, pointer-driven swipes and the stage must behave identically.
+  WebKit cannot grant `clipboard-write` (its per-page permission path
+  knows `clipboard-read` only) and refuses clipboard read-back — the copy
+  tests capture the app's `writeText` there instead of reading the real
+  clipboard.
 - **Visual captures**: headless WebKit is not a pixel-truth column — it
   reports `backdrop-filter` support and computes `blur(…)` but never
   composites it (razor-sharp see-through glass; a `@supports not` guard
@@ -444,8 +439,46 @@ swipes and the WebGL stage must behave identically (§8).
 - **Gates**: `npm run build`, `npm run typecheck`, `npm test`,
   `npm run test:e2e` — all must pass before pushing. **Docs-only
   exception**: a change confined to Markdown that no build consumes
-  (README.md, REQUIREMENTS.md, `.agents/skills/`) run the first three
-  as a sanity check and skip `test:e2e` (the image build consumes none of
+  (README.md, REQUIREMENTS.md, `.agents/skills/`) run the first three as
+  a sanity check and skip `test:e2e` (the image build consumes none of
   them either); the commit message must name the exception explicitly.
   `agent.md` is a build input (generator → bundled constant, served copy)
   — changes there are never docs-only.
+
+## 9. Decision records (R7)
+
+R7 replaces the family model with one generic item model (D86–D91). The
+D-tag bookkeeping: the D1–D85 decision log was retired with R6 (the
+browser-only pivot); the tags below are the R7 additions. Supersessions
+of retired tags are listed where they land.
+
+- **D86 — Generic item model.** One item shape for every topic: an object
+  with `name` (required) plus the optional whitelist `id`, `description`,
+  `image`, `tags`, `price`. Every swipe → `suggested`; like additionally →
+  `liked`. Dedup/pool by item identity (`id`, name fallback;
+  trim-and-lowercase). Supersedes the family split (D30-era categories,
+  the MTG string model and the D74 object model) and the `MODES`
+  registry.
+- **D87 — Groups stay.** Content is organized in groups keyed by a
+  free-form `key`; the picker (label = key, meta = groupContext stub,
+  initials = first alphanumeric word's first letter) switches between
+  them; the active key persists as `swipe-group`.
+- **D88 — Scryfall completely out** (Phase A, shipped): the app makes no
+  card-data lookups; an item's own `image` URL is the only image path.
+- **D89 — English only.** The de/en string tables and the `*ForLang`
+  pickers are gone; one English table for every surface (app strings,
+  how-to, storage gate, paste modal, data dialog). The 🃏 identity stays.
+- **D90 — Fresh start, no migration.** The v4 DB upgrade clears every old
+  record instead of mapping family-shaped data onto the generic space
+  (N12 — the update empties the browser's data; documented data loss,
+  README + REQUIREMENTS say so). The legacy localStorage keys are removed
+  at module init (N6); `swipe-sound-muted` survives (N5).
+- **D91 — Copy format.** One bare `<name>` per line — no prefix, no
+  quotes; whitespace-only names drop out.
+
+Supersessions of retired tags (bookkeeping): D74 (geschenke object model)
+→ D86 (the generic model absorbs it); D58 (image handling) → D86/D88;
+D30 (family split) → retired, families are gone; D60 (deck/given dedup
+basis) → retired, the agent tracks exclusions itself from the brief;
+D75 (groupContext) → **stays** (the group note is the only description
+channel).

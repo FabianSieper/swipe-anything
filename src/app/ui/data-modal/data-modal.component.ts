@@ -1,19 +1,18 @@
 /**
  * Data dialog — the app's delete surface (D16/D85, the browser-only
- * carry-over of the removed server's /__agent/key|category|progress|all).
+ * carry-over of the removed server's /__agent/key|progress|all).
  *
- * Four operations, each behind its own confirmation (D16): delete the
- * active key, empty the whole category, reset the active key's swipe
- * progress, wipe everything (the app returns to the first-visit how-to,
- * D85). The confirm step shows the pre-delete counts when the preview
- * read succeeded (the DataService's previewDelete — advisory: the delete's
- * own outcome carries the true numbers); the inline result reports what
- * actually went. Deletes are permanent — the hint says so before the
- * first click.
+ * Three operations, each behind its own confirmation (D16): delete the
+ * active group, reset the active group's swipe progress, wipe everything
+ * (the app returns to the first-visit how-to, D85). The category wipe is
+ * gone with the categories (R7, D86). The confirm step shows the
+ * pre-delete counts when the preview read succeeded (the DataService's
+ * previewDelete — advisory: the delete's own outcome carries the true
+ * numbers); the inline result reports what actually went. Deletes are
+ * permanent — the hint says so before the first click.
  *
- * The dialog is family-scoped: it operates inside the active category and
- * follows that category's language (the topbar's pattern — unlike the
- * paste modal, which can appear pre-category and follows the browser).
+ * R7 (D89): one English string table — the dialog is no longer
+ * family/category-scoped, so there is no language to pick.
  *
  * Accessibility (repo convention like paste-modal/mode-select): a real
  * dialog (role/aria-modal, focus lands on the first enabled action — the
@@ -38,9 +37,9 @@ import { DataService, DeleteOperationOutcome } from '../../data/data.service';
 import { itemsRemoved, type DeleteOp, type DeleteOutcome } from '../../data/delete';
 import { UiService } from '../ui.service';
 import { IconComponent } from '../icons/icon.component';
-import { deleteForLang } from '../../i18n/strings';
+import { DELETE } from '../../i18n/strings';
 
-/** The inline outcome: a localized text, or an error text. */
+/** The inline outcome: the success text, or an error text. */
 type DeleteResult = { kind: 'ok' | 'error'; text: string } | null;
 
 @Component({
@@ -70,17 +69,17 @@ type DeleteResult = { kind: 'ok' | 'error'; text: string } | null;
               type="button"
               [disabled]="pending()"
               (click)="cancelConfirm()"
-            >{{ del().cancelButton }}</button>
+            >{{ del.cancelButton }}</button>
             <button
               class="data-confirm"
               type="button"
               data-confirm
               [disabled]="pending()"
               (click)="executeConfirm()"
-            >{{ del().confirmButton }}</button>
+            >{{ del.confirmButton }}</button>
           </div>
         } @else {
-          <p class="data-hint">{{ del().hint }}</p>
+          <p class="data-hint">{{ del.hint }}</p>
           <div class="data-actions">
             @for (op of ops; track op) {
               <button
@@ -91,7 +90,7 @@ type DeleteResult = { kind: 'ok' | 'error'; text: string } | null;
                 [disabled]="actionDisabled(op)"
                 (click)="pickAction(op)"
               >
-                <span class="data-action-label">{{ del().actions[op].label }}</span>
+                <span class="data-action-label">{{ del.actions[op].label }}</span>
                 <span class="data-action-desc">{{ actionDescription(op) }}</span>
               </button>
             }
@@ -111,7 +110,7 @@ type DeleteResult = { kind: 'ok' | 'error'; text: string } | null;
           <button
             class="data-close"
             type="button"
-            [attr.aria-label]="del().closeButton"
+            [attr.aria-label]="del.closeButton"
             [disabled]="pending()"
             (click)="close()"
           ><swipe-icon name="x" [size]="17" /></button>
@@ -124,8 +123,9 @@ type DeleteResult = { kind: 'ok' | 'error'; text: string } | null;
 export class DataModalComponent {
   @ViewChild('dialog') dialogRef?: ElementRef<HTMLDivElement>;
 
-  /** The four operations, in the order the dialog lists them. */
-  readonly ops: DeleteOp[] = ['key', 'category', 'progress', 'all'];
+  /** The three operations, in the order the dialog lists them (R7, D86:
+   *  the category wipe is gone with the categories). */
+  readonly ops: DeleteOp[] = ['key', 'progress', 'all'];
 
   /** The operation awaiting confirmation (null = the actions view). */
   readonly confirmOp = signal<DeleteOp | null>(null);
@@ -135,19 +135,19 @@ export class DataModalComponent {
   readonly pending = signal(false);
   readonly result = signal<DeleteResult>(null);
 
-  /** Category-scoped surface → the active category's language. */
-  readonly del = computed(() => deleteForLang(this.data.strings().lang));
+  /** The one English string table (D89). */
+  readonly del = DELETE;
 
   readonly heading = computed(() => {
     const op = this.confirmOp();
-    return op ? this.del().actions[op].label : this.del().title;
+    return op ? this.del.actions[op].label : this.del.title;
   });
 
   readonly confirmLine = computed(() => {
     const op = this.confirmOp();
     const c = this.counts();
     if (!op || !c) return null;
-    return this.del().confirmLine(op, c.keysRemoved, itemsRemoved(c), c.restored);
+    return this.del.confirmLine(op, c.keysRemoved, itemsRemoved(c), c.restored);
   });
 
   readonly resultText = computed(() => this.result()?.text ?? '');
@@ -188,17 +188,9 @@ export class DataModalComponent {
     return (op === 'key' || op === 'progress') && !this.data.currentKey();
   }
 
-  /**
-   * An action's description — the category wipe carries the MTG family
-   * note while the MTG family is active (its two categories share one
-   * data family; the base text alone would under-say it).
-   */
+  /** An action's description — straight from the string table (D89). */
   actionDescription(op: DeleteOp): string {
-    const base = this.del().actions[op].description;
-    if (op === 'category' && this.data.family() === 'mtg') {
-      return base + ' ' + this.del().categoryWipeMtgNote;
-    }
-    return base;
+    return this.del.actions[op].description;
   }
 
   /**
@@ -244,12 +236,12 @@ export class DataModalComponent {
       } else {
         // Nothing was deleted — stay on the confirm step so the user can
         // retry (e.g. after a busy fly-off settles) or cancel.
-        this.result.set({ kind: 'error', text: this.del().errors[outcome.error] });
+        this.result.set({ kind: 'error', text: this.del.errors[outcome.error] });
       }
     } catch {
       // The data layer reports every failure as a code, never a rejection
       // (the paste modal keeps the same guard for that contract).
-      this.result.set({ kind: 'error', text: this.del().errors['storage-failed'] });
+      this.result.set({ kind: 'error', text: this.del.errors['storage-failed'] });
     } finally {
       this.pending.set(false);
     }
@@ -257,7 +249,6 @@ export class DataModalComponent {
 
   private runOp(op: DeleteOp): Promise<DeleteOperationOutcome> {
     if (op === 'key') return this.data.deleteCurrentKey();
-    if (op === 'category') return this.data.deleteCurrentCategory();
     if (op === 'progress') return this.data.resetCurrentProgress();
     return this.data.wipeAll();
   }
@@ -265,12 +256,12 @@ export class DataModalComponent {
   /** The result line: counts for what ran, or the no-op text. */
   private formatResult(op: DeleteOp, o: DeleteOutcome): string {
     if (op === 'progress') {
-      return o.restored > 0 ? this.del().resultProgress(o.restored) : this.del().noOp;
+      return o.restored > 0 ? this.del.resultProgress(o.restored) : this.del.noOp;
     }
     const items = itemsRemoved(o);
     return o.keysRemoved > 0 || items > 0
-      ? this.del().resultKeys(o.keysRemoved, items)
-      : this.del().noOp;
+      ? this.del.resultKeys(o.keysRemoved, items)
+      : this.del.noOp;
   }
 
   /**

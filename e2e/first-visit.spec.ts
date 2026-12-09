@@ -1,20 +1,23 @@
 /**
- * E2E tests — the first-visit start card (REQUIREMENTS.md §2) and the
+ * E2E tests — the first-visit start screen (REQUIREMENTS.md §2) and the
  * app's empty start (D73): with no group carrying a single item — the
  * fresh-start default since the seed removal — the start screen shows the
- * how-to card instead of the category tiles. The card carries the whole
- * fill flow inline (R2b-3): a button that copies the agent guide and a
- * JSON field. A successful import dismisses the screen and lands on the
- * imported pool (design §4.3); emptying every pool brings the card back.
+ * how-to card instead of category tiles (gone with the categories, D86).
+ * The card carries the whole fill flow inline (R2b-3): a button that
+ * copies the agent guide and a JSON field for the contract-4 payload. A
+ * successful import dismisses the screen and lands on the imported pool
+ * live (design §4.3); a rejected or no-op paste keeps the card and
+ * reports inline. The how-to condition is a reactive derivation from the
+ * real pools: emptying every pool brings the card back.
  *
  * Browser-only (R1b): the pools live in the browser database (IndexedDB) —
  * the tests empty/fill them via clearPools/injectPool, always AFTER the
  * first boot (the database must exist before the versionless helper open
  * would poison it, F2-B).
  *
- * The locale is pinned to en-US so the inline result/error and the toast
- * strings are stable — the start card follows the browser language, like
- * the paste modal.
+ * Strings are the single English table (D89): the locale no longer shapes
+ * the start card — the de-DE test below proves the card stays English in
+ * a German browser.
  */
 
 import { test, expect } from '@playwright/test';
@@ -27,8 +30,6 @@ import {
   readClipboard,
 } from './helpers';
 
-test.use({ locale: 'en-US' });
-
 test.describe('First-visit how-to', () => {
   test('a fresh start shows the how-to card with its inline fill flow', async ({ page }) => {
     // The app starts EMPTY (D73 — no auto-seed): a fresh context lands on
@@ -38,117 +39,19 @@ test.describe('First-visit how-to', () => {
     const howto = page.locator('.howto-card');
     await expect(howto).toBeVisible();
     await expect(page.locator('.mode-option')).toHaveCount(0);
-    // The card carries the fill flow inline (R2b-3): a copy-instructions
-    // button and a JSON field — no paste modal, no stale /__agent pointer.
-    await expect(page.locator('.howto-copy-instructions')).toBeVisible();
+    // The card's title and the fill flow inline (R2b-3): copy-instructions
+    // button, JSON field, Add button — no paste modal, no tile grid.
+    await expect(howto.locator('h2')).toHaveText('Nothing to swipe yet');
+    await expect(page.locator('.howto-copy-instructions')).toHaveText(
+      'Copy instructions for the agent',
+    );
     await expect(page.locator('.howto-json-input')).toBeVisible();
-    await expect(howto).not.toContainText('/__agent');
+    await expect(page.locator('.howto-insert')).toHaveText('Add');
     // The insert button starts disabled — nothing pasted yet.
     await expect(page.locator('.howto-insert')).toBeDisabled();
     // The empty-pool load error must not steal the screen (the how-to IS
     // the empty state).
     await expect(page.locator('.overlay.show')).toHaveCount(0);
-  });
-
-  test('tiles and how-to trade places with the pools', async ({ page }) => {
-    await page.goto('/');
-    await waitForStartScreen(page);
-    await expect(page.locator('.howto-card')).toBeVisible();
-
-    // A pool gets filled → reload → the app is usable again: tiles back,
-    // no error overlay covering the start screen.
-    await injectPool(page, {
-      family: 'geschenke',
-      feature: '',
-      key: 'anna',
-      items: [{ name: 'Kerze' }],
-      extraSections: { meta: { name: 'Anna' } },
-    });
-    await page.reload();
-    await waitForStartScreen(page);
-    await expect(page.locator('.howto-card')).toHaveCount(0);
-    await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('.overlay.show')).toHaveCount(0);
-
-    // Every pool emptied again → reload → the how-to card is back: the
-    // condition is derived from the real pools, not a stale flag (D73).
-    await clearPools(page);
-    await page.reload();
-    await waitForStartScreen(page);
-    await expect(page.locator('.howto-card')).toBeVisible();
-    await expect(page.locator('.mode-option')).toHaveCount(0);
-  });
-
-  test('emptying every pool returns the app to the first-visit how-to', async ({ page }) => {
-    // Boot first so the database exists, give the app a pool (the fresh
-    // start is the how-to card — D73), then wipe every family's pools.
-    // Moved here from agent-management.spec (E2E split): it shapes the
-    // browser database directly and tests no management endpoint.
-    await page.goto('/');
-    await waitForStartScreen(page);
-    await injectPool(page, {
-      family: 'geschenke',
-      feature: '',
-      key: 'oma',
-      items: [{ name: 'Kerze' }],
-      extraSections: { meta: { name: 'Oma' } },
-    });
-    await page.goto('/');
-    await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
-    await clearPools(page);
-    await page.goto('/');
-    // Every pool is empty → the start screen shows the how-to card (§2.5).
-    await expect(page.locator('.howto-card')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('.mode-option')).toHaveCount(0);
-  });
-
-  test("the start card's JSON field fills the app and lands on the imported pool", async ({
-    page,
-  }) => {
-    await page.goto('/');
-    await waitForStartScreen(page);
-    await expect(page.locator('.howto-card')).toBeVisible();
-
-    // A contract-3 payload imports inline and lands live (design §4.3): the
-    // start screen dismisses and the imported pool is on screen — no reload,
-    // no modal.
-    await page.locator('.howto-json-input').fill(
-      JSON.stringify({
-        contract: 3,
-        family: 'geschenke',
-        key: 'anna',
-        items: [
-          { id: 'kerze', name: 'Kerze' },
-          { id: 'tasse', name: 'Tasse' },
-        ],
-      }),
-    );
-    await expect(page.locator('.howto-insert')).toBeEnabled();
-    await page.locator('.howto-insert').click();
-
-    await expect(page.locator('.mode-select')).toHaveClass(/dismissed/);
-    await expect(page.locator('.card.top .card-name')).toHaveText('Kerze');
-    await expect(page.locator('.progress-label')).toContainText('/ 2');
-    await expect(page.locator('.overlay.show')).toHaveCount(0);
-  });
-
-  test('an invalid payload keeps the start card and reports inline', async ({ page }) => {
-    await page.goto('/');
-    await waitForStartScreen(page);
-    await expect(page.locator('.howto-card')).toBeVisible();
-
-    await page.locator('.howto-json-input').fill('this is not a payload');
-    await page.locator('.howto-insert').click();
-
-    // The card stays (the import was rejected) and the error reports inline
-    // in the persistent live region; the pasted text is kept for fixing.
-    await expect(page.locator('.howto-card')).toBeVisible();
-    await expect(page.locator('.howto-result')).toHaveClass(/error/);
-    await expect(page.locator('.howto-result')).toHaveText(
-      'Could not find readable JSON in this paste.',
-    );
-    await expect(page.locator('.howto-json-input')).toHaveValue('this is not a payload');
-    await expect(page.locator('.mode-select')).not.toHaveClass(/dismissed/);
   });
 
   test('the copy-instructions button copies the agent guide', async ({ page, context }) => {
@@ -161,44 +64,123 @@ test.describe('First-visit how-to', () => {
     await page.locator('.howto-copy-instructions').click();
     await expect(page.locator('.toast.show')).toContainText('Instructions copied');
 
-    // The copied text is the agent guide (the /agent.md content).
+    // The copied text is the agent guide (the /agent.md content) — the
+    // discovery channel (D69) made one click.
     const copied = await readClipboard(page);
     expect(copied).toContain('swipe-anything');
     expect(copied).toContain('contract');
   });
 
-  test('a broken default category must not block the start screen', async ({ page }) => {
-    // The default category (mtg-cards) carries no pool while geschenke is
-    // healthy: the boot load of the default category fails ("No deck
-    // loaded yet" — the IDB counterpart of a corrupt server file), but
-    // the start screen must survive and the healthy family be reachable.
+  test("the start card's JSON field fills the app live and dismisses the screen", async ({
+    page,
+  }) => {
     await page.goto('/');
     await waitForStartScreen(page);
-    await injectPool(page, {
-      family: 'geschenke',
-      feature: '',
-      key: 'oma',
-      items: [{ name: 'Kerze' }],
-      extraSections: { meta: { name: 'Oma' } },
-    });
-    await page.reload();
-    await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator('.overlay.show')).toHaveCount(0);
+    await expect(page.locator('.howto-card')).toBeVisible();
 
-    // Premise, proven app-side: the MTG pool really is empty — picking the
-    // MTG tile surfaces the boot error ("No deck loaded yet"). Without this
-    // a silently no-op family filter would let the test pass vacuously.
-    await page.locator('.mode-option[data-category="mtg-cards"]').click();
-    await expect(page.locator('.overlay.show')).toContainText('No deck loaded', {
-      timeout: 15_000,
-    });
-    await page.reload();
-    await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
+    // A contract-4 payload imports inline and lands live (design §4.3): the
+    // start screen dismisses and the imported pool is on screen — no
+    // reload, no modal.
+    await page.locator('.howto-json-input').fill(
+      JSON.stringify({
+        contract: 4,
+        key: 'scifi-night',
+        items: [{ name: 'Dune' }, { name: 'Arrival' }, { name: 'Solaris' }],
+      }),
+    );
+    await expect(page.locator('.howto-insert')).toBeEnabled();
+    await page.locator('.howto-insert').click();
 
-    // Pick Geschenke → the app loads and swipes.
-    await page.locator('.mode-option[data-category="geschenke"]').click();
     await expect(page.locator('.mode-select')).toHaveClass(/dismissed/);
-    await expect(page.locator('.card.top .card-name')).toBeVisible();
+    await expect(page.locator('.card.top .card-name')).toHaveText('Dune');
+    await expect(page.locator('.progress-label')).toHaveText('0 / 3 items');
     await expect(page.locator('.overlay.show')).toHaveCount(0);
+  });
+
+  test('an invalid payload keeps the start card and reports inline', async ({ page }) => {
+    await page.goto('/');
+    await waitForStartScreen(page);
+    await expect(page.locator('.howto-card')).toBeVisible();
+
+    const input = page.locator('.howto-json-input');
+    const result = page.locator('.howto-result');
+
+    // No JSON at all.
+    await input.fill('this is not a payload');
+    await page.locator('.howto-insert').click();
+
+    // The card stays (the import was rejected) and the error reports inline
+    // in the persistent live region; the pasted text is kept for fixing.
+    await expect(result).toHaveClass(/error/);
+    await expect(result).toHaveText('Could not find readable JSON in this paste.');
+    await expect(input).toHaveValue('this is not a payload');
+
+    // A stale contract-3 payload (family/feature relics) is rejected as a
+    // payload error — the documented remedy is re-fetching the guide.
+    await input.fill(
+      JSON.stringify({ contract: 3, family: 'geschenke', key: 'legacy', items: [] }),
+    );
+    await page.locator('.howto-insert').click();
+    await expect(result).toHaveText('This is not a valid contract-4 import payload.');
+
+    // The screen never dismisses on a rejected paste.
+    await expect(page.locator('.mode-select')).not.toHaveClass(/dismissed/);
+    await expect(page.locator('.howto-card')).toBeVisible();
+  });
+
+  test('a no-op payload (contract 4, empty items) keeps the card', async ({ page }) => {
+    await page.goto('/');
+    await waitForStartScreen(page);
+
+    // An empty items array is a legal contract-4 payload — nothing to add,
+    // so the first-visit flag stays true and the card survives; the inline
+    // result reports the zero counts (REQUIREMENTS §2 item 5).
+    await page.locator('.howto-json-input').fill(
+      JSON.stringify({ contract: 4, key: 'noop-probe', items: [] }),
+    );
+    await page.locator('.howto-insert').click();
+
+    await expect(page.locator('.howto-result')).toHaveText('Added: 0');
+    await expect(page.locator('.howto-result')).not.toHaveClass(/error/);
+    await expect(page.locator('.mode-select')).not.toHaveClass(/dismissed/);
+    await expect(page.locator('.howto-card')).toBeVisible();
+  });
+
+  test('filling a pool and emptying it again returns to the how-to', async ({ page }) => {
+    // Boot first so the database exists, give the app a pool, then wipe
+    // every pool again: the how-to condition is derived from the real
+    // pools, not a stale flag (design §4.3).
+    await page.goto('/');
+    await waitForStartScreen(page);
+    await injectPool(page, { key: 'anna', items: [{ name: 'Kerze' }] });
+    await page.reload();
+    // Data exists → the start screen dismisses itself (N2) and the app is
+    // usable without any tile click.
+    await expect(page.locator('.mode-select')).toBeHidden({ timeout: 15_000 });
+    await expect(page.locator('.card.top .card-name')).toHaveText('Kerze');
+
+    // Every pool emptied again → reload → the how-to card is back.
+    await clearPools(page);
+    await page.reload();
+    await waitForStartScreen(page);
+    await expect(page.locator('.howto-card')).toBeVisible();
+    await expect(page.locator('.overlay.show')).toHaveCount(0);
+  });
+
+  test.describe('Locale independence (D89)', () => {
+    test.use({ locale: 'de-DE' });
+
+    test('a German browser still gets the English card', async ({ page }) => {
+      // The family string tables are gone with the families (R7): one
+      // English table feeds every surface — the browser language no longer
+      // shapes the start card.
+      await page.goto('/');
+      await waitForStartScreen(page);
+      await expect(page.locator('.howto-card h2')).toHaveText('Nothing to swipe yet');
+      await expect(page.locator('.howto-copy-instructions')).toHaveText(
+        'Copy instructions for the agent',
+      );
+      await expect(page.locator('.howto-insert')).toHaveText('Add');
+    });
   });
 });

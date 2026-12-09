@@ -1,8 +1,12 @@
 /**
- * E2E tests — the Agenten-Brief button (REQUIREMENTS.md §3 item 15,
+ * E2E tests — the agent brief button (REQUIREMENTS.md §3 item 15,
  * §6 item 5): the topbar read-back entry next to the paste button.
- * One click copies the active key's self-contained contract-3 document
+ * One click copies the active key's self-contained contract-4 document
  * to the clipboard; the privacy note (D59) lives in the button title.
+ *
+ * R7 (D60): the family/feature fields and the deck/given dedup basis are
+ * GONE — the brief is {contract, key, groupContext, instructions,
+ * unswiped, swiped, liked, disliked} and nothing else.
  *
  * The clipboard assertions follow copy.spec: Chromium reads the real
  * clipboard (granted), WebKit captures the app's writeText via the hook.
@@ -10,32 +14,24 @@
 
 import { test, expect } from '@playwright/test';
 import { StagePage } from './pages/stage.page';
-import { openApp, readClipboard, grantClipboard, installClipboardHook, waitForStartScreen } from './helpers';
-
-const DECK = 'https://archidekt.com/decks/test-deck';
-
-/** The mtg top-level schema order (§6 item 5) — geschenke swaps deck→given. */
-function schemaOrder(basisKey: 'deck' | 'given'): string[] {
-  return [
-    'contract',
-    'family',
-    'feature',
-    'key',
-    'groupContext',
-    'instructions',
-    'unswiped',
-    'swiped',
-    'liked',
-    'disliked',
-    basisKey,
-  ];
-}
+import {
+  openApp,
+  readClipboard,
+  grantClipboard,
+  installClipboardHook,
+  injectPool,
+  waitForStartScreen,
+} from './helpers';
 
 test.describe('Agent brief button', () => {
-  test('mtg: the brief carries the live swipe state and the full schema', async ({ page, context }) => {
+  test('the brief carries the live swipe state and the contract-4 schema', async ({
+    page,
+    context,
+  }) => {
     await grantClipboard(context);
+    // WebKit has no clipboard-read permission — capture the app's writes.
     if (test.info().project.name === 'webkit') await installClipboardHook(page);
-    await openApp(page, 'mtg-cards');
+    await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives
 
     const briefBtn = page.locator('[data-brief]');
     // Next to the paste entry (D65), with the privacy note as title (D59).
@@ -48,72 +44,83 @@ test.describe('Agent brief button', () => {
     // of §6 item 5), the button settles once the fly-offs are done.
     const stage = new StagePage(page);
     await stage.like();
-    await expect(stage.progressLabel).toHaveText('1 / 8 cards');
+    await expect(stage.progressLabel).toHaveText('1 / 3 items');
+    await expect(stage.nopeButton).toBeEnabled(); // the fly-off settled
     await stage.nope();
-    await expect(stage.progressLabel).toHaveText('2 / 8 cards');
+    await expect(stage.progressLabel).toHaveText('2 / 3 items');
     await expect(briefBtn).toBeEnabled();
 
     await briefBtn.click();
+    await expect(page.locator('.toast.show')).toHaveText(
+      'Brief copied — group context + swipe state are in the clipboard',
+    );
+
+    const brief = JSON.parse(await readClipboard(page));
+    // The contract-4 field order (brief.ts) — nothing else rides along.
+    expect(Object.keys(brief)).toEqual([
+      'contract',
+      'key',
+      'groupContext',
+      'instructions',
+      'unswiped',
+      'swiped',
+      'liked',
+      'disliked',
+    ]);
+    expect(brief.contract).toBe(4);
+    expect(brief.key).toBe('movie-nights');
+    expect(brief.groupContext).toBe('Movie night with Leo'); // the fixture note
+    // The full agent guide rides along — self-contained for the agent.
+    expect(brief.instructions).toContain('contract 4');
+    // Like Interstellar, nope Whiplash — Past Lives waits.
+    expect(brief.liked).toEqual([{ name: 'Interstellar', description: 'Sci-Fi, 169 min' }]);
+    expect(brief.disliked).toEqual([{ name: 'Whiplash', description: 'Jazz-Drama, 106 min' }]);
+    expect(brief.swiped).toEqual([
+      { name: 'Interstellar', description: 'Sci-Fi, 169 min' },
+      { name: 'Whiplash', description: 'Jazz-Drama, 106 min' },
+    ]);
+    expect(brief.unswiped).toEqual([{ name: 'Past Lives', description: 'Drama, 105 min' }]);
+    // Contract-4 (D60): no family/feature relics, no basis lists, no meta.
+    expect(brief.family).toBeUndefined();
+    expect(brief.feature).toBeUndefined();
+    expect(brief.deck).toBeUndefined();
+    expect(brief.given).toBeUndefined();
+    expect(brief.meta).toBeUndefined();
+  });
+
+  test('groupContext is null when the group carries no note', async ({ page, context }) => {
+    await grantClipboard(context);
+    if (test.info().project.name === 'webkit') await installClipboardHook(page);
+    await openApp(page);
+
+    // A second group WITHOUT a note: the injection writes the pool only
+    // (groupContext stays unset for the key).
+    await injectPool(page, {
+      key: 'no-note',
+      items: [{ name: 'Solo', description: 'Keine Notiz' }],
+    });
+    await page.reload();
+    // Data exists → the start screen dismisses itself; three candidates now.
+    await expect(page.locator('.mode-select')).toBeHidden({ timeout: 15_000 });
+    await expect(page.locator('.progress-label')).toHaveText(/\/ [1-9]/, { timeout: 15_000 });
+    await page.locator('.picker-btn').click();
+    await page.locator('.picker-menu-item').filter({ hasText: 'no-note' }).first().click();
+    await expect(page.locator('.picker-btn .picker-btn-name')).toHaveText('no-note');
+
+    await page.locator('[data-brief]').click();
     await expect(page.locator('.toast.show')).toContainText('Brief copied');
 
     const brief = JSON.parse(await readClipboard(page));
-    expect(Object.keys(brief)).toEqual(schemaOrder('deck'));
-    expect(brief.contract).toBe(3);
-    expect(brief.family).toBe('mtg');
-    expect(brief.feature).toBe('cards');
-    expect(brief.key).toBe(DECK);
-    expect(brief.groupContext).toBeNull(); // no note stored for the fixture key
-    expect(typeof brief.instructions).toBe('string');
-    expect(brief.instructions.length).toBeGreaterThan(1000);
-    // Like Sol Ring, nope Counterspell — the rest waits.
-    expect(brief.liked).toEqual(['Sol Ring']);
-    expect(brief.disliked).toEqual(['Counterspell']);
-    expect(brief.swiped).toEqual(['Sol Ring', 'Counterspell']);
-    expect(brief.unswiped).toEqual([
-      'Lightning Bolt',
-      'Birds of Paradise',
-      'Thought Erasure',
-      'Path to Exile',
-      'Rhystic Study',
-      'Swords to Plowshares',
-    ]);
-    expect(brief.deck).toEqual(['Mountain', 'Forest', 'Island', 'Plains', 'Swamp']);
-    // Privacy (D59): no meta anywhere in the top-level schema.
-    expect(brief.meta).toBeUndefined();
-    expect(brief.budget).toBeUndefined();
-    // The dedup basis is exclusive — an mtg brief never carries `given`.
-    expect(brief.given).toBeUndefined();
-  });
-
-  test('geschenke: the brief copies unswiped with feature null and the given list', async ({ page, context }) => {
-    await grantClipboard(context);
-    if (test.info().project.name === 'webkit') await installClipboardHook(page);
-    await openApp(page, 'geschenke');
-
-    await page.locator('[data-brief]').click();
-    await expect(page.locator('.toast.show')).toContainText('Brief kopiert');
-
-    const brief = JSON.parse(await readClipboard(page));
-    expect(Object.keys(brief)).toEqual(schemaOrder('given'));
-    expect(brief.family).toBe('geschenke');
-    expect(brief.feature).toBeNull(); // the family has no knob
-    expect(brief.key).toBe('oma-erika');
-    expect(brief.groupContext).toBeNull();
-    expect(brief.unswiped).toEqual([
-      { name: 'Puzzle', description: '1000 Teile, Landschaft' },
-      { name: 'Wolldecke', description: 'Handgemacht, warm' },
-      { name: 'Grüner Tee', description: 'Lossen Blatttee' },
-      { name: 'Fotobuch', description: 'Familiendie 2026' },
-    ]);
+    expect(brief.key).toBe('no-note');
+    expect(brief.groupContext).toBeNull(); // no note stored for the key
+    expect(brief.unswiped).toEqual([{ name: 'Solo', description: 'Keine Notiz' }]);
     expect(brief.swiped).toEqual([]);
     expect(brief.liked).toEqual([]);
     expect(brief.disliked).toEqual([]);
-    expect(brief.given).toEqual([{ name: 'Buch' }]);
-    expect(brief.deck).toBeUndefined(); // never both basis keys
   });
 
   test('the start screen carries no brief button (no active key)', async ({ page }) => {
-    // Fresh context → the how-to card (D73/D64); without a key there is
+    // Fresh context → the how-to card (D73); without a key there is
     // no brief to copy, so the topbar shows no entry (§3 item 15).
     await page.goto('/');
     await waitForStartScreen(page);

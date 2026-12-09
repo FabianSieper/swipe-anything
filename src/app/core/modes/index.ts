@@ -1,17 +1,6 @@
 /**
- * Mode registry — all available swipe modes.
+ * Mode registry — R7 (D86): ONE generic mode. The family variants (mtg,
+ * geschenke) are gone; the data layer uses `genericMode` directly.
  */
 
-import type { ModeDefinition } from '../model/item';
-import { mtgMode } from './mtg';
-import { geschenkeMode } from './geschenke';
-
-/**
- * The known mode ids (typed literal union, not a bare string).
- */
-export type ModeId = 'mtg' | 'geschenke';
-
-export const MODES: Record<ModeId, ModeDefinition> = {
-  mtg: mtgMode,
-  geschenke: geschenkeMode,
-};
+export { genericMode } from './generic';

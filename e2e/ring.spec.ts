@@ -47,12 +47,13 @@ test.describe('Cursor ring', () => {
   test('the flat ring rides the empty state card', async ({ page }) => {
     await openApp(page);
 
-    // Swipe through the whole fixture pool until the empty state shows.
+    // Swipe through the whole fixture pool until the empty state shows
+    // (the default active group «movie-nights» carries 3 items; R7 unit).
     const stage = new StagePage(page);
-    for (let i = 1; i <= 8; i++) {
+    for (let i = 1; i <= 3; i++) {
       await page.keyboard.press('ArrowRight');
-      await expect(stage.progressLabel).toHaveText(`${i} / 8 cards`, { timeout: 5_000 });
-      if (i < 8) await expect(stage.undoButton).toBeEnabled({ timeout: 5_000 });
+      await expect(stage.progressLabel).toHaveText(`${i} / 3 items`, { timeout: 5_000 });
+      if (i < 3) await expect(stage.undoButton).toBeEnabled({ timeout: 5_000 });
     }
     const empty = page.locator('.empty');
     await expect(empty).toBeVisible();

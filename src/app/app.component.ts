@@ -17,7 +17,6 @@ import {
   OnInit,
   ViewChild,
   computed,
-  effect,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService } from './data/data.service';
@@ -48,7 +47,7 @@ import { isRingSurface } from './ui/ring-surfaces';
     DataModalComponent,
   ],
   template: `
-    <div class="app-shell" [attr.data-category]="data.category()">
+    <div class="app-shell">
       <canvas #bgCanvas class="bg-canvas" aria-hidden="true"></canvas>
       <div class="vignette" aria-hidden="true"></div>
 
@@ -81,8 +80,8 @@ import { isRingSurface } from './ui/ring-surfaces';
       @if (error(); as e) {
         @if (ui.modeSelectDismissed()) {
           <!-- The start screen survives boot errors (REQUIREMENTS §2): while
-               mode-select is up it owns the session, so a broken default
-               category must not block reaching a healthy one. The overlay
+               mode-select is up it owns the session, so a broken remembered
+               group must not block reaching a healthy one. The overlay
                only appears once the user is actually in the app. -->
           <div class="overlay show" role="alertdialog" aria-modal="true">
             <div class="overlay-card">
@@ -117,31 +116,27 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   /** The zoom host is inert only while the start dialog covers it. */
   readonly zoomHostInert = computed(() => !this.ui.modeSelectDismissed());
 
-  private readonly modeEffect: ReturnType<typeof effect>;
-
   constructor(
     public readonly data: DataService,
     public readonly ui: UiService,
     private readonly scene: SceneService
   ) {
-    // Keep the document chrome (title / lang / favicon) in sync with the mode.
-    this.modeEffect = effect(() => {
-      const strings = this.data.strings();
-      document.title = 'swipe-anything · ' + strings.title;
-      document.documentElement.lang = strings.lang;
-      const glyph = encodeURIComponent(strings.emoji);
-      const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-      if (link) {
-        link.href =
-          "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>" +
-          glyph +
-          '</text></svg>';
-      }
-    });
+    // Document chrome (R7, D89): the app is English-only with one static
+    // identity — title «swipe-anything», lang en, the 🃏 favicon stays.
+    document.title = 'swipe-anything';
+    document.documentElement.lang = 'en';
+    const glyph = encodeURIComponent('🃏');
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (link) {
+      link.href =
+        "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>" +
+        glyph +
+        '</text></svg>';
+    }
   }
 
   ngOnInit(): void {
-    // Load the persisted category's data immediately (REQUIREMENTS.md §2).
+    // Load the remembered group's data immediately (REQUIREMENTS.md §2).
     void this.data.load();
     // One-shot: flags the how-to state when no pool has data (§2).
     void this.data.checkFirstVisit();
@@ -154,7 +149,6 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.scene.detach();
-    this.modeEffect.destroy();
   }
 
   /* ── pointer → custom cursor ────────────────────────────────── */
@@ -184,12 +178,11 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
   onKeydown(event: KeyboardEvent): void {
     // The start-up mode-select screen owns the keyboard (it is a modal dialog).
     if (!this.ui.modeSelectDismissed()) return;
-    // The picker / category menus own their keys while open, and the paste
-    // and data modals own the keyboard while shown (typing must not swipe;
-    // arrows must not decide behind the inert shell).
+    // The picker menu owns its keys while open, and the paste and data
+    // modals own the keyboard while shown (typing must not swipe; arrows
+    // must not decide behind the inert shell).
     if (
       this.ui.pickerMenuOpen() ||
-      this.ui.categoryMenuOpen() ||
       this.ui.pasteModalOpen() ||
       this.ui.dataModalOpen()
     )

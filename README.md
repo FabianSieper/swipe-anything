@@ -1,7 +1,7 @@
 # swipe-anything
 
-An interactive "Tinder" for suggestions — Magic cards, commanders and gift
-ideas — in one app. One item at a time: like or reject. Swiped items land in
+An interactive "Tinder" for **anything you can name** — suggestions, ideas,
+lists — in one app. One item at a time: like or reject. Swiped items land in
 the block-list (already suggested); liked items additionally land in the saved
 list. Both lists are persisted in the browser's IndexedDB — browser-only;
 the server is purely static (R5): it serves the built app and nothing else.
@@ -11,17 +11,12 @@ and a **Three.js** stage: a calm stone-and-copper card-gallery world —
 monoliths standing in cursor-reactive water, horizon mountains, a copper sun —
 rendered behind a thin, floating UI with themed line icons.
 
-The app is **category-driven**: a registry (`src/app/data/categories.ts`)
-defines what can be swiped. Three categories ship today:
-
-- **🃏 MTG Cards** — card suggestions for your Commander decks (keyed by
-  Archidekt link). English UI.
-- **👑 MTG Commanders** — commander suggestions, same data layer. English UI.
-- **🎁 Geschenke** — gift ideas for a person (keyed by person slug). German UI.
-
-Modes are distinguished by emoji + name, never by separate colour schemes.
-Adding a category means one registry entry plus an adapter/strings family —
-swipe mechanics, drag/zoom/tilt, panels, picker and the 3D stage are shared.
+The app is **generic** (R7, D86): one item model for every topic — no card
+families, no gift categories. Content is organized in **groups**: a free-form
+key (a person slug, a topic, a URL) with its pool and an optional one-line
+note. Items are objects — `name` plus the optional `id`, `description`,
+`image`, `tags` and `price` — filled through a JSON payload your AI agent
+produces. The whole app speaks **English** (D89).
 
 **Behavioral ground truth:** [`REQUIREMENTS.md`](REQUIREMENTS.md) documents
 every user flow and functional requirement. Agents working in this repo follow
@@ -55,6 +50,12 @@ of its own (R7 Phase A, D88).
 > fixtures + runtime state) went with the legacy server; the record
 > shapes are documented in REQUIREMENTS §4.
 
+**R7 empties existing browser data (D90/N12).** The generic group space
+replaced the family-shaped sections (MTG decks, gift persons, deck/given/
+meta lists); they do not map onto it, so the database upgrade clears every
+old record instead of migrating. Updating the app is a deliberate fresh
+start: fill the app again through your agent afterwards.
+
 **Know the loss paths (D4).** IndexedDB is the only storage — clearing
 browser data is definitive data loss: site-data deletion, eviction under
 storage pressure, a "delete cookies and site data when you close all
@@ -65,46 +66,36 @@ endpoint with R5 — and the brief button is a read-back for your agent,
 not a restore (D17). There is no automatic sync — copy/paste is manual
 (REQUIREMENTS §7). Deleting is permanent — no undo (REQUIREMENTS §3.16).
 
-## MTG workflow
+## Workflow
 
 There are no files to fill anymore — **you fill the app through your AI
-agent** (contract 3, documented in [`agent.md`](agent.md)):
+agent** (contract 4, documented in [`agent.md`](agent.md)):
 
-1. `npm run build && node serve.mjs` — then open the app.
-2. Describe the deck to your agent (the Archidekt URL + what you want to
-   swipe, e.g. "100 new cards for my Modern deck"). The
-   [`mtg-tinder-suggestions`](.agents/skills/mtg-tinder-suggestions/SKILL.md)
-   skill (plus the mode skills `ultra-fit` / `unknown` / `wow`) tells the
-   agent how to pick.
-3. The agent produces a JSON payload; paste it into the app — topbar
-   paste button, or the start card's field while the app is empty. The
-   cards land live, no reload.
+1. `npm run build && node serve.mjs` — then open the app. A fresh browser
+   shows the how-to card.
+2. Describe what you want to swipe to your agent ("movie night ideas for
+   two", "gifts for my aunt Erika, birthday, max 30 €"). The
+   [`geschenke-tinder-suggestions`](.agents/skills/geschenke-tinder-suggestions/SKILL.md)
+   and [`mtg-tinder-suggestions`](.agents/skills/mtg-tinder-suggestions/SKILL.md)
+   skills show agents how to shape topic-specific suggestions — the app
+   itself is topic-free.
+3. The agent produces a JSON payload (`{"contract": 4, "key": …,
+   "items": […]}`); paste it into the app — the start card's field while
+   the app is empty, or the topbar paste button once a group exists. The
+   items land live, no reload.
 4. Repeat with a fresh payload whenever the pool runs dry. To hand the
    agent the current state (what you swiped/liked), use the topbar
    **brief button** — it copies a self-contained JSON document.
 
-All decks coexist in the browser database, keyed by their Archidekt URL.
-
-## Geschenke workflow
-
-Same shape as MTG, German UI:
-
-1. Describe the person to your agent (name, occasion, interests, budget
-   — and what the person already received; the app never receives that
-   list). The
-   [`geschenke-tinder-suggestions`](.agents/skills/geschenke-tinder-suggestions/SKILL.md)
-   skill tells the agent how to pick.
-2. Paste the payload the agent produces — a new person key auto-registers
-   with the first import.
-3. Refills: hand the agent the brief (topbar brief button) so it
-   orients on what the person liked.
+All groups coexist in the browser database, keyed by their `key`; the
+picker (topbar) switches between them when more than one carries data.
 
 ## Build & test
 
 ```bash
 npm run build                    # Angular production build → dist/
 npm run typecheck                # tsc strict
-npm test                         # Vitest unit tests (core + data layers)
+npm test                         # Vitest unit tests (core + data + i18n layers)
 npm run test:e2e                 # Playwright e2e (Chromium + WebKit, parallel)
 ```
 
@@ -123,23 +114,26 @@ never boots into a silently broken state. First run on a new machine:
 swipe-anything/
 ├── src/app/
 │   ├── core/              # Pure logic (no DOM, no fetch) — the unit-tested seam
-│   │   ├── model/         #   SwipeItem / SwipeSession types
-│   │   ├── modes/         #   Registry-driven category adapters (normalize, bookkeeping, copy format)
-│   │   ├── pool.ts        #   Pool construction (current − deck/given − suggested)
+│   │   ├── model/         #   SwipeItem (the generic D86 object) / SwipeSession types
+│   │   ├── modes/         #   The single generic mode (normalize, bookkeeping, copy format)
+│   │   ├── names.ts       #   Name/identity helpers (itemIdentity — the dedup key)
+│   │   ├── pool.ts        #   Pool construction (current − suggested, by identity)
 │   │   └── session.ts     #   Swipe session (current/undo, decision bookkeeping)
-│   ├── data/              # Adapters, paste import (contract 3), brief, db (IndexedDB), DataService (signals)
+│   ├── data/              # Generic adapter, paste import (contract 4), brief,
+│   │                      #   db (IndexedDB, app|groups| namespace), delete core,
+│   │                      #   storage (swipe-group), DataService (signals)
 │   ├── scene/             # Three.js stage: gallery monoliths, cursor water + card mirror,
 │   │                      #   horizon mountains, sun, sky, motes, post pipeline (grain/aberration/vignette),
 │   │                      #   cursor ring, SceneService (rAF loop, pointer, lifecycle)
 │   ├── ui/                # Standalone components: topbar, stage, panels, picker, preview, zoom,
 │   │                      #   mode-select, paste-modal, data-modal, gate-card + UiService + SoundService
 │   │                      #   (hover tick) + line-icon set
-│   ├── i18n/              # Per-family strings (mtg: en, geschenke: de)
+│   ├── i18n/              # The single English string table (D89)
 │   └── app.component.ts   # Root shell: canvas binding, custom cursor, keyboard, toast/hint/error
-├── agent.md               # The agent guide (SSOT) — served at /agent.md, embedded in every brief
+├── agent.md               # The agent guide (SSOT, contract 4) — served at /agent.md, embedded in every brief
 ├── tools/                 # Prebuild: agent-instructions generator (agent.md → TS constant)
 ├── serve.mjs              # Local static server: serves dist/ (R5 — no API)
-├── test/                  # Vitest unit tests (core/, data/)
+├── test/                  # Vitest unit tests (core/, data/, i18n/)
 ├── e2e/                   # Playwright specs + page objects
 ├── REQUIREMENTS.md        # Behavioral ground truth — keep it up to date!
 └── .agents/skills/        # Repo skills: repo-work, codebase-architect, LLM-fill skills
@@ -147,36 +141,34 @@ swipe-anything/
 
 ## Data flow
 
-1. **Fill**: an agent produces a contract-3 payload (`agent.md`); the
-   user pastes it — the app validates, merges append-only (dedup by
-   `id`/name against the unswiped list) and reveals it live, no reload
-   (REQUIREMENTS §6 item 4). A new key auto-registers with the first
-   landing import.
+1. **Fill**: an agent produces a contract-4 payload (`agent.md`); the
+   user pastes it — the app validates, merges append-only (dedup by item
+   identity — `id`, name fallback — against the unswiped list) and reveals
+   it live, no reload (REQUIREMENTS §6 item 4). A new key registers with
+   the first landing import.
 2. **Swipe** (like/nope): the item leaves `current`, enters `suggested`
    — when liked, additionally `liked`. The sections persist in one
    IndexedDB transaction (REQUIREMENTS §3.3).
-3. **Pool**: the unswiped list = `current − deck/given − suggested`. The
-   dedup basis (`deck`/`given`) rides in the browser database but the
-   app never receives it — payloads carrying it are rejected (D60); the
-   agent carries that exclusion itself.
+3. **Pool**: the unswiped list = `current − suggested` (liked items stay
+   in suggested, so both are covered). Exclusion matches by item identity
+   (D86). The agent tracks its own exclusions from the brief's lists —
+   there is no deck/given dedup basis anymore (D60 supersession).
 4. **Undo**: the item is transferred back into `current` and removed from
    `suggested` (and `liked`).
 5. **Read-back**: the topbar brief button copies a self-contained JSON
    document — the four swipe lists + groupContext + the full agent
    guide — for the user's agent (REQUIREMENTS §6 item 5).
 6. **Item images**: an item may carry a direct image URL — stage, zoom and
-   the panel hover-preview render it; items without one show the fallback
-   face. There is no external card-data lookup (R7 Phase A, D88 — the
-   Scryfall integration is gone); agents deliver images through the paste
-   contract.
-7. **Copy**: at the end (or anytime via the panel), the button copies the liked
-   items — MTG as `1x <card name>` per line (paste-able into the Archidekt
-   import text area), Geschenke as `- <gift name>` markdown bullets. With an
-   `execCommand` fallback for non-secure contexts.
-8. **Delete** (topbar data icon): delete the current group, wipe a whole
-   category family, reset a group's progress, or wipe everything — every
-   option behind its own confirmation, deletes are permanent (REQUIREMENTS
-   §3.16).
+   the panel hover-preview render it; items without one (or with a broken
+   URL) show the 🃏 fallback face. There is no external card-data lookup
+   (R7 Phase A, D88 — the Scryfall integration is gone); agents deliver
+   images through the paste contract.
+7. **Copy**: at the end (or anytime via the panel), the button copies the
+   list — D91 format: one bare `<name>` per line. With an `execCommand`
+   fallback for non-secure contexts.
+8. **Delete** (topbar data icon): delete the current group, reset its
+   progress, or wipe everything — every option behind its own
+   confirmation, deletes are permanent (REQUIREMENTS §3.16).
 
 ## Keyboard
 
@@ -185,7 +177,7 @@ swipe-anything/
 | `←` / `→` | decide (reject / like) |
 | `Space` | zoom the current card |
 | `←` / `→` (while zoomed) | decide while zoomed |
-| `Escape` | close zoom / panels / picker / hover preview / error overlay / paste & data dialogs / category menu |
+| `Escape` | close zoom / panels / picker / hover preview / error overlay / paste & data dialogs |
 
 ## Deployment (Raspberry Pi)
 
@@ -209,6 +201,9 @@ task run        # build (first run) + start app and tunnel
 - The container is stateless (R5): all app data is browser-local
   (IndexedDB); the server only serves static files and all
   rendering/animation happens in the browser, so the Pi stays idle.
+- **R7 update note:** deploying R7 empties every visitor's browser data
+  (D90/N12 — the fresh-start upgrade clears the old family-shaped
+  records). Nothing to do on the Pi beyond the usual pull + rebuild.
 
 ## Development
 

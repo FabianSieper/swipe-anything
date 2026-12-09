@@ -1,22 +1,30 @@
 /**
  * Core item types for the swipe app.
  *
- * An item is either a plain string (card name) or an object with a name field.
- * This allows the app to work with both simple string lists and rich object data.
+ * R7 (D86): a swipe item is a plain OBJECT — `name` plus the optional rich
+ * fields. The former string form (MTG card names) and the family split are
+ * gone: one generic item model, one field whitelist (id/name/description/
+ * image/tags/price), the data layer strips anything else.
  */
 
 /**
- * A swipeable item — either a plain string (card name) or an object with name + optional fields.
+ * A swipeable item — the generic D86 object. `name` is the display text;
+ * `id` is the dedup key (falls back to the name). The optional fields are
+ * the exhaustive whitelist — unknown fields never reach this shape.
  */
-export type SwipeItem = string | SwipeItemObject;
-
-/**
- * Object form of a swipeable item (e.g., a gift with description).
- */
-export interface SwipeItemObject {
+export interface SwipeItem {
+  /** Display text (the card / idea name). Required. */
   name: string;
+  /** Dedup key; defaults to the name when absent. */
+  id?: string;
+  /** Free text shown on the card face. */
   description?: string;
-  [key: string]: unknown;
+  /** http(s) image URL (the only image path, D88). */
+  image?: string;
+  /** Up to MAX_IMPORT_TAGS short strings. */
+  tags?: string[];
+  /** Free-form price string (shown in zoom/stage when set, D86). */
+  price?: string;
 }
 
 /**
@@ -53,14 +61,15 @@ export interface SwipeResult {
  * Exclusion sets for building the suggestion pool.
  */
 export interface ExclusionSets {
-  [key: string]: SwipeItem[] | string[] | undefined;
+  [key: string]: SwipeItem[] | undefined;
 }
 
 /**
- * Mode definition — encapsulates normalization, swipe bookkeeping, and copy formatting.
+ * Mode definition — encapsulates normalization, swipe bookkeeping, and copy
+ * formatting. R7 (D86): a single generic mode; the family variants are gone.
  */
 export interface ModeDefinition {
-  /** Normalizes one item to its canonical form (string card name / gift object), or null. */
+  /** Normalizes one item to its canonical form (whitelist strip), or null. */
   normalizeItem(item: SwipeItem): SwipeItem | null;
   itemName(item: SwipeItem): string;
   applySwipe(

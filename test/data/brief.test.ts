@@ -1,23 +1,31 @@
 /**
- * brief.ts + brief-lists.ts — Agenten-Brief unit tests (R2b-1, design §3).
+ * brief.ts + brief-lists.ts — agent brief unit tests (R2b; R7 contract 4).
  *
- * No IndexedDB, no signals: the document shape (schema §3.1), the list
- * formulas (§3.5 — unswiped/swiped/liked/disliked), the dedup basis, the
- * F8 identity-less edge and the contract-3 item projection. The service
- * wiring (context read, clipboard, toasts) lives in data.service.test.ts.
+ * No IndexedDB, no signals: the contract-4 document shape (no family/
+ * feature fields, no deck/given basis — the agent tracks exclusions
+ * itself), the four list formulas (unswiped/swiped/liked/disliked),
+ * identity dedup, the F8 identity-less edges and the contract-4 item
+ * projection through the import normalizer. The service wiring (context
+ * read, clipboard, toasts) lives in data.service.test.ts.
  */
 import { describe, expect, it } from 'vitest';
-import { buildBrief, serializeBrief, type BriefDocument, type BriefInput } from '../../src/app/data/brief';
+import {
+  buildBrief,
+  serializeBrief,
+  type BriefDocument,
+  type BriefInput,
+} from '../../src/app/data/brief';
 import { computeBriefLists } from '../../src/app/data/brief-lists';
 import { AGENT_INSTRUCTIONS } from '../../src/app/data/agent-instructions';
 import { PASTE_CONTRACT } from '../../src/app/data/paste-import';
 import type { SwipeItem } from '../../src/app/core/model/item';
 
-/** The design's field order (§3.1) — the brief is read by humans and agents. */
-const MTG_KEYS = [
+/**
+ * The contract-4 field order — self-identifying fields first, the guide,
+ * then the four swipe lists (the brief is read by humans and agents).
+ */
+const BRIEF_KEYS = [
   'contract',
-  'family',
-  'feature',
   'key',
   'groupContext',
   'instructions',
@@ -25,161 +33,208 @@ const MTG_KEYS = [
   'swiped',
   'liked',
   'disliked',
-  'deck',
 ];
-const GESCHENKE_KEYS = MTG_KEYS.map((k) => (k === 'deck' ? 'given' : k));
 
-function mtgBrief(overrides: Partial<BriefInput> = {}): BriefDocument {
+function brief(overrides: Partial<BriefInput> = {}): BriefDocument {
   return buildBrief({
-    family: 'mtg',
-    feature: 'cards',
-    key: 'https://archidekt.com/decks/1',
+    key: 'oma-erika',
     groupContext: null,
-    current: ['Lightning Bolt'],
+    current: [{ name: 'Wolldecke' }],
     suggested: [],
     liked: [],
-    basis: ['Sol Ring'],
     ...overrides,
   });
 }
 
-describe('buildBrief — document shape (§3.1)', () => {
-  it('is a self-identifying contract-3 document with the full guide', () => {
-    const brief = mtgBrief({ groupContext: 'Commander nights' });
-    expect(brief.contract).toBe(PASTE_CONTRACT);
-    expect(brief.contract).toBe(3);
-    expect(brief.family).toBe('mtg');
-    expect(brief.feature).toBe('cards');
-    expect(brief.key).toBe('https://archidekt.com/decks/1');
-    expect(brief.groupContext).toBe('Commander nights');
+describe('buildBrief — contract-4 document shape', () => {
+  it('is a self-identifying contract-4 document with the full guide', () => {
+    const doc = brief({ groupContext: 'Commander nights' });
+    expect(doc.contract).toBe(PASTE_CONTRACT);
+    expect(doc.contract).toBe(4);
+    expect(doc.key).toBe('oma-erika');
+    expect(doc.groupContext).toBe('Commander nights');
     // The instructions are the SSOT guide itself — nothing truncated.
-    expect(brief.instructions).toBe(AGENT_INSTRUCTIONS);
-    expect(brief.instructions).toContain('contract 3');
+    expect(doc.instructions).toBe(AGENT_INSTRUCTIONS);
+    expect(doc.instructions).toContain('contract 4');
   });
 
-  it('follows the schema field order and carries deck (never given, never meta)', () => {
-    const brief = mtgBrief();
-    expect(Object.keys(brief)).toEqual(MTG_KEYS);
-    expect(brief.deck).toEqual(['Sol Ring']);
-    expect('given' in brief).toBe(false);
-    // D59 privacy: no structured meta anywhere in the document.
-    expect('meta' in brief).toBe(false);
-    expect('budget' in brief).toBe(false);
-  });
-
-  it('geschenke: feature null, given basis, no deck', () => {
-    const brief = buildBrief({
-      family: 'geschenke',
-      feature: null,
-      key: 'oma-erika',
-      groupContext: 'Geburtstag, mag Warmes',
-      current: [{ name: 'Wolldecke' }],
-      suggested: [],
-      liked: [],
-      basis: [{ name: 'Book' }],
-    });
-    expect(Object.keys(brief)).toEqual(GESCHENKE_KEYS);
-    expect(brief.feature).toBeNull();
-    expect(brief.given).toEqual([{ name: 'Book' }]);
-    expect('deck' in brief).toBe(false);
-    expect(brief.groupContext).toBe('Geburtstag, mag Warmes');
+  it('carries exactly the contract-4 keys — no family/feature, no deck/given, no meta', () => {
+    const doc = brief();
+    expect(Object.keys(doc)).toEqual(BRIEF_KEYS);
+    // D60: the family fields and the dedup basis are gone — the agent
+    // tracks exclusions itself from the four lists.
+    expect('family' in doc).toBe(false);
+    expect('feature' in doc).toBe(false);
+    expect('deck' in doc).toBe(false);
+    expect('given' in doc).toBe(false);
+    // D59 privacy: nothing structured rides along beyond the group note.
+    expect('meta' in doc).toBe(false);
+    expect('budget' in doc).toBe(false);
   });
 
   it('keeps groupContext exactly as handed in (null when unset)', () => {
-    expect(mtgBrief().groupContext).toBeNull();
-    expect(mtgBrief({ groupContext: '  ' }).groupContext).toBe('  ');
+    expect(brief().groupContext).toBeNull();
+    expect(brief({ groupContext: '  ' }).groupContext).toBe('  ');
   });
 
-  it('serializes with a 2-space indent and round-trips', () => {
-    const brief = mtgBrief();
-    const text = serializeBrief(brief);
-    expect(text).toContain('\n  "contract": 3');
-    expect(JSON.parse(text)).toEqual(brief);
-  });
-});
-
-describe('computeBriefLists — formulas (§3.5)', () => {
-  it('computes the four lists from the live signals (swipe-2 shape)', () => {
-    // The K1 shape: three current cards, two swiped (one liked, one not).
-    const lists = computeBriefLists({
-      family: 'mtg',
-      current: ['Lightning Bolt', 'Birds of Paradise', 'Counterspell'],
-      suggested: ['Birds of Paradise', 'Counterspell'],
-      liked: ['Counterspell'],
-      basis: ['Sol Ring'],
-    });
-    expect(lists.unswiped).toEqual(['Lightning Bolt']);
-    expect(lists.swiped).toEqual(['Birds of Paradise', 'Counterspell']);
-    expect(lists.liked).toEqual(['Counterspell']);
-    expect(lists.disliked).toEqual(['Birds of Paradise']);
-    expect(lists.basis).toEqual(['Sol Ring']);
-  });
-
-  it('excludes the basis (deck/given) from unswiped but carries it in full', () => {
-    const lists = computeBriefLists({
-      family: 'mtg',
-      current: ['Sol Ring', 'Mountain', 'Lightning Bolt'],
-      suggested: [],
-      liked: [],
-      basis: ['Sol Ring', 'Mountain'],
-    });
-    expect(lists.unswiped).toEqual(['Lightning Bolt']);
-    // The basis is the dedup reference — an unfiltered copy.
-    expect(lists.basis).toEqual(['Sol Ring', 'Mountain']);
-  });
-
-  it('geschenke: the merged live suggested view dedups into swiped', () => {
-    // Live geschenke `suggested` = not-liked + liked (the merged view), so
-    // the union formula must collapse the overlap to one entry.
-    const lists = computeBriefLists({
-      family: 'geschenke',
+  it('carries the computed lists for the same live signals', () => {
+    const doc = brief({
       current: [{ name: 'Puzzle' }],
       suggested: [{ name: 'Candle' }, { name: 'Flowers' }],
       liked: [{ name: 'Flowers' }],
-      basis: [{ name: 'Book' }],
+    });
+    expect(doc.unswiped).toEqual([{ name: 'Puzzle' }]);
+    expect(doc.swiped).toEqual([{ name: 'Candle' }, { name: 'Flowers' }]);
+    expect(doc.liked).toEqual([{ name: 'Flowers' }]);
+    expect(doc.disliked).toEqual([{ name: 'Candle' }]);
+  });
+
+  it('serializes with a 2-space indent and round-trips', () => {
+    const doc = brief();
+    const text = serializeBrief(doc);
+    expect(text).toContain('\n  "contract": 4');
+    expect(JSON.parse(text)).toEqual(doc);
+  });
+});
+
+describe('computeBriefLists — formulas', () => {
+  it('computes the four lists from the live signals', () => {
+    // The common shape: three current items, two swiped (one liked).
+    const lists = computeBriefLists({
+      current: [{ name: 'Lightning Bolt' }, { name: 'Birds of Paradise' }, { name: 'Counterspell' }],
+      suggested: [{ name: 'Birds of Paradise' }, { name: 'Counterspell' }],
+      liked: [{ name: 'Counterspell' }],
+    });
+    expect(lists.unswiped).toEqual([{ name: 'Lightning Bolt' }]);
+    expect(lists.swiped).toEqual([{ name: 'Birds of Paradise' }, { name: 'Counterspell' }]);
+    expect(lists.liked).toEqual([{ name: 'Counterspell' }]);
+    expect(lists.disliked).toEqual([{ name: 'Birds of Paradise' }]);
+  });
+
+  it('suggested is the FULL block-list — the union collapses the liked overlap', () => {
+    // Liked items stay inside `suggested` (D86 bookkeeping), so the
+    // suggested∪liked union must dedup them back to one entry each.
+    const lists = computeBriefLists({
+      current: [{ name: 'Puzzle' }],
+      suggested: [{ name: 'Candle' }, { name: 'Flowers' }],
+      liked: [{ name: 'Flowers' }],
     });
     expect(lists.unswiped).toEqual([{ name: 'Puzzle' }]);
     expect(lists.swiped).toEqual([{ name: 'Candle' }, { name: 'Flowers' }]);
     expect(lists.disliked).toEqual([{ name: 'Candle' }]);
-    expect(lists.basis).toEqual([{ name: 'Book' }]);
+    expect(lists.liked).toEqual([{ name: 'Flowers' }]);
   });
 
-  it('dedups by item identity — same-name gifts with distinct ids stay distinct', () => {
+  it('dedups by identity — same-name items with distinct ids stay distinct', () => {
     const lists = computeBriefLists({
-      family: 'geschenke',
       current: [],
       suggested: [
         { name: 'Deko', id: 'deko-1' },
         { name: 'Deko', id: 'deko-2' },
       ],
       liked: [{ name: 'Deko', id: 'deko-1' }],
-      basis: [],
     });
     expect(lists.swiped).toHaveLength(2);
     expect(lists.disliked).toEqual([{ name: 'Deko', id: 'deko-2' }]);
   });
 
-  it('F8 edge: identity-less items drop from unswiped/swiped/disliked, liked stays raw', () => {
-    // Identity-less gifts are hand-edited data — the type wants a name, the
-    // formulas must not crash on the missing identity (F8).
-    const nameless = (description: string) => ({ description }) as unknown as SwipeItem;
+  it('first wins: an identity already in suggested is not added twice from liked', () => {
     const lists = computeBriefLists({
-      family: 'geschenke',
-      current: [nameless('ohne Identität'), 'Gut'],
-      suggested: [nameless('auch ohne')],
-      liked: [nameless('roh geliked')],
-      basis: [{ name: 'Basis' }],
+      current: [],
+      suggested: [{ name: 'A' }, { name: 'B' }],
+      liked: [{ name: 'B' }, { name: 'C' }],
     });
-    expect(lists.unswiped).toEqual([{ name: 'Gut' }]);
-    expect(lists.swiped).toEqual([]);
-    expect(lists.liked).toEqual([{ description: 'roh geliked' }]);
-    expect(lists.disliked).toEqual([]);
-    expect(lists.basis).toEqual([{ name: 'Basis' }]);
+    expect(lists.swiped).toEqual([{ name: 'A' }, { name: 'B' }, { name: 'C' }]);
+    expect(lists.disliked).toEqual([{ name: 'A' }]);
   });
 
-  it('projects gift items onto the D74 whitelist — no icon, no unknown fields', () => {
+  it('identity is trim-and-lowercase — a casing variant of a liked item stays out of disliked', () => {
     const lists = computeBriefLists({
-      family: 'geschenke',
+      current: [],
+      suggested: [{ name: 'Kerze' }],
+      liked: [{ name: 'KERZE' }],
+    });
+    expect(lists.swiped).toEqual([{ name: 'Kerze' }]);
+    expect(lists.disliked).toEqual([]);
+    // liked stays RAW — the casing the user/app recorded survives.
+    expect(lists.liked).toEqual([{ name: 'KERZE' }]);
+  });
+
+  it('unswiped subtracts BOTH suggested and liked (hand-edited overlap stays honest)', () => {
+    const lists = computeBriefLists({
+      current: [{ name: 'A' }, { name: 'B' }],
+      suggested: [{ name: 'A' }],
+      liked: [{ name: 'B' }], // not in suggested — inconsistent, but excluded anyway
+    });
+    expect(lists.unswiped).toEqual([]);
+  });
+
+  it('empty inputs give empty lists', () => {
+    const lists = computeBriefLists({ current: [], suggested: [], liked: [] });
+    expect(lists).toEqual({ unswiped: [], swiped: [], liked: [], disliked: [] });
+  });
+});
+
+describe('computeBriefLists — F8 identity-less edges', () => {
+  it('identity-less items drop from unswiped/swiped/disliked; liked stays raw', () => {
+    // Identity-less items are hand-edited data — the type wants a name,
+    // the formulas must not crash on the missing identity (F8).
+    const nameless = (description: string) => ({ description }) as unknown as SwipeItem;
+    const lists = computeBriefLists({
+      current: [nameless('ohne Identität'), { name: 'Gut' }],
+      suggested: [nameless('auch ohne')],
+      liked: [nameless('roh geliked')],
+    });
+    // buildPool drops identity-less candidates; the union skips them.
+    expect(lists.unswiped).toEqual([{ name: 'Gut' }]);
+    expect(lists.swiped).toEqual([]);
+    expect(lists.disliked).toEqual([]);
+    // liked survives in the raw fallback projection: name '' plus the
+    // whitelisted fields normalized like an import.
+    expect(lists.liked).toEqual([{ name: '', description: 'roh geliked' }]);
+  });
+
+  it('a whitespace-only name degrades to the same raw empty projection', () => {
+    const lists = computeBriefLists({
+      current: [{ name: '  ' }, { name: 'Bolt' }],
+      suggested: [{ name: '  ' }],
+      liked: [{ name: '  ' }],
+    });
+    expect(lists.unswiped).toEqual([{ name: 'Bolt' }]);
+    expect(lists.swiped).toEqual([]);
+    expect(lists.disliked).toEqual([]);
+    expect(lists.liked).toEqual([{ name: '' }]);
+  });
+
+  it('the raw fallback keeps only whitelisted, normalized fields', () => {
+    // The fallback projects exactly like the import: trimmed strings,
+    // tag cap, http(s)-only image — and nothing else (no id, no extras).
+    const nameless = {
+      id: 'ignored-without-name',
+      description: ' lang ',
+      image: ' https://example.com/b.png ',
+      tags: [' a ', '', 'b', 'c', 'd', 'e', 'f'],
+      price: ' 5 ',
+      icon: 'x',
+      budget: 10,
+    } as unknown as SwipeItem;
+    const lists = computeBriefLists({ current: [], suggested: [], liked: [nameless] });
+    expect(lists.liked).toEqual([
+      {
+        name: '',
+        description: 'lang',
+        image: 'https://example.com/b.png',
+        // Six non-empty tags → capped at MAX_IMPORT_TAGS (5).
+        tags: ['a', 'b', 'c', 'd', 'e'],
+        price: '5',
+      },
+    ]);
+  });
+});
+
+describe('computeBriefLists — contract-4 projection through the import normalizer', () => {
+  it('projects items onto the D86 whitelist — trims, caps tags, drops unknown fields', () => {
+    const lists = computeBriefLists({
       current: [
         {
           name: ' Wolldecke ',
@@ -189,75 +244,44 @@ describe('computeBriefLists — formulas (§3.5)', () => {
           price: '40 €',
           budget: 50,
           unknown: 'x',
-        },
+        } as unknown as SwipeItem,
       ],
       suggested: [],
       liked: [],
-      basis: [],
     });
     expect(lists.unswiped).toEqual([
       { name: 'Wolldecke', description: 'warm', tags: ['warm', 'handgemacht'], price: '40 €' },
     ]);
   });
 
-  it('normalizes gifts through the import rules — tags cap, image scheme, name fallback', () => {
-    // The projection runs through the import normalizer (D79a): the brief
+  it('normalizes through the import rules — tag cap, image scheme, id kept', () => {
+    // The projection runs THROUGH the import normalizer (D86): the brief
     // honors exactly the rules agent.md teaches.
     const lists = computeBriefLists({
-      family: 'geschenke',
       current: [
-        // Six tags → capped at five (MAX_IMPORT_TAGS).
+        // Six tags → capped at MAX_IMPORT_TAGS.
         { name: 'Decke', tags: ['a', 'b', 'c', 'd', 'e', 'f'] },
-        // javascript: image → field drops, the item stays.
+        // javascript: image → the field drops, the item stays.
         { name: 'Kerze', image: 'javascript:alert(1)' },
-        // id-only gift → the name falls back to the id. (The literal has
-        // no name — the app type wants one; the import accepts it.)
-        { id: 'buch-2' } as unknown as SwipeItem,
+        // The id survives the whitelist — it is the dedup key.
+        { id: 'buch-2', name: 'Buch' },
       ],
       suggested: [],
       liked: [],
-      basis: [],
     });
     expect(lists.unswiped).toEqual([
       { name: 'Decke', tags: ['a', 'b', 'c', 'd', 'e'] },
       { name: 'Kerze' },
-      { name: 'buch-2', id: 'buch-2' },
+      { name: 'Buch', id: 'buch-2' },
     ]);
   });
 
-  it('trims gift strings and keeps a whitespace-only MTG string raw in liked', () => {
-    const gifts = computeBriefLists({
-      family: 'geschenke',
-      current: [' Puzzle '],
-      suggested: [],
-      liked: [],
-      basis: [],
-    });
-    expect(gifts.unswiped).toEqual([{ name: 'Puzzle' }]);
-
-    // F8 on the string side: '  ' has no identity — it drops from
-    // unswiped/swiped/disliked and survives (empty) in the raw liked list.
-    const cards = computeBriefLists({
-      family: 'mtg',
-      current: ['  ', 'Bolt'],
-      suggested: ['  '],
-      liked: ['  '],
-      basis: [],
-    });
-    expect(cards.unswiped).toEqual(['Bolt']);
-    expect(cards.swiped).toEqual([]);
-    expect(cards.liked).toEqual(['']);
-    expect(cards.disliked).toEqual([]);
-  });
-
-  it('MTG items leave as plain strings — a hand-edited object degrades to its name', () => {
+  it('a hand-edited object in current leaves in contract-4 shape — unknown fields stripped', () => {
     const lists = computeBriefLists({
-      family: 'mtg',
-      current: ['Sol Ring', { name: 'Counterspell', icon: 'x' } as unknown as SwipeItem],
+      current: [{ name: 'Counterspell', icon: 'x', power: '1U' } as unknown as SwipeItem],
       suggested: [],
       liked: [],
-      basis: [],
     });
-    expect(lists.unswiped).toEqual(['Sol Ring', 'Counterspell']);
+    expect(lists.unswiped).toEqual([{ name: 'Counterspell' }]);
   });
 });

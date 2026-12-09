@@ -1,5 +1,5 @@
 /**
- * Page Object Model — Picker page (deck/person selection).
+ * Page Object Model — Picker page (group selection, R7 D87).
  */
 
 import { Page, Locator } from '@playwright/test';
@@ -23,8 +23,9 @@ export class PickerPage {
     await this.pickerButton.click();
   }
 
-  async selectDeck(deckName: string) {
-    await this.pickerItems.filter({ hasText: deckName }).click();
+  /** Switches to the group whose label contains `key`. */
+  async selectKey(key: string) {
+    await this.pickerItems.filter({ hasText: key }).click();
   }
 
   /** The «new group» action — opens the paste dialog's create-group frame. */

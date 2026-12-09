@@ -1,25 +1,24 @@
 /**
  * IndexedDB layer — the app's browser-local persistence.
  *
- * Design (browser-only refactor): the server is purely static; pools,
- * swipe state, meta and image assets live exclusively in this browser.
- * The schema mirrors the old server sections 1:1 so the adapters keep
- * their mental model: one record per (family, feature, section) holding
- * a `Record<key, value>` map. `family`/`feature` are plain strings —
- * no family-specific knowledge lives here (the MTG/gifts specifics stay
- * in their adapters).
+ * Browser-only: all user data lives in this browser. R7 (D86–D90) replaced
+ * the family/feature section namespace with ONE generic group space: every
+ * record lives under `app|groups|<section>` and maps each group key to its
+ * value. One record per section, value = `Record<key, value>` map.
  *
  * Stores:
- * - sections:  keyed container records (current/deck/given/suggested/liked/meta)
+ * - sections:  keyed container records (current/suggested/liked/groupContext)
  * - state:     single 'app' record — schema version
- *
- * (R7 Phase A, D88: the `assets` and `cardCache` stores are gone — assets
- * was dormant since D74, Scryfall lookups no longer exist. The upgrade
- * path drops both from older databases.)
  *
  * Versioning: bump DB_VERSION and extend the upgrade path. When another
  * tab requests a higher version, this connection closes instead of
  * blocking the upgrade (versionchange), so stale tabs never deadlock.
+ *
+ * v4 (R7, D90/N12): the generic group space. The upgrade CLEARS every old
+ * sections/state record — the family-shaped data (mtg/geschenke keys, deck/
+ * given/meta sections) does not map onto the generic model, and R7 is a
+ * deliberate fresh start without migration. This is a documented data-loss
+ * action, not a bug: the README and REQUIREMENTS say so.
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
@@ -30,46 +29,42 @@ export const DB_NAME = 'swipe-anything';
  * to the upgrade path below. Existing databases upgrade in place.
  * v2 (R5): added the cardCache store (Scryfall card data, browser-side).
  * v3 (R7 Phase A, D88): dropped the cardCache and assets stores.
+ * v4 (R7, D86–D90): generic group space — clears all old records.
  */
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 export const SECTIONS_STORE = 'sections';
 export const STATE_STORE = 'state';
 
 /**
- * The section vocabulary — the app-wide section names a family may use.
- * Generic on purpose (D30): every family uses the subset it needs
- * (MTG: current/suggested/liked + shared deck/meta; geschenke:
- * current/suggested/liked/given/meta), the layer itself knows no families.
+ * The section vocabulary of the generic group space (R7, D86). The former
+ * family sections (deck/given/meta) are gone: a group is its pool sections
+ * plus the free-text group note.
  *
- * `context` (D75) holds the free-text group description (the "groupContext"
- * agents read in the brief and may set on paste), keyed like the other
- * sections but always on the feature-less layer (`family|''|context`) —
- * it describes the whole group, not one MTG feature.
+ * `groupContext` (D75) holds the free-text group description (the
+ * "groupContext" agents read in the brief and may set on paste), keyed
+ * like the other sections.
  */
 export const SECTION = {
   current: 'current',
   suggested: 'suggested',
   liked: 'liked',
-  deck: 'deck',
-  given: 'given',
-  meta: 'meta',
-  context: 'context',
+  groupContext: 'groupContext',
 } as const;
 
 /** Id of the single record in the state store. */
 export const APP_STATE_ID = 'app';
 
 /**
- * Builds a sections-store id. Feature is family-specific (MTG: cards or
- * commanders; other families: empty string), so ids look like
- * `mtg|cards|current` or `geschenke||current`.
+ * Builds a sections-store id. R7 (N10): the `app|groups|` namespace was
+ * never used by the family-shaped ids (`mtg|cards|current`, ...), so the
+ * new records cannot collide with leftovers.
  */
-export function sectionId(family: string, feature: string, section: string): string {
-  return `${family}|${feature}|${section}`;
+export function sectionId(section: string): string {
+  return `app|groups|${section}`;
 }
 
-/** One keyed container: a map from pool key (deck link / person slug) to value. */
+/** One keyed container: a map from group key to value. */
 export interface SectionRecord {
   id: string;
   data: Record<string, unknown>;
@@ -77,9 +72,7 @@ export interface SectionRecord {
 
 /**
  * The single app-state record. The seed marker field (`seedVersion`) was
- * removed with the seed import (D73) — records written by older versions
- * still carry it; the extra field is inert and needs no migration (no DB
- * version bump).
+ * removed with the seed import (D73); v4 clears the store anyway (D90).
  */
 export interface AppStateRecord {
   id: string;
@@ -95,8 +88,6 @@ interface SwipeDb extends DBSchema {
  * One section write, as accepted by writeSections().
  */
 export interface SectionWrite<T> {
-  family: string;
-  feature: string;
   section: string;
   data: Record<string, T>;
 }
@@ -110,7 +101,7 @@ let dbPromise: Promise<IDBPDatabase<SwipeDb>> | null = null;
 export function openDatabase(): Promise<IDBPDatabase<SwipeDb>> {
   if (!dbPromise) {
     dbPromise = openDB<SwipeDb>(DB_NAME, DB_VERSION, {
-      upgrade(db) {
+      upgrade(db, oldVersion, _newVersion, transaction) {
         if (!db.objectStoreNames.contains(SECTIONS_STORE)) {
           db.createObjectStore(SECTIONS_STORE, { keyPath: 'id' });
         }
@@ -130,6 +121,19 @@ export function openDatabase(): Promise<IDBPDatabase<SwipeDb>> {
         };
         dropStore('assets');
         dropStore('cardCache');
+        // v4 (R7, D90/N12): the fresh start — every old record goes. The
+        // family-shaped sections do not map onto the generic group space,
+        // so the upgrade empties both stores instead of migrating. Runs on
+        // every version transition into v4; a fresh database is created
+        // empty and skips this entirely.
+        if (oldVersion < 4) {
+          if (transaction.objectStoreNames.contains(SECTIONS_STORE)) {
+            transaction.objectStore(SECTIONS_STORE).clear();
+          }
+          if (transaction.objectStoreNames.contains(STATE_STORE)) {
+            transaction.objectStore(STATE_STORE).clear();
+          }
+        }
       },
     }).then((db) => {
       // Another tab opening a higher version: close so its upgrade can
@@ -159,16 +163,14 @@ export async function closeDatabase(): Promise<void> {
 
 /**
  * Reads one section; undefined when it was never written. The value type
- * is decided by the caller's adapter (strings for MTG, gift objects for
- * geschenke, meta objects for the meta sections).
+ * is decided by the caller (item lists for the pool sections, strings for
+ * the group context).
  */
 export async function getSection<T>(
-  family: string,
-  feature: string,
   section: string,
 ): Promise<Record<string, T> | undefined> {
   const db = await openDatabase();
-  const record = await db.get(SECTIONS_STORE, sectionId(family, feature, section));
+  const record = await db.get(SECTIONS_STORE, sectionId(section));
   return record?.data as Record<string, T> | undefined;
 }
 
@@ -178,16 +180,16 @@ export async function getSection<T>(
 export async function putSection<T>(write: SectionWrite<T>): Promise<void> {
   const db = await openDatabase();
   await db.put(SECTIONS_STORE, {
-    id: sectionId(write.family, write.feature, write.section),
+    id: sectionId(write.section),
     data: write.data,
   });
 }
 
 /**
  * Reads several sections in ONE readonly transaction — a consistent
- * snapshot across sections (the paste import reads current + registration
- * targets + context together, so it can never merge against a half-written
- * state). Unknown ids simply carry no entry in the returned map.
+ * snapshot across sections (the paste import reads current + groupContext
+ * together, so it can never merge against a half-written state). Unknown
+ * ids simply carry no entry in the returned map.
  */
 export async function readSections(
   ids: string[],
@@ -212,9 +214,7 @@ export async function readSections(
 
 /**
  * Writes several sections in ONE readwrite transaction — a swipe decision
- * updates current+suggested+liked together or not at all. This replaces
- * the old server-side persist ordering machinery (which existed only
- * because file writes were not atomic).
+ * updates current+suggested+liked together or not at all.
  *
  * All puts are created synchronously before anything is awaited: awaiting
  * between puts would let the transaction auto-commit after the first one
@@ -228,7 +228,7 @@ export async function writeSections<T>(writes: SectionWrite<T>[]): Promise<void>
     for (const write of writes) {
       requests.push(
         tx.store.put({
-          id: sectionId(write.family, write.feature, write.section),
+          id: sectionId(write.section),
           data: write.data,
         }),
       );

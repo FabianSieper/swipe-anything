@@ -1,11 +1,12 @@
 /**
- * Picker — the deck/person selector.
+ * Picker — the group selector (R7, D87).
  *
- * A chip showing the active entry plus a horizontally draggable menu of
- * candidate tiles (initials avatar, label, meta, check). Supports keyboard
- * navigation (arrows / Home / End / Enter / Escape), outside-click to close,
- * and drag-to-scroll. Coordinates with the global keyboard handler through
- * `UiService.pickerMenuOpen` so the app shortcuts stand down while it is open.
+ * A chip showing the active group plus a horizontally draggable menu of
+ * candidate tiles (initials avatar, the group key as label, the group-note
+ * stub as meta, check). Supports keyboard navigation (arrows / Home / End /
+ * Enter / Escape), outside-click to close, and drag-to-scroll. Coordinates
+ * with the global keyboard handler through `UiService.pickerMenuOpen` so
+ * the app shortcuts stand down while it is open.
  *
  * The menu also carries a «new group» entry (D80c): it is an action, not a
  * candidate — it sits outside the listbox itself (arrow keys stay within

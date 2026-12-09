@@ -6,8 +6,8 @@ description: How to work in the swipe-anything repo — reading and maintaining 
 # Working in swipe-anything
 
 This repo is a browser-only Angular 19 + Three.js app with a local static
-Node server ("Tinder" for card / gift suggestions). This skill is the entry
-point for any agent working here.
+Node server ("Tinder" for generic suggestions — any topic the user can
+name). This skill is the entry point for any agent working here.
 
 ## 1. Ground truth first
 
@@ -43,18 +43,20 @@ Playwright before pushing.
 
 ```
 src/app/core/    pure logic — no DOM, no fetch; unit-tested (the seam)
-src/app/data/    adapters, storage keys, fetch, DataService signals
+src/app/data/    generic adapter, paste import (contract 4), brief,
+                 IndexedDB (db.ts), delete core, storage keys, DataService
 src/app/scene/   Three.js world — framework-agnostic, knows nothing about Angular
 src/app/ui/      thin Angular components + services; delegates logic to services
-src/app/i18n/    per-family string tables (mtg: en, geschenke: de)
+src/app/i18n/    the single English string table (D89)
 serve.mjs        local static server: serves dist/ only (R5 — no API)
 .agents/skills/  repo skills (this directory)
 ```
 
 - The scene never queries the DOM on its own; the UI hands it what it needs
   (e.g. `SceneService.setCardElement`).
-- New swipe categories: one entry in `data/categories.ts` + adapter + strings
-  family — the registries render them everywhere.
+- The app is **generic** (R7, D86): there is no category registry and no
+  per-topic adapter — a new topic is just a new group `key` filled through
+  the paste contract. Do not reintroduce family/feature layering.
 
 ## 4. Conventions
 
@@ -63,7 +65,8 @@ non-negotiables:
 
 - **Self-documenting code**: intent-revealing names, constants with a comment
   explaining *why*, module headers explaining the design. Comments stay in
-  English; UI copy stays in the family language (mtg en, geschenke de).
+  English; UI copy is English too — one string table, no language picker
+  (D89).
 - **Perf work must not change behavior** — optimize allocation/fill rate,
   never the visible result.
 - Strict types, standalone components, signals; no `any` without justification.
@@ -78,6 +81,7 @@ non-negotiables:
   `REQUIREMENTS.md`; stale descriptions of removed features are deleted on
   sight (they rot faster than they help).
 - LLM-fill skills (`mtg-tinder-*`, `geschenke-tinder-suggestions`) must
-  tell the **current** story — the paste contract (`agent.md`, contract
-  3) and the brief; never the legacy `data/<family>/…` file story (the
-  app has not read it since R1b).
+  tell the **current** story — the paste contract (`agent.md`, contract 4;
+  generic object items, no family/feature fields) and the brief; never the
+  contract-3 family payload and never the legacy `data/<family>/…` file
+  story (the app has not read it since R1b).

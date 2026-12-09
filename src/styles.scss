@@ -42,7 +42,7 @@
 }
 
 /* A warm, brand-tinted focus ring instead of the browser-default blue —
-   the mode-select screen auto-focuses its first card, so the ring is
+   the mode-select screen auto-focuses its dialog, so the ring is
    visible on first paint and must match the palette. */
 :focus-visible {
   outline: 2px solid #b98a80;
@@ -225,109 +225,6 @@ button {
   font-family: var(--font-sans);
   font-weight: 500;
   color: var(--ink-soft);
-}
-
-/* ── Category switch (topbar): glass pill + registry menu ───── */
-.category-switch {
-  position: relative;
-}
-
-.category-btn {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  border: none;
-  background: rgba(255, 255, 255, 0.45);
-  border-radius: 999px;
-  padding: 0.4rem 0.8rem;
-  color: var(--ink);
-  font-size: 0.85rem;
-  font-weight: 600;
-  transition: all 0.2s var(--ease);
-  white-space: nowrap;
-}
-
-.category-btn:hover {
-  background: var(--tint);
-}
-
-.category-emoji {
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.category-chevron {
-  flex: none;
-  color: var(--ink-soft);
-}
-
-.category-menu {
-  position: absolute;
-  top: calc(100% + 10px);
-  left: 0;
-  min-width: 230px;
-  padding: 0.5rem;
-  border-radius: var(--radius);
-  background: var(--glass-strong);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
-  backdrop-filter: blur(24px) saturate(1.1);
-  -webkit-backdrop-filter: blur(24px) saturate(1.1);
-  opacity: 0;
-  transform: translateY(-6px) scale(0.98);
-  pointer-events: none;
-  transition: opacity 0.18s var(--ease), transform 0.18s var(--ease);
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-
-.category-menu.open {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  pointer-events: auto;
-}
-
-.category-option {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  padding: 0.55rem 0.7rem;
-  color: var(--ink-soft);
-  font-size: 0.85rem;
-  font-weight: 600;
-  text-align: left;
-  transition: all 0.18s var(--ease);
-  white-space: nowrap;
-}
-
-.category-option:hover {
-  color: var(--ink);
-  background: rgba(255, 255, 255, 0.5);
-}
-
-.category-option.active {
-  color: var(--paper);
-  background: var(--ink);
-}
-
-.category-option-num {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-size: 0.7rem;
-  color: var(--accent-deep);
-}
-
-.category-option.active .category-option-num {
-  color: var(--paper);
-  opacity: 0.7;
-}
-
-.category-option-check {
-  margin-left: auto;
 }
 
 .progress-wrap {
@@ -818,10 +715,9 @@ swipe-stage {
   background: linear-gradient(160deg, #f1eee9, #e6e2db);
 }
 
-/* ── Geschenke card dressing ───────────────────────────────────
-   Gift cards get the attention MTG cards get from their art: a medallion,
-   a dashed gift-tag frame and a context line (person · occasion · budget)
-   so the card never reads as empty. */
+/* ── Card art dressing ─────────────────────────────────────────
+   The card face never reads as empty: a medallion, a dashed tag
+   frame and the price/meta line dress the art area. */
 .gift-art::before {
   content: '';
   position: absolute;
@@ -846,8 +742,8 @@ swipe-stage {
     inset 0 -8px 16px rgba(52, 46, 40, 0.06);
 }
 
-/* Agent-supplied image for a gift item (REQUIREMENTS §4 item 2): a framed cover
-   image where the MTG branch shows its art; the medallion stays the fallback. */
+/* The item's own image (REQUIREMENTS §4 item 2): a framed cover image in
+   the art area; the 🃏 medallion stays the fallback. */
 .gift-img {
   width: 100%;
   height: 168px;
@@ -1223,7 +1119,7 @@ swipe-stage {
   transform: translateY(-1px);
 }
 
-/* ── Preview (hover, mtg only) ──────────────────────────────── */
+/* ── Image preview (hover) ──────────────────────────────────── */
 .preview {
   position: fixed;
   z-index: 30;
@@ -1341,6 +1237,14 @@ swipe-stage {
   text-align: center;
 }
 
+/* The item's price (D86) — shown in the zoom when set (plan step 12). */
+.zoom-price {
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--ink);
+}
+
 /* ── Mode-select start screen ───────────────────────────────── */
 .mode-select {
   position: fixed;
@@ -1362,8 +1266,9 @@ swipe-stage {
 }
 
 .mode-select-inner {
-  /* Explicit width so the option row never wraps while categories fit
-     (flex items are shrink-to-fit inside the centered flex parent). */
+  /* Explicit width so the how-to card stays a readable column without
+     wrapping (flex items are shrink-to-fit inside the centered flex
+     parent). */
   width: min(94vw, 800px);
   text-align: center;
   padding: 2rem;
@@ -1372,12 +1277,6 @@ swipe-stage {
 .mode-select-logo {
   font-size: 2.6rem;
   margin-bottom: 0.4rem;
-}
-
-.mode-select-sub {
-  color: var(--ink-soft);
-  font-size: 1rem;
-  margin-bottom: 2.2rem;
 }
 
 /* ── First-visit how-to card (REQUIREMENTS §2) ─────────────────
@@ -1469,61 +1368,6 @@ swipe-stage {
 
 .howto-card .howto-result.error {
   color: var(--accent-deep);
-}
-
-.mode-select-options {
-  display: flex;
-  gap: 1.4rem;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-.mode-option {
-  position: relative;
-  /* Scales down gracefully when the registry grows (flex-wrap + shrink). */
-  flex: 0 1 210px;
-  min-width: 150px;
-  padding: 2rem 1.5rem 1.6rem;
-  border: 1px solid var(--glass-border);
-  border-radius: 26px;
-  background: var(--glass-strong);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow: var(--glass-shadow);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  transition: all 0.25s var(--ease);
-}
-
-/* The accent rim is a hover-only affordance: on boot no tile is
-   pre-selected, so no tile carries the rim until the pointer arrives. */
-.mode-option:hover {
-  transform: translateY(-6px);
-  border-color: var(--accent);
-  box-shadow: 0 30px 70px rgba(52, 46, 40, 0.25);
-}
-
-.mode-option-num {
-  position: absolute;
-  top: 1rem;
-  left: 1.2rem;
-  font-family: var(--font-serif);
-  font-style: italic;
-  color: var(--accent-deep);
-  font-size: 0.95rem;
-}
-
-.mode-option-emoji {
-  font-size: 3rem;
-}
-
-.mode-option-name {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 600;
-  font-size: 1.5rem;
 }
 
 /* ── Toast / hint / overlay ─────────────────────────────────── */
@@ -1952,10 +1796,6 @@ swipe-stage {
     order: 10;
     max-width: none;
     flex-basis: 100%;
-  }
-  .category-btn {
-    padding: 0.32rem 0.65rem;
-    font-size: 0.8rem;
   }
   .icon-btn {
     width: 36px;

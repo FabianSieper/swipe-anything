@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * Browser-only: the app keeps ALL user data in the browser (IndexedDB) —
  * a fresh Playwright context is a fresh, EMPTY database (D73 — no
- * auto-seed), so app-facing specs inject the seed-equivalent fixtures
+ * auto-seed), so app-facing specs inject the fixture groups
  * (injectFixturePools) or shape pools through the IDB helpers (injectPool
  * / clearPools / readSection in e2e/helpers.ts). The app makes no
  * external requests of its own (R7 Phase A, D88 — the Scryfall lookup is

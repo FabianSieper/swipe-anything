@@ -1,6 +1,6 @@
 ---
 name: mtg-tinder-ultra-fit
-description: Suggest ultra-well-fitting cards for the MTG Tinder deck — cards that fit the deck's synergies and make it statistically more persistent and consistent. Use when the user chooses the "ultra fit" mode.
+description: Suggest ultra-well-fitting cards for a deck in the swipe-anything app — cards that fit the deck's synergies and make it statistically more persistent and consistent. Use when the user chooses the "ultra fit" mode.
 ---
 
 # Ultra Fit — Ultra-well-fitting cards
@@ -30,7 +30,7 @@ curl -H "User-Agent: swipe-anything (local project)" \
 2. Fetch candidates from Scryfall (see above).
 3. Score each candidate by synergy relevance (graveyard/draw/ramp/protection/copy/revive/removal/haste keywords) + low EDHREC rank.
 4. Sort by score (tiebreak: EDHREC rank ascending) and take the top 100.
-5. Exclude the deck's cards and anything the brief lists, then hand the user the contract-3 payload (see the main skill `mtg-tinder-suggestions`).
+5. Exclude the deck's cards and anything the brief lists, then hand the user the contract-4 payload — items are objects (name + optional fields), see the main skill `mtg-tinder-suggestions`.
 
 ## What to avoid
 

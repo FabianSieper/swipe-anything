@@ -1,6 +1,6 @@
 ---
 name: mtg-tinder-unknown
-description: Suggest unknown, obscure cards that fit the MTG Tinder deck. Use when the user chooses the "unknown" mode.
+description: Suggest unknown, obscure cards that fit a deck in the swipe-anything app. Use when the user chooses the "unknown" mode.
 ---
 
 # Unknown — obscure, little-known cards
@@ -32,7 +32,7 @@ curl -H "User-Agent: swipe-anything (local project)" \
 2. Fetch candidates from Scryfall (see above).
 3. Score each candidate: +3 for the deck theme fit, +2 for the unknown/obscure nature (high EDHREC rank), +1 for an interesting oracle text.
 4. Sort by score (tiebreak: EDHREC rank descending) and take the top 100.
-5. Exclude the deck's cards and anything the brief lists, then hand the user the contract-3 payload (see the main skill `mtg-tinder-suggestions`).
+5. Exclude the deck's cards and anything the brief lists, then hand the user the contract-4 payload — items are objects (name + optional fields), see the main skill `mtg-tinder-suggestions`.
 
 ## What to avoid
 

@@ -2,10 +2,10 @@
  * Icon — the app's single source of line icons.
  *
  * Thin stroke icons (24×24 viewBox, round caps, `currentColor`) so every
- * like/dislike affordance shares one optical weight — the same drawn-line
- * language as the category chevron. Functional controls never use emojis
- * (they clash with the paper-and-ink look); emojis are reserved for category
- * identity (registry, topbar, mode-select).
+ * like/dislike affordance shares one optical weight — one drawn-line
+ * language throughout. Functional controls never use emojis (they clash
+ * with the paper-and-ink look); the 🃏 card emoji stays as the app's
+ * identity mark.
  */
 
 import { Component, Input } from '@angular/core';

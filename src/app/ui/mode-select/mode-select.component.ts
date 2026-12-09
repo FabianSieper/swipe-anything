@@ -1,27 +1,21 @@
 /**
  * Mode-select — the full-screen start screen.
  *
- * Shown on boot over the (already loading) 3D world. The user picks a swipe
- * category from the registry (numbered entries: 🃏 MTG Cards, 👑 MTG
- * Commanders, 🎁 Gifts); picking one switches the category and dismisses the
- * screen. No tile starts pre-selected or ringed — the accent rim belongs to
- * hover only. Because the list is rendered from `DataService.categories()`,
- * new categories appear here automatically.
+ * R7 (D86/D89): the category grid is gone — a fresh browser lands here with
+ * the how-to card (the fill flow inline: copy the agent guide, paste the
+ * JSON). Once data exists (firstVisit false — the remembered group loads,
+ * N2) the screen dismisses itself at boot; wipe-all reopens it (D85).
  *
  * Accessibility: a real dialog while shown (role/aria-modal, initial focus)
- * that leaves the accessibility tree once dismissed. The start card carries
- * the fill flow inline (R2b-3): copy the agent guide, paste the JSON — so
- * the paste modal (the in-app top-bar entry) no longer opens over this
- * screen — the start card fills inline instead.
+ * that leaves the accessibility tree once dismissed.
  */
 
 import { AfterViewInit, Component, ElementRef, ViewChild, computed, effect, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService, PasteImportOutcome } from '../../data/data.service';
 import { UiService } from '../ui.service';
-import { howToForLang, pasteForLang } from '../../i18n/strings';
+import { HOWTO, PASTE } from '../../i18n/strings';
 import { AGENT_INSTRUCTIONS } from '../../data/agent-instructions';
-import type { CategoryId, SwipeCategory } from '../../data/categories';
 
 /** The inline start-card outcome (mirrors the paste modal's inline result). */
 type InlineResult =
@@ -51,24 +45,24 @@ type InlineResult =
 
         @if (data.firstVisit() === true) {
           <!-- First visit (REQUIREMENTS §2): no group exists yet — the
-               start card replaces the tiles. It carries the whole fill
-               flow inline (R2b-3): copy the agent guide, then paste the
-               JSON the agent returns. A successful import lands live,
-               flips the first-visit flag and dismisses this screen, so
-               the card never survives a successful paste (design §4.3). -->
+               start card carries the whole fill flow inline (R2b-3): copy
+               the agent guide, then paste the JSON the agent returns. A
+               successful import lands live, flips the first-visit flag and
+               dismisses this screen, so the card never survives a
+               successful paste (design §4.3). -->
           <div class="howto-card">
-            <h2>{{ howto().title }}</h2>
-            <p>{{ howto().hint }}</p>
+            <h2>{{ howto.title }}</h2>
+            <p>{{ howto.hint }}</p>
             <button
               class="howto-copy-instructions"
               type="button"
               (click)="copyInstructions()"
-            >{{ howto().copyInstructionsButton }}</button>
+            >{{ howto.copyInstructionsButton }}</button>
             <textarea
               class="howto-json-input"
               rows="6"
               spellcheck="false"
-              [placeholder]="paste().placeholder"
+              [placeholder]="paste.placeholder"
               [value]="inlineText()"
               (input)="onInlineInput($event)"
             ></textarea>
@@ -82,28 +76,12 @@ type InlineResult =
               type="button"
               [disabled]="pending() || !inlineText().trim()"
               (click)="submitInline()"
-            >{{ paste().insertButton }}</button>
-          </div>
-        } @else if (data.firstVisit() === false) {
-          <p class="mode-select-sub">{{ strings().modeSelectSub }}</p>
-
-          <div class="mode-select-options">
-            @for (cat of data.categories(); track cat.id) {
-              <button
-                class="mode-option"
-                type="button"
-                [attr.data-category]="cat.id"
-                (click)="choose(cat.id)"
-              >
-                <span class="mode-option-num">0{{ $index + 1 }}</span>
-                <span class="mode-option-emoji">{{ cat.emoji }}</span>
-                <span class="mode-option-name">{{ catName(cat) }}</span>
-              </button>
-            }
+            >{{ paste.insertButton }}</button>
           </div>
         }
         <!-- While the one-shot first-visit check is in flight: logo only —
-             neither tiles nor the how-to card may flash before it settles. -->
+             the how-to card must not flash before it settles. A non-first
+             visit dismisses the screen automatically (N2). -->
       </div>
     </div>
   `,
@@ -112,11 +90,10 @@ type InlineResult =
 export class ModeSelectComponent implements AfterViewInit {
   @ViewChild('dialog') dialogRef?: ElementRef<HTMLDivElement>;
 
-  readonly strings = computed(() => this.data.strings());
-  /** The how-to card follows the browser language (it shows pre-category). */
-  readonly howto = computed(() => howToForLang(typeof navigator === 'object' ? navigator.language : undefined));
+  /** The how-to card strings (D89: English only). */
+  readonly howto = HOWTO;
   /** The inline JSON field reuses the paste-modal's strings (same shape). */
-  readonly paste = computed(() => pasteForLang(typeof navigator === 'object' ? navigator.language : undefined));
+  readonly paste = PASTE;
 
   /** The pasted JSON on the start card (inline fill, no modal). */
   readonly inlineText = signal('');
@@ -127,10 +104,21 @@ export class ModeSelectComponent implements AfterViewInit {
   readonly inlineResultText = computed(() => {
     const r = this.inlineResult();
     if (!r) return '';
-    return r.kind === 'ok' ? this.paste().resultOk(r.imported, r.skipped) : r.message;
+    return r.kind === 'ok' ? this.paste.resultOk(r.imported, r.skipped) : r.message;
   });
 
   constructor(public readonly data: DataService, public readonly ui: UiService) {
+    // Non-first visit (N2): data exists — the start screen dismisses
+    // itself at boot and the app loads the remembered group directly.
+    // (A wipe-all sets the flag back to true BEFORE reopening the screen,
+    // so the how-to card survives; a successful import flips it and
+    // dismisses — the card never survives a fill.)
+    effect(() => {
+      if (this.data.firstVisit() === false) {
+        this.ui.dismissModeSelect();
+      }
+    });
+
     // Reopening the screen (a delete landed the app back home, D85) must
     // land keyboard/AT focus on the dialog again — ngAfterViewInit only
     // runs once. Deferred a macrotask like the paste modal's focus
@@ -145,27 +133,8 @@ export class ModeSelectComponent implements AfterViewInit {
   }
 
   ngAfterViewInit(): void {
-    // Land keyboard/AT focus on the dialog itself — no tile starts
-    // highlighted or ringed (the rim belongs to hover only).
+    // Land keyboard/AT focus on the dialog itself.
     this.dialogRef?.nativeElement.focus();
-  }
-
-  /** Localized display name of a category entry. */
-  catName(cat: SwipeCategory): string {
-    return cat.name[this.data.strings().lang] ?? cat.name['en'];
-  }
-
-  choose(id: CategoryId): void {
-    // Drop focus off the tile BEFORE the screen fades out. The overlay hides
-    // via visibility after a 0.4s fade, and a focused element that is still
-    // computed-visible keeps eating Space/Enter through native activation —
-    // the first keypress after picking a category would be lost (and would
-    // re-trigger this tile). Leaving focus on a soon-hidden element is also
-    // an a11y bug on its own.
-    const active = document.activeElement;
-    if (active instanceof HTMLElement) active.blur();
-    void this.data.setCategory(id);
-    this.ui.dismissModeSelect();
   }
 
   /**
@@ -175,7 +144,7 @@ export class ModeSelectComponent implements AfterViewInit {
    */
   async copyInstructions(): Promise<void> {
     const ok = await this.data.copyText(AGENT_INSTRUCTIONS);
-    this.data.showToast(ok ? this.howto().instructionsCopied : this.howto().copyFailed);
+    this.data.showToast(ok ? this.howto.instructionsCopied : this.howto.copyFailed);
   }
 
   onInlineInput(event: Event): void {
@@ -206,9 +175,10 @@ export class ModeSelectComponent implements AfterViewInit {
     if (outcome.ok) {
       this.inlineText.set('');
       // A successful import lands live (design §4.3): the data layer has
-      // already switched category/key onto the imported pool, so dismiss
-      // the start screen — the user lands on the imported cards. A no-op
-      // import (nothing new) keeps firstVisit true and the card stays.
+      // already switched onto the imported key, and the first-visit effect
+      // dismisses the start screen — the user lands on the imported items.
+      // A no-op import (nothing new) keeps firstVisit true and the card
+      // stays; report the counts inline.
       if (this.data.firstVisit() === false) {
         this.ui.dismissModeSelect();
         // Focus lands on nothing: drop it to <body> so a soon-hidden element
@@ -220,7 +190,7 @@ export class ModeSelectComponent implements AfterViewInit {
       this.inlineResult.set({ kind: 'ok', imported: outcome.imported, skipped: outcome.skipped });
     } else {
       // Keep the pasted text — the user may want to fix the payload.
-      this.inlineResult.set({ kind: 'error', message: this.paste().errors[outcome.error] });
+      this.inlineResult.set({ kind: 'error', message: this.paste.errors[outcome.error] });
     }
   }
 }

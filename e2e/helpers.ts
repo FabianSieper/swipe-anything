@@ -1,32 +1,37 @@
 /**
  * Shared e2e helpers.
  *
- * The app shows a full-screen category-select on boot (REQUIREMENTS.md §2)
+ * The app shows a full-screen start screen on boot (REQUIREMENTS.md §2)
  * and keeps ALL user data in the browser (IndexedDB — src/app/data/db.ts):
  * every swipe persists locally. Since R5 the server is purely static — it
  * serves dist/ and nothing else. The app also starts EMPTY (D73 — no
  * auto-seed): a fresh context lands on the how-to card, so tests that need
- * pools must (a) inject them into the browser database and (b) dismiss the
- * start screen. clearPools / injectPool / readSection operate on IndexedDB
- * directly; injectFixturePools restores the old seed-equivalent content
+ * pools must (a) inject them into the browser database and (b) let the
+ * start screen dismiss itself (R7: data exists → auto-dismiss, no tile
+ * click). clearPools / injectPool / readSection operate on IndexedDB
+ * directly; injectFixturePools restores the seed-equivalent content
  * openApp relies on.
+ *
+ * R7 (D86): one generic group space — every section record lives under
+ * `app|groups|<section>` and maps group keys to their values (current /
+ * suggested / liked pools + the groupContext note). The family/feature
+ * layering is gone.
  */
 
 import { Page, BrowserContext, expect } from '@playwright/test';
 
-/** Swipe-category ids (mirror of src/app/data/categories.ts). */
-export type Category = 'mtg-cards' | 'mtg-commanders' | 'geschenke';
-
 /** The app database name (mirror of DB_NAME in src/app/data/db.ts). */
 const DB_NAME = 'swipe-anything';
 
+/** The section namespace (mirror of sectionId in src/app/data/db.ts). */
+const SECTION_PREFIX = 'app|groups|';
+
 /**
- * Clears the app's pools in the browser database (IndexedDB).
+ * Clears the app's pools in the browser database (IndexedDB) — every
+ * section record goes (R7: one generic space, no family scoping).
  *
- * - `family` (e.g. 'mtg'): only records whose section id starts with
- *   `family|` are deleted; without it, every section record goes.
- * - The app state record is deliberately KEPT — it is inert since the
- *   seed removal (D73); clearing pools only empties the pools.
+ * The app state record is deliberately KEPT — it is inert since the
+ * seed removal (D73); clearing pools only empties the pools.
  *
  * Prerequisite: the app has booted at least once (openApp, or goto and
  * wait for the start screen) — the database must exist. When it does not
@@ -34,9 +39,9 @@ const DB_NAME = 'swipe-anything';
  * open created is deleted again and this returns without error: an empty
  * pool set is semantically identical to "nothing to clear" (F2-B).
  */
-export async function clearPools(page: Page, family?: string): Promise<void> {
+export async function clearPools(page: Page): Promise<void> {
   await page.evaluate(async (args) => {
-    const [dbName, prefix] = args;
+    const [dbName] = args;
     const db = await new Promise<IDBDatabase | null>((resolve) => {
       const req = indexedDB.open(dbName); // no version → no upgrade
       req.onsuccess = () => resolve(req.result);
@@ -65,32 +70,25 @@ export async function clearPools(page: Page, family?: string): Promise<void> {
       cursor.onsuccess = () => {
         const c = cursor.result;
         if (!c) return;
-        if (!prefix || String(c.key).startsWith(prefix)) store.delete(c.key);
+        store.delete(c.key);
         c.continue();
       };
     });
     db.close();
-  }, [DB_NAME, family ? `${family}|` : null] as const);
+  }, [DB_NAME] as const);
 }
 
-/** One pool injection: the current list plus extra section entries for the key. */
+/** One pool injection: the group key, its current list and optional note. */
 export interface PoolInjection {
-  /** Data family ('mtg' | 'geschenke'). */
-  family: string;
-  /** Feature key for the current list ('' | 'cards' | 'commanders'). */
-  feature: string;
-  /** Pool key (Archidekt link / person slug). */
+  /** Group key (the picker's label). */
   key: string;
-  /** The current-list content written for the key. */
+  /** The current-list content written for the key (generic items). */
   items: unknown[];
   /**
-   * Extra sections to write for the key — section name → the value stored
-   * for this key. They land in the family's SHARED (feature-less) layer:
-   * the registration sections are what makes a key a picker candidate
-   * (F4-B) — MTG `deck`, Geschenke `meta` (an empty meta mirrors the old
-   * auto-registration: the label falls back to the key).
+   * The group note (groupContext section) for the key. Optional — a
+   * missing note leaves the picker's meta line empty.
    */
-  extraSections?: Record<string, unknown>;
+  groupContext?: string;
 }
 
 /**
@@ -98,9 +96,9 @@ export interface PoolInjection {
  * keys of the section are preserved). The app picks the data up on the
  * next load: call openApp again (or reload) afterwards.
  *
- * Layering: `items` go to the feature's `current` section; every
- * `extraSections` entry goes to the shared layer (feature '') — the deck
- * list / meta registration sections the picker candidates come from.
+ * The key becomes a picker candidate as soon as `current` carries items
+ * for it (R7: candidates derive from the pool sections — no separate
+ * registration section is needed).
  *
  * Prerequisite: the app has booted at least once (the database exists).
  * Throws otherwise — injecting into the store-less shell would poison the
@@ -108,7 +106,7 @@ export interface PoolInjection {
  */
 export async function injectPool(page: Page, injection: PoolInjection): Promise<void> {
   await page.evaluate(async (args) => {
-    const [dbName, inj] = args;
+    const [dbName, inj, prefix] = args;
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open(dbName);
       req.onsuccess = () => resolve(req.result);
@@ -120,12 +118,10 @@ export async function injectPool(page: Page, injection: PoolInjection): Promise<
           'injectPool: the app has not booted yet — openApp() (or goto + wait for the start screen) first'
         );
       }
-      const extra = inj.extraSections ?? {};
-      // [feature, section, value] triples: current is feature-specific, the
-      // registration sections (deck/meta) are shared (feature '').
-      const writes: Array<[string, string, unknown]> = [[inj.feature, 'current', inj.items]];
-      for (const section of Object.keys(extra)) {
-        writes.push(['', section, extra[section]]);
+      // [section, value] pairs: the current list always, the note when set.
+      const writes: Array<[string, unknown]> = [['current', inj.items]];
+      if (inj.groupContext !== undefined) {
+        writes.push(['groupContext', inj.groupContext]);
       }
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction('sections', 'readwrite');
@@ -135,8 +131,8 @@ export async function injectPool(page: Page, injection: PoolInjection): Promise<
         const store = tx.objectStore('sections');
         const step = (i: number): void => {
           if (i >= writes.length) return;
-          const [feature, section, value] = writes[i];
-          const id = `${inj.family}|${feature}|${section}`;
+          const [section, value] = writes[i];
+          const id = `${prefix}${section}`;
           const getReq = store.get(id);
           getReq.onsuccess = () => {
             const record = getReq.result ?? { id, data: {} };
@@ -150,25 +146,24 @@ export async function injectPool(page: Page, injection: PoolInjection): Promise<
     } finally {
       db.close();
     }
-  }, [DB_NAME, injection] as const);
+  }, [DB_NAME, injection, SECTION_PREFIX] as const);
 }
 
 /**
  * Reads one section record from the browser database (key → value map).
- * Returns undefined when the section was never written — or when the app
- * has not booted yet (the store-less shell is deleted again, F2-B).
- * Read-only sibling of injectPool.
+ * `section` is the plain name ('current', 'suggested', 'liked',
+ * 'groupContext'). Returns undefined when the section was never written —
+ * or when the app has not booted yet (the store-less shell is deleted
+ * again, F2-B). Read-only sibling of injectPool.
  */
 export async function readSection(
   page: Page,
-  family: string,
-  feature: string,
   section: string,
 ): Promise<Record<string, unknown> | undefined> {
   return page.evaluate(async (args) => {
-    const [dbName, family, feature, section] = args;
+    const [dbName, prefix, section] = args;
     const db = await new Promise<IDBDatabase | null>((resolve) => {
-      const req = indexedDB.open(dbName);
+      const req = indexedDB.open(dbName); // no version → no upgrade
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
     });
@@ -188,7 +183,7 @@ export async function readSection(
         const tx = db.transaction('sections', 'readonly');
         tx.onerror = () => reject(tx.error);
         tx.onabort = () => reject(tx.error);
-        const req = tx.objectStore('sections').get(`${family}|${feature}|${section}`);
+        const req = tx.objectStore('sections').get(`${prefix}${section}`);
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
@@ -196,7 +191,7 @@ export async function readSection(
     } finally {
       db.close();
     }
-  }, [DB_NAME, family, feature, section] as const);
+  }, [DB_NAME, SECTION_PREFIX, section] as const);
 }
 
 /**
@@ -240,62 +235,38 @@ export async function installClipboardHook(page: Page): Promise<void> {
 }
 
 /**
- * Waits until the start screen has SETTLED — how-to card or category
- * tiles. While the boot check is in flight the screen shows the logo
- * only; once settled, the database exists, so injectPool/clearPools can
- * run (their versionless open needs the app's versioned upgrade to have
- * created the stores — F2-B).
+ * Waits until the start screen has SETTLED — the how-to card (R7: no
+ * category tiles anymore, the screen is how-to-only). While the boot
+ * check is in flight the screen shows the logo only; once settled, the
+ * database exists, so injectPool/clearPools can run (their versionless
+ * open needs the app's versioned upgrade to have created the stores —
+ * F2-B).
  */
 export async function waitForStartScreen(page: Page): Promise<void> {
   await expect(page.locator('.mode-select')).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('.howto-card, .mode-option').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.howto-card').first()).toBeVisible({ timeout: 15_000 });
 }
 
 /**
  * Injects the seed-equivalent fixture pools (D73: the app no longer
  * auto-seeds — a fresh context starts empty on the how-to card).
  *
- * The content mirrors the old shipped seed 1:1, so every content-
- * dependent premise of the pre-seed era holds: Sol Ring first among the
- * 8 MTG cards ("1 / 8 cards"), Puzzle first among Oma Erika's 4 gifts
- * ("1 / 4 Ideen"), the picker's "Test Deck" label, the given "Buch".
+ * Two generic groups so the picker has something to switch between:
+ * «movie-nights» (3 items) and «oma-erika» (4 items, the first
+ * candidate alphabetically is «movie-nights»). Content mirrors the
+ * pre-R7 fixtures' spirit — the gift group keeps Oma Erika's ideas.
  */
 export async function injectFixturePools(page: Page): Promise<void> {
-  const deck = 'https://archidekt.com/decks/test-deck';
   await injectPool(page, {
-    family: 'mtg',
-    feature: 'cards',
-    key: deck,
+    key: 'movie-nights',
     items: [
-      'Sol Ring',
-      'Counterspell',
-      'Lightning Bolt',
-      'Birds of Paradise',
-      'Thought Erasure',
-      'Path to Exile',
-      'Rhystic Study',
-      'Swords to Plowshares',
+      { name: 'Interstellar', description: 'Sci-Fi, 169 min' },
+      { name: 'Whiplash', description: 'Jazz-Drama, 106 min' },
+      { name: 'Past Lives', description: 'Drama, 105 min' },
     ],
-    extraSections: {
-      deck: ['Mountain', 'Forest', 'Island', 'Plains', 'Swamp'],
-      meta: { name: 'Test Deck', commander: "Atraxa, Praetors' Voice", colors: ['G', 'W', 'U', 'B'] },
-    },
+    groupContext: 'Movie night with Leo',
   });
   await injectPool(page, {
-    family: 'mtg',
-    feature: 'commanders',
-    key: deck,
-    items: [
-      "Atraxa, Praetors' Voice",
-      'Kenrith, the Returned King',
-      'Yurlok of Scorch Thrash',
-      'The Ur-Dragon',
-      'Prossh, Skyraider of Kher',
-    ],
-  });
-  await injectPool(page, {
-    family: 'geschenke',
-    feature: '',
     key: 'oma-erika',
     items: [
       { name: 'Puzzle', description: '1000 Teile, Landschaft' },
@@ -303,45 +274,54 @@ export async function injectFixturePools(page: Page): Promise<void> {
       { name: 'Grüner Tee', description: 'Lossen Blatttee' },
       { name: 'Fotobuch', description: 'Familiendie 2026' },
     ],
-    extraSections: {
-      meta: { name: 'Oma Erika', occasion: 'Geburtstag', budget: 50 },
-      given: [{ name: 'Buch' }],
-    },
+    groupContext: 'Oma Erika, Geburtstag',
   });
 }
 
 /**
- * Open the app with the fixture pools injected, pick a swipe category on
- * the start screen and wait until the session has loaded (the progress
- * label shows a non-zero total).
+ * Open the app with the fixture pools injected and wait until the session
+ * has loaded (the progress label shows a non-zero total).
  *
  * The app starts EMPTY (D73): a fresh context lands on the how-to card.
  * This helper waits for the start screen to settle (the database exists),
- * injects the fixtures and reloads once — the app then reads them and
- * shows the tiles. Budgets match the old cold-boot seed import: the two
- * fast boots replace one slow seeded boot.
+ * injects the fixtures and reloads once — with data present the start
+ * screen dismisses itself at boot (R7, N2: no tile click anymore) and
+ * the app loads the first candidate group («movie-nights», sorted).
+ *
+ * @param key - optional group to switch to via the picker after the load
+ *   (the picker is visible because the fixtures carry two groups).
  *
  * The app makes no external requests of its own (R7 Phase A, D88 —
  * Scryfall gone); specs that inject image URLs answer them per route,
  * so the suite stays hermetic.
  */
-export async function openApp(
-  page: Page,
-  category: Category = 'mtg-cards',
-): Promise<void> {
+export async function openApp(page: Page, key?: string): Promise<void> {
   await page.goto('/');
   await waitForStartScreen(page);
   await injectFixturePools(page);
   await page.reload();
 
-  const select = page.locator('.mode-select');
-  await expect(select).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('.mode-option').first()).toBeVisible({ timeout: 15_000 });
-  await page.locator(`.mode-option[data-category="${category}"]`).click();
-  await expect(select).toBeHidden();
+  // Data exists → the start screen dismisses itself (N2).
+  await expect(page.locator('.mode-select')).toBeHidden({ timeout: 15_000 });
 
-  // Wait for the data: "0 / 0 …" while loading → "0 / 8 cards" once loaded.
+  // Wait for the data: "0 / 0 items" while loading → "0 / 3 items" once loaded.
   await expect(page.locator('.progress-label')).toHaveText(/\/ [1-9]/, { timeout: 15_000 });
+
+  if (key) {
+    const chip = page.locator('.picker-btn .picker-btn-name');
+    await expect(chip).toBeVisible({ timeout: 15_000 });
+    const chipText = (await chip.textContent())?.trim();
+    if (chipText !== key) {
+      // Not the active group — switch via the picker.
+      await page.locator('.picker-btn').click();
+      await page
+        .locator('.picker-menu-item')
+        .filter({ hasText: key })
+        .first()
+        .click();
+      await expect(chip).toHaveText(key, { timeout: 15_000 });
+    }
+  }
 }
 
 /**

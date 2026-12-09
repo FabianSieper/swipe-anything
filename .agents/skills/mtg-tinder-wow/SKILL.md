@@ -1,6 +1,6 @@
 ---
 name: mtg-tinder-wow
-description: Suggest cool, unusual and wow-effect cards for the MTG Tinder deck. Use when the user chooses the "cool"/"wow" mode.
+description: Suggest cool, unusual and wow-effect cards for a deck in the swipe-anything app. Use when the user chooses the "cool"/"wow" mode.
 ---
 
 # Cool / Wow — unusual and interesting cards
@@ -35,7 +35,7 @@ curl -H "User-Agent: swipe-anything (local project)" \
 2. Fetch candidates from Scryfall (see above) + check each candidate's oracle text for unusual effects.
 3. Score each candidate: +3 for the unusual/wow effect, +2 for the deck theme fit, -1 for a high EDHREC rank.
 4. Sort by score and take the top 100.
-5. Exclude the deck's cards and anything the brief lists, then hand the user the contract-3 payload (see the main skill `mtg-tinder-suggestions`).
+5. Exclude the deck's cards and anything the brief lists, then hand the user the contract-4 payload — items are objects (name + optional fields), see the main skill `mtg-tinder-suggestions`.
 
 ## What to avoid
 

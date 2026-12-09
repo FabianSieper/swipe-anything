@@ -1,24 +1,30 @@
 /**
- * Paste import — contract 3 (D56–D76), the app's only insert path.
+ * Paste import — contract 4 (R7, D86–D91), the app's only insert path.
  *
  * An agent hands the user a JSON payload; the user pastes it into the app.
  * This module is the PURE core of that path: tolerant extraction of the
- * payload from whatever prose/fences surround it, contract-3 validation in
+ * payload from whatever prose/fences surround it, contract-4 validation in
  * the fatal-path order (design §2.3), per-item normalization through the
- * family adapter (D74 field set), first-wins dedup inside the payload, and
- * the append-only merge against an existing key (D46 — dedup scope is
+ * generic whitelist (D86), first-wins dedup inside the payload, and the
+ * append-only merge against an existing key (D46 — dedup scope is
  * current[key] only; suggested/liked stay untouched).
+ *
+ * Contract 4 dropped the family/feature fields: ONE generic item model for
+ * everything (D86). Payloads carrying family/feature/deck/given/meta are
+ * rejected with the single `forbidden-fields` code (N11 — one code path
+ * for all five; the old feature-validation path is gone with the feature).
  *
  * Nothing here touches IndexedDB or signals — the data service runs the
  * read/commit/see sequence around these functions (design §2.5).
  */
 
 import type { SwipeItem } from '../core/model/item';
-import type { ModeAdapter } from './adapter';
+import { itemIdentity } from '../core/names';
+import { genericAdapter } from './adapter';
 import type { SectionWrite } from './db';
 
-/** The contract version this build accepts (1 = HTTP era, 2 = CDP, 3 = paste). */
-export const PASTE_CONTRACT = 3;
+/** The contract version this build accepts (4 = generic paste, R7). */
+export const PASTE_CONTRACT = 4;
 
 /**
  * Paste size caps (D76a) — safety valves, not product limits. The byte cap
@@ -29,15 +35,17 @@ export const MAX_PASTE_BYTES = 1_000_000;
 export const MAX_PASTE_ITEMS = 500;
 /** Single image URL cap (D58/D76a). */
 export const MAX_IMAGE_URL_BYTES = 2048;
-/** Max tags per gift item (D74). */
+/** Max tags per item (D86). */
 export const MAX_IMPORT_TAGS = 5;
 
 /**
- * Payload fields rejected on the paste path: the agent WRITES suggestions
- * only — deck/given are human-protected (D60), meta (budget/occasion) is
- * privacy-protected and stays out of both directions (D75).
+ * Payload fields rejected on the paste path (N11 — ONE code for all five):
+ * the agent WRITES suggestions only. family/feature are contract-3 relics
+ * the generic model does not have; deck/given are human-protected (D60);
+ * meta (budget/occasion) is privacy-protected and stays out of both
+ * directions (D75 — groupContext is the ONLY description channel).
  */
-const FORBIDDEN_FIELDS = ['deck', 'given', 'meta'] as const;
+const FORBIDDEN_FIELDS = ['family', 'feature', 'deck', 'given', 'meta'] as const;
 
 /**
  * Key names that would hit the prototype chain through plain map lookups
@@ -47,8 +55,9 @@ const FORBIDDEN_FIELDS = ['deck', 'given', 'meta'] as const;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'toString', 'prototype']);
 
 /**
- * Stable, locale-neutral error codes — the paste UI (R2a-2) maps them to
- * localized strings. 'busy' is raised by the service, not by the parser.
+ * Stable, locale-neutral error codes — the paste UI maps them to strings.
+ * 'busy' is raised by the service, not by the parser. The 'feature' code
+ * is gone with the feature field (N11).
  */
 export type PasteImportErrorCode =
   | 'busy'
@@ -56,7 +65,6 @@ export type PasteImportErrorCode =
   | 'invalid-json'
   | 'invalid-payload'
   | 'forbidden-fields'
-  | 'feature'
   | 'storage-failed';
 
 /**
@@ -64,11 +72,7 @@ export type PasteImportErrorCode =
  * and commit — no I/O happened yet.
  */
 export interface PasteImportPlan {
-  /** Registered family id ('mtg' | 'geschenke'). */
-  family: string;
-  /** MTG: 'cards' | 'commanders'; families without a feature knob: ''. */
-  feature: string;
-  /** Normalized category key (trimmed, no trailing slash). */
+  /** Normalized group key (trimmed, no trailing slash). */
   key: string;
   /** Normalized items, deduped within the payload, capped at MAX_PASTE_ITEMS. */
   items: SwipeItem[];
@@ -179,21 +183,72 @@ export function isAcceptableImageUrl(value: unknown): boolean {
 }
 
 /**
- * Parses and validates a raw paste against contract 3, in the fatal-path
- * order of design §2.3: byte cap (before parse) → tolerant extraction →
- * plain object → contract version → registered family → safe key → items
- * array → adapter feature rule → forbidden fields → per-item normalization
- * with first-wins dedup. Any fatal step returns an error code and leaves
- * everything untouched; item-level problems drop the single item (counted
- * as skipped), never the payload.
+ * Normalizes ONE raw item from a pasted payload into a SwipeItem, or null
+ * when the item is unusable (the caller counts it as skipped).
+ *
+ * D86 rules: the item is an object; `name` is REQUIRED (the display text —
+ * an item without one has nothing to show and no identity to dedup by).
+ * The field whitelist (id/name/description/image/tags/price) is exhaustive:
+ * unknown fields never reach the model, strings are trimmed, the image must
+ * be an acceptable http(s) URL, tags are capped at MAX_IMPORT_TAGS.
+ */
+export function normalizeImportItem(raw: unknown): SwipeItem | null {
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+
+  const name = typeof obj['name'] === 'string' ? (obj['name'] as string).trim() : '';
+  if (!name) return null;
+
+  const item: SwipeItem = { name };
+
+  const id = typeof obj['id'] === 'string' ? (obj['id'] as string).trim() : '';
+  if (id) item.id = id;
+
+  const description =
+    typeof obj['description'] === 'string' ? (obj['description'] as string).trim() : '';
+  if (description) item.description = description;
+
+  // image: http(s) URL only, byte-capped (D58/D76c) — anything else
+  // (javascript:, data:, oversized) drops the FIELD, not the item.
+  if (isAcceptableImageUrl(obj['image'])) item.image = (obj['image'] as string).trim();
+
+  // tags: strings, trimmed, empties removed, capped at MAX_IMPORT_TAGS.
+  if (Array.isArray(obj['tags'])) {
+    const tags = (obj['tags'] as unknown[])
+      .map((t) => String(t).trim())
+      .filter(Boolean)
+      .slice(0, MAX_IMPORT_TAGS);
+    if (tags.length) item.tags = tags;
+  }
+
+  // price: own display field (kept as the agent wrote it).
+  const price = typeof obj['price'] === 'string' ? (obj['price'] as string).trim() : '';
+  if (price) item.price = price;
+
+  return item;
+}
+
+/**
+ * The dedup key of an item — the import's identity contract (D86): the
+ * item identity (id with name fallback, trim-and-lowercase). Used against
+ * the existing current[key] list only (D46): suggested/liked stay out of
+ * the import's dedup scope.
+ */
+export function importDedupKey(item: SwipeItem): string {
+  return itemIdentity(item);
+}
+
+/**
+ * Parses and validates a raw paste against contract 4, in the fatal-path
+ * order: byte cap (before parse) → tolerant extraction → plain object →
+ * contract version → forbidden fields → safe key → items array →
+ * per-item normalization with first-wins dedup. Any fatal step returns an
+ * error code and leaves everything untouched; item-level problems drop the
+ * single item (counted as skipped), never the payload.
  *
  * @param text - the raw pasted text (fences/prose around the JSON allowed).
- * @param resolveAdapter - maps a family id to its adapter, or null.
  */
-export function parsePastePayload(
-  text: string,
-  resolveAdapter: (family: string) => ModeAdapter | null,
-): PasteImportParseResult {
+export function parsePastePayload(text: string): PasteImportParseResult {
   // BOM (Word/Excel copy artefact) — strip before the cap check and parse.
   const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 
@@ -236,10 +291,15 @@ export function parsePastePayload(
     return { ok: false, error: 'invalid-payload' };
   }
 
-  // 5. Registered family (adapter lookup; unknown family = unknown shape).
-  const family = typeof payload['family'] === 'string' ? (payload['family'] as string) : '';
-  const adapter = family ? resolveAdapter(family) : null;
-  if (!adapter) return { ok: false, error: 'invalid-payload' };
+  // 5. Forbidden fields (N11): family/feature are contract-3 relics,
+  // deck/given are human-protected (D60), meta is privacy-protected (D75)
+  // — ONE rejection code for all five. A blind-pasted chat JSON must never
+  // smuggle protected data in.
+  for (const field of FORBIDDEN_FIELDS) {
+    if (Object.hasOwn(payload, field)) {
+      return { ok: false, error: 'forbidden-fields' };
+    }
+  }
 
   // 6. Key: non-empty after trim, trailing slashes stripped, no
   // prototype-chain names (W3/D51). Trailing slashes are stripped on the
@@ -257,18 +317,6 @@ export function parsePastePayload(
     return { ok: false, error: 'invalid-payload' };
   }
 
-  // 8. Family feature rule (MTG: cards/commanders; geschenke: none).
-  const featureError = adapter.validateImportFeature(payload['feature']);
-  if (featureError) return { ok: false, error: featureError };
-
-  // 9. deck/given/meta are forbidden on the write path (D60/D75) — a
-  // blind-pasted chat JSON must never overwrite a deck.
-  for (const field of FORBIDDEN_FIELDS) {
-    if (Object.hasOwn(payload, field)) {
-      return { ok: false, error: 'forbidden-fields' };
-    }
-  }
-
   // Item normalization + payload-internal dedup (first-wins). Overflow
   // beyond MAX_PASTE_ITEMS is counted as skipped, not fatal (D76a).
   const seen = new Set<string>();
@@ -279,12 +327,12 @@ export function parsePastePayload(
       skipped++;
       continue;
     }
-    const item = adapter.normalizeImportItem(entry);
+    const item = normalizeImportItem(entry);
     if (!item) {
       skipped++;
       continue;
     }
-    const dedupKey = adapter.importDedupKey(item);
+    const dedupKey = importDedupKey(item);
     if (!dedupKey || seen.has(dedupKey)) {
       skipped++;
       continue;
@@ -299,20 +347,15 @@ export function parsePastePayload(
   const groupContext =
     typeof rawContext === 'string' && rawContext.trim() ? rawContext.trim() : null;
 
-  // Feature for the plan: only families with a knob keep one.
-  const feature = typeof payload['feature'] === 'string' ? (payload['feature'] as string) : '';
-
   return {
     ok: true,
     plan: {
-      family,
-      feature,
       key,
       items,
       skipped,
       groupContext,
       // M1: registration only for a payload that actually carries items.
-      registration: items.length ? adapter.importRegistration(key, feature) : [],
+      registration: items.length ? genericAdapter.importRegistration(key) : [],
     },
   };
 }

@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { createSession } from '../../src/app/core/session';
 import { itemName } from '../../src/app/core/names';
-import type { SwipeItem, SwipeItemObject } from '../../src/app/core/model/item';
+import type { SwipeItem } from '../../src/app/core/model/item';
 
-const solRing: SwipeItemObject = { name: 'Sol Ring', manaCost: '{1}{G}' };
-const bloodghast: SwipeItemObject = { name: 'Bloodghast', manaCost: '{2}{B}{B}' };
-const commandTower: SwipeItemObject = { name: 'Command Tower', manaCost: '' };
+const solRing: SwipeItem = { name: 'Sol Ring' };
+const bloodghast: SwipeItem = { name: 'Bloodghast' };
+const commandTower: SwipeItem = { name: 'Command Tower' };
 
 const pool: SwipeItem[] = [solRing, bloodghast, commandTower];
 
@@ -80,7 +80,7 @@ describe('createSession', () => {
   });
 
   it('initial liked list is carried into the session', () => {
-    const previous: SwipeItem[] = [{ name: 'Vampire Hexmage', manaCost: '{2}{B}' }];
+    const previous: SwipeItem[] = [{ name: 'Vampire Hexmage' }];
     const session = createSession(pool, { initialLiked: previous });
     expect(names(session.likes())).toEqual(['Vampire Hexmage']);
     expect(itemName(session.current()!)).toBe('Sol Ring');

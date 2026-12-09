@@ -1,38 +1,35 @@
 /**
- * E2E tests — the paste modal (contract 3, REQUIREMENTS §6 item 4): the
- * fill entry's dialog semantics, the keyboard stand-down, the live import
- * flow (inline result, view switch, dedup), the error reporting and the
- * gift-image fallback for URLs that fail to load.
+ * E2E tests — the paste modal (contract 4, REQUIREMENTS §6 item 4; R7
+ * D86/D89): the topbar fill entry's dialog semantics, the live import
+ * flow (inline result, append + dedup, key switch — no reload, D61),
+ * the error reporting per error code, the frozen-clock busy gate (K2.5)
+ * and the picker's «new group» entry (D80c).
  *
- * The locale is pinned to en-US so the inline result/error strings are
- * stable — the modal follows the browser language, like the how-to card.
+ * No locale pinning: R7 (D89) made the app English-only — the modal
+ * strings come from one static table, whatever the browser language.
  */
 
-import { test, expect } from '@playwright/test';
-import { openApp, injectPool, waitForStartScreen } from './helpers';
+import { test, expect, Page } from '@playwright/test';
+import { openApp, readSection } from './helpers';
 
-test.use({ locale: 'en-US' });
-
-/** A contract-3 payload as an agent would produce it (geschenke, new key). */
+/** A contract-4 payload as an agent would produce it (new key by default). */
 function payload(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
-    contract: 3,
-    family: 'geschenke',
+    contract: 4,
     key: 'paste-probe',
-    items: [{ id: 'kerze', name: 'Kerze' }],
+    items: [{ name: 'Kerze' }],
     ...overrides,
   });
 }
 
 /** The class of the focused element (focus-trap assertions). */
-function activeClass(page: import('@playwright/test').Page): () => Promise<string> {
-  return () =>
-    page.evaluate(() => (document.activeElement?.className ?? '').toString());
+function activeClass(page: Page): () => Promise<string> {
+  return () => page.evaluate(() => (document.activeElement?.className ?? '').toString());
 }
 
 test.describe('Paste modal', () => {
   test('the paste button opens an accessible dialog; Escape closes it', async ({ page }) => {
-    await openApp(page, 'geschenke');
+    await openApp(page);
     await page.locator('[data-paste]').click();
 
     const modal = page.locator('.paste-modal');
@@ -41,6 +38,14 @@ test.describe('Paste modal', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog).toHaveAttribute('aria-modal', 'true');
     await expect(dialog).toHaveAttribute('aria-labelledby', 'paste-modal-title');
+
+    // The append frame's strings (D89 — one English table).
+    await expect(page.locator('.paste-title')).toHaveText('Add suggestions');
+    await expect(page.locator('.paste-input')).toHaveAttribute(
+      'placeholder',
+      '{"contract": 4, "key": …}',
+    );
+    await expect(page.locator('.paste-insert')).toHaveText('Add');
 
     // Focus lands in the textarea (the dialog owns the keyboard).
     await expect.poll(activeClass(page)).toContain('paste-input');
@@ -64,7 +69,7 @@ test.describe('Paste modal', () => {
   });
 
   test('global shortcuts stand down while the modal is open', async ({ page }) => {
-    await openApp(page, 'geschenke');
+    await openApp(page);
     const firstName = (await page.locator('.card.top .card-name').textContent()) ?? '';
     expect(firstName).not.toBe('');
 
@@ -89,17 +94,25 @@ test.describe('Paste modal', () => {
     await expect(page.locator('.card.top .card-name')).not.toHaveText(firstName);
   });
 
-  test('paste import lands live, reports the result and switches the view', async ({ page }) => {
-    await openApp(page, 'mtg-cards');
+  test('a valid payload lands live — the progress grows without a reload', async ({ page }) => {
+    await openApp(page);
+    // The active fixture group «movie-nights» carries 3 items.
+    await expect(page.locator('.progress-label')).toHaveText('0 / 3 items');
 
-    // A geschenke payload with an unknown key: the import registers the
-    // key, switches family/category and reveals it — without a reload.
+    // A marker that survives only WITHOUT a reload: the import must land
+    // in the running session (D61), never re-boot the app.
+    await page.evaluate(() => {
+      (window as unknown as { __noReload?: boolean }).__noReload = true;
+    });
+
+    // Appending to the ACTIVE key: the session grows live, no reload.
     await page.locator('[data-paste]').click();
     await page.locator('.paste-input').fill(
       payload({
+        key: 'movie-nights',
         items: [
-          { id: 'kerze', name: 'Kerze' },
-          { id: 'tasse', name: 'Tasse' },
+          { name: 'Arrival', description: 'Sci-Fi, 116 min' },
+          { name: 'Dune', description: 'Sci-Fi, 155 min' },
         ],
       }),
     );
@@ -108,50 +121,76 @@ test.describe('Paste modal', () => {
     // Inline result + the textarea cleared for the next paste of a batch.
     await expect(page.locator('.paste-result')).toHaveText('Added: 2');
     await expect(page.locator('.paste-input')).toHaveValue('');
+    // The dialog stays open for the next paste (REQUIREMENTS §6 item 4).
+    await expect(page.locator('.paste-modal.open')).toBeVisible();
 
+    // No reload happened (the marker survived) and the session grew.
+    const survived = await page.evaluate(
+      () => (window as unknown as { __noReload?: boolean }).__noReload === true,
+    );
+    expect(survived).toBe(true);
+    await expect(page.locator('.progress-label')).toHaveText('0 / 5 items');
+
+    // The appended items land BEHIND the existing ones (append-only, D46).
     await page.keyboard.press('Escape');
-    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
-    await expect(page.locator('.card.top .card-name')).toHaveText('Kerze');
-    await expect(page.locator('.progress-label')).toContainText('/ 2');
+    await expect(page.locator('.card.top .card-name')).toHaveText('Interstellar');
   });
 
-  test('an import dedupes against the existing pool and reports skipped items', async ({ page }) => {
-    // Boot first (the database must exist), then inject the pool.
-    await page.goto('/');
-    await waitForStartScreen(page);
-    await injectPool(page, {
-      family: 'geschenke',
-      feature: '',
-      key: 'paste-probe',
-      items: [{ id: 'kerze', name: 'Kerze' }],
-      extraSections: { meta: {} },
-    });
-    await openApp(page, 'geschenke');
-    // Select the injected key (the fixture person may be active).
-    await page.locator('.picker-btn').click();
-    await page.locator('.picker-menu-item', { hasText: 'paste-probe' }).click();
+  test('an import dedupes against the existing pool and reports skipped items', async ({
+    page,
+  }) => {
+    await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives
 
     await page.locator('[data-paste]').click();
     await page.locator('.paste-input').fill(
       payload({
+        key: 'movie-nights',
         items: [
-          { id: 'kerze', name: 'Kerze' }, // dupe of the existing item → skipped
-          { id: 'tasse', name: 'Tasse' }, // new → added
+          { name: 'Interstellar' }, // dupe of the existing item → skipped
+          { name: 'Tasse' }, // new → appended
         ],
       }),
     );
     await page.locator('.paste-insert').click();
     await expect(page.locator('.paste-result')).toHaveText('Added: 1, skipped: 1');
 
+    // The stored list kept its order and grew by the new item only
+    // (append-only merge, dedup scope is current[key], D46).
     await page.keyboard.press('Escape');
-    await expect(page.locator('.card.top .card-name')).toHaveText('Kerze');
-    await page.keyboard.press('ArrowRight');
-    await expect(page.locator('.card.top .card-name')).toHaveText('Tasse');
-    await expect(page.locator('.progress-label')).toContainText('/ 2');
+    const current = (await readSection(page, 'current')) ?? {};
+    expect(current['movie-nights']).toEqual([
+      { name: 'Interstellar', description: 'Sci-Fi, 169 min' },
+      { name: 'Whiplash', description: 'Jazz-Drama, 106 min' },
+      { name: 'Past Lives', description: 'Drama, 105 min' },
+      { name: 'Tasse' },
+    ]);
+    await expect(page.locator('.progress-label')).toHaveText('0 / 4 items');
+  });
+
+  test('a payload with a new key switches the view to the imported group', async ({ page }) => {
+    await openApp(page);
+    await expect(page.locator('.picker-btn .picker-btn-name')).toHaveText('movie-nights');
+
+    await page.locator('[data-paste]').click();
+    await page.locator('.paste-input').fill(
+      payload({
+        key: 'board-games',
+        items: [{ name: 'Catan' }, { name: 'Carcassonne' }],
+      }),
+    );
+    await page.locator('.paste-insert').click();
+    await expect(page.locator('.paste-result')).toHaveText('Added: 2');
+
+    // The view switched to the imported key — without a reload (D61):
+    // the picker chip, the session and the stage all show the new group.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.picker-btn .picker-btn-name')).toHaveText('board-games');
+    await expect(page.locator('.progress-label')).toHaveText('0 / 2 items');
+    await expect(page.locator('.card.top .card-name')).toHaveText('Catan');
   });
 
   test('rejected pastes report the error inline and keep the text', async ({ page }) => {
-    await openApp(page, 'geschenke');
+    await openApp(page);
     await page.locator('[data-paste]').click();
 
     const input = page.locator('.paste-input');
@@ -161,33 +200,104 @@ test.describe('Paste modal', () => {
     await input.fill('this is not a payload');
     await page.locator('.paste-insert').click();
     await expect(result).toHaveText('Could not find readable JSON in this paste.');
+    await expect(result).toHaveClass(/error/);
 
-    // Forbidden fields — the text stays so the payload can be fixed.
-    await input.fill(payload({ deck: {} }));
+    // A stale contract version — the agent followed an old guide.
+    await input.fill(payload({ contract: 3 }));
     await page.locator('.paste-insert').click();
-    await expect(result).toHaveText(
-      'The payload contains deck/given/meta fields — those are not allowed.',
-    );
-    await expect(input).not.toHaveValue('');
+    await expect(result).toHaveText('This is not a valid contract-4 import payload.');
+
+    // Forbidden fields — ONE error for all five (N11). The dialog reopens
+    // per field: the outcome clears on open, so every assertion proves
+    // THIS payload's result. The text stays so the payload can be fixed.
+    for (const field of ['family', 'feature', 'deck', 'given', 'meta']) {
+      await page.keyboard.press('Escape');
+      await page.locator('[data-paste]').click();
+      await input.fill(payload({ [field]: {} }));
+      await page.locator('.paste-insert').click();
+      await expect(result).toHaveText(
+        'The payload contains family/feature/deck/given/meta fields — those are not allowed.',
+      );
+      await expect(input).not.toHaveValue(''); // a success would clear it
+    }
+
+    // Too large — the byte cap fires on the RAW text before any parsing
+    // (D76a), so a megabyte of filler never reaches JSON.parse.
+    await page.keyboard.press('Escape');
+    await page.locator('[data-paste]').click();
+    await input.fill(payload() + 'x'.repeat(1_000_000));
+    await page.locator('.paste-insert').click();
+    await expect(result).toHaveText('This paste is too large (max ~1 MB).');
   });
 
-  test('a gift image that fails to load falls back to the medallion', async ({ page }) => {
-    await openApp(page, 'geschenke');
+  test('fences and prose around the JSON are tolerated', async ({ page }) => {
+    await openApp(page);
     await page.locator('[data-paste]').click();
+    // Agents copy payloads out of chat prose and code fences (challenge #4).
     await page.locator('.paste-input').fill(
-      payload({
-        key: 'broken-image-probe',
-        items: [{ id: 'defekt', name: 'Defekt', image: 'http://127.0.0.1:1/missing.png' }],
-      }),
+      'Sure — here is the payload you asked for:\n\n' +
+        '```json\n' +
+        payload({ key: 'fence-probe', items: [{ name: 'Gegengift' }] }) +
+        '\n```\n\nHope it helps!',
     );
     await page.locator('.paste-insert').click();
     await expect(page.locator('.paste-result')).toHaveText('Added: 1');
-    await page.keyboard.press('Escape');
 
-    // The card shows the imported item; its image cannot load (connection
-    // refused) → the medallion stands in, never the broken-image icon.
-    await expect(page.locator('.card.top .card-name')).toHaveText('Defekt');
-    await expect(page.locator('.card.top img.gift-img')).toHaveCount(0);
-    await expect(page.locator('.card.top .gift-medallion')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.picker-btn .picker-btn-name')).toHaveText('fence-probe');
+  });
+
+  test('an import while a fly-off is settling is refused (busy gate, K2.5)', async ({ page }) => {
+    await openApp(page);
+
+    // Freeze the clock so the swipe's 340 ms settle timer cannot fire:
+    // `animating` stays true and the gate has to refuse the import. The
+    // pause target is a safe future instant (the idle app has no timers).
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 60_000);
+
+    // Synthetic clicks (no actionability wait under the frozen clock):
+    // the swipe starts, and the paste entry is NOT disabled mid-fly-off.
+    await page.evaluate(() => (document.querySelector('.act.like') as HTMLButtonElement).click());
+    await expect(page.locator('.progress-label')).toHaveText('1 / 3 items');
+    await expect(page.locator('.act.like')).toBeDisabled(); // frozen settle
+    await page.evaluate(() => (document.querySelector('[data-paste]') as HTMLElement).click());
+
+    await page.locator('.paste-input').fill(
+      payload({ key: 'movie-nights', items: [{ name: 'Arrival' }] }),
+    );
+    await page.locator('.paste-insert').click();
+    await expect(page.locator('.paste-result')).toHaveText(
+      'The app is busy — a swipe or a load is still settling. Please try again in a moment.',
+    );
+    // Nothing landed while busy — the pool is untouched.
+    await expect(page.locator('.progress-label')).toHaveText('1 / 3 items');
+
+    // Release the frozen clock: the fly-off settles and the app recovers.
+    await page.clock.resume();
+    await expect(page.locator('.act.like')).toBeEnabled();
+  });
+
+  test("the picker's «New group» entry opens the create-group frame", async ({ page }) => {
+    await openApp(page); // two fixture groups → the picker renders
+    await page.locator('.picker-btn').click();
+    await expect(page.locator('.picker-menu.open')).toBeVisible();
+    await expect(page.locator('.picker-menu-new')).toContainText('New group');
+
+    await page.locator('.picker-menu-new').click();
+
+    // The menu closes; the dialog opens in its create-group frame (D80c) —
+    // its own title, the shared placeholder/buttons/outcome.
+    await expect(page.locator('.picker-menu.open')).toHaveCount(0);
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
+    await expect(page.locator('.paste-title')).toHaveText('Create a new group');
+
+    // Escape closes; focus returns to the picker chip the entry lives
+    // behind (not the topbar paste button).
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.classList.contains('picker-btn')))
+      .toBe(true);
   });
 });

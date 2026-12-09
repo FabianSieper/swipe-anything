@@ -1,28 +1,43 @@
 /**
- * E2E tests — copy functionality.
+ * E2E tests — copy functionality (REQUIREMENTS.md §3 items 8–12; R7 D91).
  *
- * Both families use the same `1x <name>` / `- <name>` copy formats (mtg:
- * "1x", geschenke: "-"), so each list is exercised in its natural family
- * after one swipe has filled it. Row clicks copy a single item in the same
- * format (REQUIREMENTS.md §3).
+ * One generic item model: every list copies in the SAME D91 format —
+ * one bare `<name>` per line, no prefix, no quotes. Row clicks copy a
+ * single item, the foot buttons copy the whole list; an empty list
+ * refuses (the disabled button + the service guard's toast), and undo
+ * reports what it undid.
+ *
+ * The clipboard assertions: Chromium reads the real clipboard (granted),
+ * WebKit captures the app's writeText via the hook (helpers).
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, Page, BrowserContext } from '@playwright/test';
 import { StagePage } from './pages/stage.page';
 import { PanelPage } from './pages/panel.page';
 import { openApp, readClipboard, grantClipboard, installClipboardHook } from './helpers';
 
+/** Clipboard plumbing shared by every test: permissions + the WebKit hook. */
+async function clipboardReady(page: Page, context: BrowserContext): Promise<void> {
+  await grantClipboard(context);
+  // WebKit has no clipboard-read permission — capture the app's writes.
+  if (test.info().project.name === 'webkit') await installClipboardHook(page);
+}
+
 test.describe('Copy list', () => {
-  test('user can copy liked list', async ({ page, context }) => {
-    await grantClipboard(context);
-    // WebKit has no clipboard-read permission — capture the app's writes.
-    if (test.info().project.name === 'webkit') await installClipboardHook(page);
+  test('the liked panel copies the whole list — D91: bare names, one per line', async ({
+    page,
+    context,
+  }) => {
+    await clipboardReady(page, context);
     await openApp(page);
 
-    // Like one card so the liked list is not empty (copy stays disabled).
+    // Two likes fill the liked list (copy stays disabled while empty).
     const stage = new StagePage(page);
     await stage.like();
-    await expect(stage.progressLabel).toHaveText('1 / 8 cards');
+    await expect(stage.progressLabel).toHaveText('1 / 3 items');
+    await expect(stage.likeButton).toBeEnabled(); // the fly-off settled
+    await stage.like();
+    await expect(stage.progressLabel).toHaveText('2 / 3 items');
 
     const panel = new PanelPage(page);
     await panel.openLiked();
@@ -30,71 +45,102 @@ test.describe('Copy list', () => {
 
     // The success toast proves the write actually resolved (on WebKit the
     // capture hook records before the promise settles — the toast confirms).
-    await expect(page.locator('.toast.show')).toContainText('Copied');
+    await expect(page.locator('.toast.show')).toHaveText('Copied: 2 items');
 
+    // D91: one bare name per line — no prefix, no quotes, no descriptions.
     const clipboardText = await readClipboard(page);
-    expect(clipboardText).toContain('1x');
-    expect(clipboardText).toContain('Sol Ring');
+    expect(clipboardText).toBe('Interstellar\nWhiplash');
   });
 
-  test('user can copy suggested list', async ({ page, context }) => {
-    await grantClipboard(context);
-    // WebKit has no clipboard-read permission — capture the app's writes.
-    if (test.info().project.name === 'webkit') await installClipboardHook(page);
-    await openApp(page, 'geschenke');
+  test('the suggested panel copies the whole list', async ({ page, context }) => {
+    await clipboardReady(page, context);
+    await openApp(page);
 
-    // One swiped gift lands in the suggested list ("- <name>" format).
+    // Two nopees land in the suggested list (the full block-list).
     const stage = new StagePage(page);
     await stage.nope();
-    await expect(stage.progressLabel).toHaveText('1 / 4 Ideen');
+    await expect(stage.progressLabel).toHaveText('1 / 3 items');
+    await expect(stage.nopeButton).toBeEnabled();
+    await stage.nope();
+    await expect(stage.progressLabel).toHaveText('2 / 3 items');
 
     const panel = new PanelPage(page);
     await panel.openSuggested();
     await panel.copyList();
 
-    // The success toast proves the write actually resolved (see above).
-    await expect(page.locator('.toast.show')).toContainText('Kopiert');
-
+    await expect(page.locator('.toast.show')).toHaveText('Copied: 2 items');
     const clipboardText = await readClipboard(page);
-    expect(clipboardText).toContain('-');
-    expect(clipboardText).toContain('Puzzle');
+    expect(clipboardText).toBe('Interstellar\nWhiplash');
   });
 
-  test('clicking a liked row copies the single card (1x format)', async ({ page, context }) => {
-    await grantClipboard(context);
-    // WebKit has no clipboard-read permission — capture the app's writes.
-    if (test.info().project.name === 'webkit') await installClipboardHook(page);
+  test('clicking a row copies exactly that one item (bare name, no prefix)', async ({
+    page,
+    context,
+  }) => {
+    await clipboardReady(page, context);
     await openApp(page);
 
     const stage = new StagePage(page);
-    await stage.like(); // Sol Ring is the first card of the fixture deck
-    await expect(stage.progressLabel).toHaveText('1 / 8 cards');
+    await stage.like(); // Interstellar is the first fixture item
+    await expect(stage.progressLabel).toHaveText('1 / 3 items');
 
     const panel = new PanelPage(page);
     await panel.openLiked();
     await panel.clickRow(0);
 
-    await expect(page.locator('.toast.show')).toContainText('Copied');
+    await expect(page.locator('.toast.show')).toHaveText('Copied: Interstellar');
+    // D91: the bare name only — the old count prefixes are gone with R7.
     const clipboardText = await readClipboard(page);
-    expect(clipboardText).toBe('1x Sol Ring');
+    expect(clipboardText).toBe('Interstellar');
   });
 
-  test('clicking a suggested row copies the single gift (- format)', async ({ page, context }) => {
-    await grantClipboard(context);
-    // WebKit has no clipboard-read permission — capture the app's writes.
-    if (test.info().project.name === 'webkit') await installClipboardHook(page);
-    await openApp(page, 'geschenke');
-
-    const stage = new StagePage(page);
-    await stage.nope(); // Puzzle is the first gift of the fixture person
-    await expect(stage.progressLabel).toHaveText('1 / 4 Ideen');
+  test('an empty list refuses to copy — disabled button AND the service-guard toast', async ({
+    page,
+    context,
+  }) => {
+    await clipboardReady(page, context);
+    await openApp(page);
 
     const panel = new PanelPage(page);
-    await panel.openSuggested();
-    await panel.clickRow(0);
 
-    await expect(page.locator('.toast.show')).toContainText('Kopiert');
-    const clipboardText = await readClipboard(page);
-    expect(clipboardText).toBe('- Puzzle');
+    // The liked panel is empty: the foot button is disabled (the primary
+    // guard — a user cannot click their way into the toast). The service
+    // keeps its own guard (defense in depth): dispatch the click on the
+    // disabled button to prove the toast path itself.
+    await panel.openLiked();
+    await expect(panel.copyButton).toBeDisabled();
+    await panel.copyButton.dispatchEvent('click');
+    await expect(page.locator('.toast.show')).toHaveText('No liked items');
+
+    // Toggle the liked panel shut again — each topbar toggle switches only
+    // its own side, so both panels would be `.open` at once and the foot
+    // locator would go strict-mode ambiguous.
+    await page.locator('[data-panel="liked"]').click();
+    await expect(panel.likedPanel).toBeHidden();
+
+    // Same for the suggested panel.
+    await panel.openSuggested();
+    await expect(panel.copyButton).toBeDisabled();
+    await panel.copyButton.dispatchEvent('click');
+    await expect(page.locator('.toast.show')).toHaveText('No suggested items');
+  });
+
+  test('undo reports what it undid (and nothing-to-undo)', async ({ page }) => {
+    await openApp(page);
+
+    const stage = new StagePage(page);
+
+    // Nothing swiped yet — the toast says so.
+    await stage.undo();
+    await expect(page.locator('.toast.show')).toHaveText('Nothing to undo');
+
+    // Like one item, undo it — the toast names it, the card returns.
+    await stage.like();
+    await expect(stage.progressLabel).toHaveText('1 / 3 items');
+    await expect(stage.undoButton).toBeEnabled(); // the fly-off settled
+    await stage.undo();
+    await expect(page.locator('.toast.show')).toHaveText('Undo: Interstellar');
+    await expect(stage.progressLabel).toHaveText('0 / 3 items');
+    await expect(page.locator('.card.top .card-name')).toHaveText('Interstellar');
   });
 });

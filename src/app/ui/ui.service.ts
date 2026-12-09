@@ -69,15 +69,7 @@ export class UiService {
     this._pickerMenuOpen.set(open);
   }
 
-  /* ── category menu (in-app category switch) ─────────────────── */
-  private readonly _categoryMenuOpen = signal(false);
-  readonly categoryMenuOpen = this._categoryMenuOpen.asReadonly();
-
-  setCategoryMenuOpen(open: boolean): void {
-    this._categoryMenuOpen.set(open);
-  }
-
-  /* ── paste modal (contract 3 fill entry, D65) ───────────────── */
+  /* ── paste modal (contract 4 fill entry, D65) ───────────────── */
   private readonly _pasteModalOpen = signal(false);
   readonly pasteModalOpen = this._pasteModalOpen.asReadonly();
 

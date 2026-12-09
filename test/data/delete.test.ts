@@ -1,28 +1,33 @@
 /**
- * delete.ts — the delete core's unit tests (D16/D85 semantics).
+ * delete.ts — the delete core's unit tests (D16/D85 semantics, R7 group space).
  *
  * Runs against fake-indexeddb (wired via vitest setupFiles). The scopes
- * come from the REAL adapters, so the tests pin both the core's
- * semantics and the families' delete-scope contracts (D30): the MTG key
- * delete covers both features + the shared lists in one call, the
- * progress reset is move-back-first with identity dedup, unknown keys
- * are idempotent no-ops, and nothing outside the sections store is ever
- * touched.
+ * come from the REAL generic adapter, so the tests pin both the core's
+ * semantics and the delete-scope contract: one key-delete covers the pool
+ * trio plus the group note in one call, the progress reset is
+ * move-back-first with identity dedup, unknown keys are idempotent no-ops,
+ * and nothing outside the sections store is ever touched.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   DB_NAME,
+  SECTION,
   closeDatabase,
   getSection,
   putSection,
 } from '../../src/app/data/db';
-import { deleteKeys, resetProgress } from '../../src/app/data/delete';
-import { mtgAdapter } from '../../src/app/data/mtg-adapter';
-import { geschenkeAdapter } from '../../src/app/data/geschenke-adapter';
+import { genericAdapter } from '../../src/app/data/adapter';
+import {
+  countKeyDeletion,
+  countProgressReset,
+  deleteKeys,
+  itemsRemoved,
+  resetProgress,
+} from '../../src/app/data/delete';
+import type { DeleteOp, DeleteOutcome } from '../../src/app/data/delete';
 
-/** The real scope contracts under test (D30). */
-const MTG_SCOPES = mtgAdapter.deleteScopes();
-const GES_SCOPES = geschenkeAdapter.deleteScopes();
+/** The real scope contract under test: pool trio + the group note (D86). */
+const SCOPES = genericAdapter.deleteScopes();
 
 /** Drops the cached connection and the database, so tests start clean. */
 async function resetDatabase(): Promise<void> {
@@ -37,135 +42,153 @@ async function resetDatabase(): Promise<void> {
 
 beforeEach(resetDatabase);
 
-function seed(family: string, feature: string, section: string, data: Record<string, unknown>): Promise<void> {
-  return putSection({ family, feature, section, data });
+/** Seeds one section record under the generic group space. */
+function seed(section: string, data: Record<string, unknown>): Promise<void> {
+  return putSection({ section, data });
 }
 
-describe('deleteKeys', () => {
-  it('removes one MTG key from both features AND the shared sections in one call', async () => {
-    await seed('mtg', 'cards', 'current', { K1: ['a', 'b'], K2: ['c'] });
-    await seed('mtg', 'cards', 'suggested', { K1: ['a'] });
-    await seed('mtg', 'cards', 'liked', { K1: [] });
-    await seed('mtg', 'commanders', 'current', { K1: ['d'] });
-    await seed('mtg', '', 'deck', { K1: [], K2: [] });
-    await seed('mtg', '', 'meta', { K1: { name: 'x' } });
-    await seed('mtg', '', 'context', { K1: 'ctx' });
+describe('DeleteOp', () => {
+  it('is exactly key | progress | all — the category op is gone with the families (D86)', () => {
+    const ops: DeleteOp[] = ['key', 'progress', 'all'];
+    expect(ops).toEqual(['key', 'progress', 'all']);
+  });
+});
 
-    const outcome = await deleteKeys('mtg', MTG_SCOPES, 'K1');
+describe('deleteKeys', () => {
+  it('removes one key from the pool sections AND the group note in one call', async () => {
+    await seed(SECTION.current, { K1: [{ name: 'a' }, { name: 'b' }], K2: [{ name: 'c' }] });
+    await seed(SECTION.suggested, { K1: [{ name: 'a' }] });
+    await seed(SECTION.liked, { K1: [] });
+    await seed(SECTION.groupContext, { K1: 'ctx' });
+
+    const outcome = await deleteKeys(SCOPES, 'K1');
 
     expect(outcome.keysRemoved).toBe(1);
-    expect(outcome.removed).toEqual({ current: 3, suggested: 1, liked: 0 });
+    // The pool trio counts items; the group note is a keyed container, not
+    // a pool — its key vanishes without a count.
+    expect(outcome.removed).toEqual({ current: 2, suggested: 1, liked: 0 });
     expect(outcome.restored).toBe(0);
     // K1 is gone everywhere; K2 survives; records stay (empty, not deleted).
-    expect(await getSection('mtg', 'cards', 'current')).toEqual({ K2: ['c'] });
-    expect(await getSection('mtg', 'cards', 'suggested')).toEqual({});
-    expect(await getSection('mtg', 'cards', 'liked')).toEqual({});
-    expect(await getSection('mtg', 'commanders', 'current')).toEqual({});
-    expect(await getSection('mtg', '', 'deck')).toEqual({ K2: [] });
-    expect(await getSection('mtg', '', 'meta')).toEqual({});
-    expect(await getSection('mtg', '', 'context')).toEqual({});
+    expect(await getSection(SECTION.current)).toEqual({ K2: [{ name: 'c' }] });
+    expect(await getSection(SECTION.suggested)).toEqual({});
+    expect(await getSection(SECTION.liked)).toEqual({});
+    expect(await getSection(SECTION.groupContext)).toEqual({});
   });
 
-  it('removes one geschenke person from every section of the family', async () => {
-    await seed('geschenke', '', 'current', { p: [{ name: 'x' }] });
-    await seed('geschenke', '', 'suggested', { p: [{ name: 'y' }] });
-    await seed('geschenke', '', 'liked', { p: [{ name: 'z' }] });
-    await seed('geschenke', '', 'given', { p: [{ name: 'g' }] });
-    await seed('geschenke', '', 'meta', { p: { name: 'P' } });
-    await seed('geschenke', '', 'context', { p: 'ctx' });
+  it('removes a key from exactly the sections that carry it', async () => {
+    await seed(SECTION.current, { K2: [{ name: 'c' }] });
+    await seed(SECTION.liked, { K1: [{ name: 'z' }] });
 
-    const outcome = await deleteKeys('geschenke', GES_SCOPES, 'p');
+    const outcome = await deleteKeys(SCOPES, 'K1');
 
-    expect(outcome.keysRemoved).toBe(1);
-    // given/meta/context are keyed containers, not pools — no item count.
-    expect(outcome.removed).toEqual({ current: 1, suggested: 1, liked: 1 });
-    expect(await getSection('geschenke', '', 'current')).toEqual({});
-    expect(await getSection('geschenke', '', 'suggested')).toEqual({});
-    expect(await getSection('geschenke', '', 'liked')).toEqual({});
-    expect(await getSection('geschenke', '', 'given')).toEqual({});
-    expect(await getSection('geschenke', '', 'meta')).toEqual({});
-    expect(await getSection('geschenke', '', 'context')).toEqual({});
+    expect(outcome).toEqual({
+      keysRemoved: 1,
+      removed: { current: 0, suggested: 0, liked: 1 },
+      restored: 0,
+    });
+    // The record without the match is never rewritten — K2 stays untouched.
+    expect(await getSection(SECTION.current)).toEqual({ K2: [{ name: 'c' }] });
+    expect(await getSection(SECTION.liked)).toEqual({});
+    // Sections with no record at all stay uncreated.
+    expect(await getSection(SECTION.suggested)).toBeUndefined();
+    expect(await getSection(SECTION.groupContext)).toBeUndefined();
+  });
+
+  it('only touches the listed sections', async () => {
+    await seed(SECTION.current, { K1: [{ name: 'a' }] });
+    await seed(SECTION.suggested, { K1: [{ name: 'b' }] });
+
+    const outcome = await deleteKeys([SECTION.current], 'K1');
+
+    expect(outcome.removed).toEqual({ current: 1, suggested: 0, liked: 0 });
+    expect(await getSection(SECTION.current)).toEqual({});
+    // Not in the scope — the suggested record keeps its entry.
+    expect(await getSection(SECTION.suggested)).toEqual({ K1: [{ name: 'b' }] });
   });
 
   it('treats an unknown key as an idempotent no-op (zero counts, nothing written)', async () => {
-    await seed('mtg', 'cards', 'current', { K2: ['c'] });
+    await seed(SECTION.current, { K2: [{ name: 'c' }] });
 
-    const outcome = await deleteKeys('mtg', MTG_SCOPES, 'nope');
+    const outcome = await deleteKeys(SCOPES, 'nope');
 
     expect(outcome).toEqual({
       keysRemoved: 0,
       removed: { current: 0, suggested: 0, liked: 0 },
       restored: 0,
     });
-    expect(await getSection('mtg', 'cards', 'current')).toEqual({ K2: ['c'] });
+    expect(await getSection(SECTION.current)).toEqual({ K2: [{ name: 'c' }] });
     // A delete never CREATES a section that was never written.
-    expect(await getSection('mtg', 'cards', 'liked')).toBeUndefined();
+    expect(await getSection(SECTION.liked)).toBeUndefined();
   });
 
-  it('wipes every key of the family when the key is null (whole-category wipe)', async () => {
-    await seed('mtg', 'cards', 'current', { K1: ['a'], K2: ['b'] });
-    await seed('mtg', 'commanders', 'current', { K1: ['c'] });
-    await seed('mtg', '', 'deck', { K1: [], K2: [] });
+  it('wipes every key when the key is null (the all-op wipe, D85)', async () => {
+    await seed(SECTION.current, { K1: [{ name: 'a' }], K2: [{ name: 'b' }, { name: 'c' }] });
+    await seed(SECTION.suggested, { K1: [{ name: 'a' }] });
+    await seed(SECTION.groupContext, { K1: 'ctx', K2: 'ctx' });
 
-    const outcome = await deleteKeys('mtg', MTG_SCOPES, null);
+    const outcome = await deleteKeys(SCOPES, null);
 
+    // keysRemoved counts DISTINCT keys across the sections, not records.
     expect(outcome.keysRemoved).toBe(2);
-    expect(outcome.removed.current).toBe(3);
-    expect(await getSection('mtg', 'cards', 'current')).toEqual({});
-    expect(await getSection('mtg', 'commanders', 'current')).toEqual({});
-    expect(await getSection('mtg', '', 'deck')).toEqual({});
+    expect(outcome.removed).toEqual({ current: 3, suggested: 1, liked: 0 });
+    // Wiped records stay (empty, not deleted) — the app writes them again.
+    expect(await getSection(SECTION.current)).toEqual({});
+    expect(await getSection(SECTION.suggested)).toEqual({});
+    expect(await getSection(SECTION.groupContext)).toEqual({});
+    // A section that was never written is not materialized by a wipe.
+    expect(await getSection(SECTION.liked)).toBeUndefined();
   });
 
-  it('wipes every geschenke person (null key) including given/meta/context', async () => {
-    await seed('geschenke', '', 'current', { p1: [{ name: 'x' }], p2: [{ name: 'y' }] });
-    await seed('geschenke', '', 'liked', { p1: [{ name: 'z' }] });
-    await seed('geschenke', '', 'given', { p1: [{ name: 'g' }] });
-    await seed('geschenke', '', 'meta', { p1: { name: 'P' }, p2: { name: 'Q' } });
-    await seed('geschenke', '', 'context', { p1: 'ctx' });
+  it('never materializes sections that were never written', async () => {
+    await seed(SECTION.current, { K1: [{ name: 'a' }] });
 
-    const outcome = await deleteKeys('geschenke', GES_SCOPES, null);
+    await deleteKeys(SCOPES, 'K1');
 
-    expect(outcome.keysRemoved).toBe(2);
-    expect(outcome.removed).toEqual({ current: 2, suggested: 0, liked: 1 });
-    expect(await getSection('geschenke', '', 'current')).toEqual({});
-    expect(await getSection('geschenke', '', 'liked')).toEqual({});
-    expect(await getSection('geschenke', '', 'given')).toEqual({});
-    expect(await getSection('geschenke', '', 'meta')).toEqual({});
-    expect(await getSection('geschenke', '', 'context')).toEqual({});
+    expect(await getSection(SECTION.current)).toEqual({});
+    expect(await getSection(SECTION.suggested)).toBeUndefined();
+    expect(await getSection(SECTION.liked)).toBeUndefined();
+    expect(await getSection(SECTION.groupContext)).toBeUndefined();
   });
 
-  it('never touches the other family', async () => {
-    await seed('mtg', 'cards', 'current', { K1: ['a'] });
-    await seed('geschenke', '', 'current', { p: [{ name: 'x' }] });
+  it('drops a pool-section value that is not a list without counting it', async () => {
+    // The count guard is Array.isArray — a corrupt non-list value removes
+    // its key but contributes no item count.
+    await seed(SECTION.current, { K1: 'kaputt', K2: [{ name: 'x' }] });
 
-    await deleteKeys('mtg', MTG_SCOPES, null);
+    const outcome = await deleteKeys(SCOPES, 'K1');
 
-    expect(await getSection('geschenke', '', 'current')).toEqual({ p: [{ name: 'x' }] });
+    expect(outcome.keysRemoved).toBe(1);
+    expect(outcome.removed.current).toBe(0);
+    expect(await getSection(SECTION.current)).toEqual({ K2: [{ name: 'x' }] });
   });
 
   it('treats a prototype-chain key (__proto__) as an ordinary unknown key', async () => {
-    // Carried from the old agent-management spec: a key like '__proto__'
-    // must delete nothing and corrupt nothing — Object.hasOwn guards make
-    // it behave exactly like any other never-seen key.
-    await seed('mtg', 'cards', 'current', { K1: ['a'] });
-    await seed('mtg', 'cards', 'suggested', { K1: ['b'] });
+    // A key like '__proto__' must delete nothing and corrupt nothing —
+    // the Object.hasOwn guards make it behave exactly like any other
+    // never-seen key.
+    await seed(SECTION.current, { K1: [{ name: 'a' }] });
+    await seed(SECTION.suggested, { K1: [{ name: 'b' }] });
 
-    const outcome = await deleteKeys('mtg', MTG_SCOPES, '__proto__');
+    const outcome = await deleteKeys(SCOPES, '__proto__');
 
     expect(outcome.keysRemoved).toBe(0);
     expect(outcome.removed).toEqual({ current: 0, suggested: 0, liked: 0 });
-    expect(await getSection('mtg', 'cards', 'current')).toEqual({ K1: ['a'] });
-    expect(await getSection('mtg', 'cards', 'suggested')).toEqual({ K1: ['b'] });
+    expect(await getSection(SECTION.current)).toEqual({ K1: [{ name: 'a' }] });
+    expect(await getSection(SECTION.suggested)).toEqual({ K1: [{ name: 'b' }] });
   });
 });
 
 describe('resetProgress', () => {
-  it('moves swiped items back into current BEFORE clearing (MTG: liked stays in suggested — deduped)', async () => {
-    await seed('mtg', 'cards', 'current', { K1: ['Fresh Card'] });
-    await seed('mtg', 'cards', 'suggested', { K1: ['Swiped One', 'Swiped Two', 'Liked Card'] });
-    await seed('mtg', 'cards', 'liked', { K1: ['Liked Card'] });
+  it('moves swiped items back into current BEFORE clearing (append: suggested, then liked — identity dedup)', async () => {
+    await seed(SECTION.current, { K1: [{ name: 'Fresh Card' }] });
+    await seed(SECTION.suggested, {
+      K1: [{ name: 'Swiped One' }, { name: 'Swiped Two' }, { name: 'Liked Card' }],
+    });
+    await seed(SECTION.liked, { K1: [{ name: 'Liked Card' }] });
+    // The group note is outside the reset scope — it must survive untouched.
+    await seed(SECTION.groupContext, { K1: 'ctx' });
 
-    const outcome = await resetProgress('mtg', MTG_SCOPES, mtgAdapter.importDedupKey, 'K1');
+    const outcome = await resetProgress(SCOPES, 'K1');
 
     expect(outcome.restored).toBe(3);
     expect(outcome.removed).toEqual({ current: 0, suggested: 3, liked: 1 });
@@ -173,131 +196,204 @@ describe('resetProgress', () => {
     // Append order: the pool keeps its items, the restored ones follow
     // (suggested first, liked second — the original pre-swipe order is
     // not recoverable). 'Liked Card' appears once despite both sections.
-    expect(await getSection('mtg', 'cards', 'current')).toEqual({
-      K1: ['Fresh Card', 'Swiped One', 'Swiped Two', 'Liked Card'],
+    expect(await getSection(SECTION.current)).toEqual({
+      K1: [
+        { name: 'Fresh Card' },
+        { name: 'Swiped One' },
+        { name: 'Swiped Two' },
+        { name: 'Liked Card' },
+      ],
     });
-    expect(await getSection('mtg', 'cards', 'suggested')).toEqual({});
-    expect(await getSection('mtg', 'cards', 'liked')).toEqual({});
+    expect(await getSection(SECTION.suggested)).toEqual({});
+    expect(await getSection(SECTION.liked)).toEqual({});
+    expect(await getSection(SECTION.groupContext)).toEqual({ K1: 'ctx' });
   });
 
-  it('dedups against items current already carries (the undo case) — case-insensitively', async () => {
-    await seed('mtg', 'cards', 'current', { K1: ['Black Lotus', 'fresh'] });
-    await seed('mtg', 'cards', 'suggested', { K1: ['black lotus', 'Ancestral Recall'] });
-    await seed('mtg', 'cards', 'liked', { K1: [] });
+  it('dedups against items current already carries (the undo case) — names compare trim+lowercase', async () => {
+    await seed(SECTION.current, { K1: [{ name: 'Black Lotus' }, { name: 'fresh' }] });
+    await seed(SECTION.suggested, {
+      K1: [{ name: 'black lotus ' }, { name: 'Ancestral Recall' }],
+    });
+    await seed(SECTION.liked, { K1: [] });
 
-    const outcome = await resetProgress('mtg', MTG_SCOPES, mtgAdapter.importDedupKey, 'K1');
+    const outcome = await resetProgress(SCOPES, 'K1');
 
-    // 'black lotus' normalizes to the identity current already has.
+    // 'black lotus ' normalizes to the identity current already has.
     expect(outcome.restored).toBe(1);
-    expect(await getSection('mtg', 'cards', 'current')).toEqual({
-      K1: ['Black Lotus', 'fresh', 'Ancestral Recall'],
+    expect(outcome.removed).toEqual({ current: 0, suggested: 2, liked: 0 });
+    expect(await getSection(SECTION.current)).toEqual({
+      K1: [{ name: 'Black Lotus' }, { name: 'fresh' }, { name: 'Ancestral Recall' }],
     });
   });
 
-  it('scopes to the key: other keys keep their progress', async () => {
-    await seed('mtg', 'cards', 'current', { K1: [], K2: ['keep'] });
-    await seed('mtg', 'cards', 'suggested', { K1: ['a'], K2: ['b'] });
-    await seed('mtg', 'cards', 'liked', { K1: [] });
-
-    const outcome = await resetProgress('mtg', MTG_SCOPES, mtgAdapter.importDedupKey, 'K1');
-
-    expect(outcome.keysRemoved).toBe(1);
-    expect(await getSection('mtg', 'cards', 'current')).toEqual({ K1: ['a'], K2: ['keep'] });
-    expect(await getSection('mtg', 'cards', 'suggested')).toEqual({ K2: ['b'] });
-    expect(await getSection('mtg', 'cards', 'liked')).toEqual({});
-  });
-
-  it('resets the whole family when the key is null — each MTG feature independently', async () => {
-    await seed('mtg', 'cards', 'suggested', { K1: ['a'] });
-    await seed('mtg', 'commanders', 'suggested', { K2: ['b'] });
-
-    const outcome = await resetProgress('mtg', MTG_SCOPES, mtgAdapter.importDedupKey, null);
-
-    expect(outcome.restored).toBe(2);
-    expect(await getSection('mtg', 'cards', 'current')).toEqual({ K1: ['a'] });
-    expect(await getSection('mtg', 'commanders', 'current')).toEqual({ K2: ['b'] });
-    expect(await getSection('mtg', 'cards', 'suggested')).toEqual({});
-    expect(await getSection('mtg', 'commanders', 'suggested')).toEqual({});
-  });
-
-  it('is a clean no-op when nothing was swiped', async () => {
-    await seed('mtg', 'cards', 'current', { K1: ['a'] });
-
-    const outcome = await resetProgress('mtg', MTG_SCOPES, mtgAdapter.importDedupKey, null);
-
-    expect(outcome).toEqual({
-      keysRemoved: 0,
-      removed: { current: 0, suggested: 0, liked: 0 },
-      restored: 0,
-    });
-    expect(await getSection('mtg', 'cards', 'current')).toEqual({ K1: ['a'] });
-  });
-
-  it('honors the geschenke identity (D74/W3): same name with distinct ids stays distinct, an exact dupe collapses', async () => {
-    await seed('geschenke', '', 'current', { p: [] });
-    await seed('geschenke', '', 'suggested', {
-      p: [
+  it('keeps same-name items distinct when they carry distinct ids (identity = id, name only as fallback)', async () => {
+    await seed(SECTION.current, { g: [] });
+    await seed(SECTION.suggested, {
+      g: [
         { name: 'Tasse', id: 'a' },
         { name: 'Tasse', id: 'b' },
         { name: 'Tasse', id: 'a' }, // same identity as the first — collapses
       ],
     });
-    await seed('geschenke', '', 'liked', { p: [] });
+    await seed(SECTION.liked, { g: [] });
 
-    const outcome = await resetProgress('geschenke', GES_SCOPES, geschenkeAdapter.importDedupKey, 'p');
+    const outcome = await resetProgress(SCOPES, 'g');
 
     expect(outcome.restored).toBe(2);
-    const current = await getSection<{ name: string; id?: string }[]>('geschenke', '', 'current');
-    expect(current?.['p']).toEqual([
+    const current = await getSection<{ name: string; id?: string }[]>(SECTION.current);
+    expect(current?.['g']).toEqual([
       { name: 'Tasse', id: 'a' },
       { name: 'Tasse', id: 'b' },
     ]);
+  });
+
+  it('scopes to the key: other keys keep their progress', async () => {
+    await seed(SECTION.current, { K1: [], K2: [{ name: 'keep' }] });
+    await seed(SECTION.suggested, { K1: [{ name: 'a' }], K2: [{ name: 'b' }] });
+    await seed(SECTION.liked, { K1: [] });
+
+    const outcome = await resetProgress(SCOPES, 'K1');
+
+    expect(outcome.keysRemoved).toBe(1);
+    expect(await getSection(SECTION.current)).toEqual({
+      K1: [{ name: 'a' }],
+      K2: [{ name: 'keep' }],
+    });
+    expect(await getSection(SECTION.suggested)).toEqual({ K2: [{ name: 'b' }] });
+    expect(await getSection(SECTION.liked)).toEqual({});
+  });
+
+  it('resets every key when the key is null — a key with only progress gains a current entry', async () => {
+    await seed(SECTION.current, { p1: [{ name: 'keep' }] });
+    await seed(SECTION.suggested, {
+      p1: [{ name: 'a' }],
+      p2: [{ name: 'b', id: 'x' }], // p2 has no current entry at all
+    });
+
+    const outcome = await resetProgress(SCOPES, null);
+
+    expect(outcome.restored).toBe(2);
+    // p1: the pool keeps its item, the restored one follows; p2: the
+    // move-back CREATES its current entry (that is the point of a reset).
+    expect(await getSection(SECTION.current)).toEqual({
+      p1: [{ name: 'keep' }, { name: 'a' }],
+      p2: [{ name: 'b', id: 'x' }],
+    });
+    expect(await getSection(SECTION.suggested)).toEqual({});
+  });
+
+  it('is a clean no-op when nothing was swiped (and for an unknown key)', async () => {
+    await seed(SECTION.current, { K1: [{ name: 'a' }] });
+
+    const empty: DeleteOutcome = {
+      keysRemoved: 0,
+      removed: { current: 0, suggested: 0, liked: 0 },
+      restored: 0,
+    };
+    expect(await resetProgress(SCOPES, null)).toEqual(empty);
+    expect(await resetProgress(SCOPES, 'nope')).toEqual(empty);
+    expect(await getSection(SECTION.current)).toEqual({ K1: [{ name: 'a' }] });
+    // Nothing written: the reset never materializes an empty record.
+    expect(await getSection(SECTION.suggested)).toBeUndefined();
+    expect(await getSection(SECTION.liked)).toBeUndefined();
   });
 
   it('never materializes a progress section that was never written (suggested-only key)', async () => {
     // The no-create invariant holds for resetProgress too: the restore
     // creates `current` (that IS the point), but a `liked` record that
     // was never written stays unwritten — no empty {} records.
-    await seed('mtg', 'cards', 'suggested', { K1: ['a'] });
+    await seed(SECTION.suggested, { K1: [{ name: 'a' }] });
 
-    const outcome = await resetProgress('mtg', MTG_SCOPES, mtgAdapter.importDedupKey, 'K1');
+    const outcome = await resetProgress(SCOPES, 'K1');
 
     expect(outcome.restored).toBe(1);
     expect(outcome.keysRemoved).toBe(1);
-    expect(await getSection('mtg', 'cards', 'current')).toEqual({ K1: ['a'] });
-    expect(await getSection('mtg', 'cards', 'liked')).toBeUndefined();
-    expect(await getSection('mtg', 'cards', 'suggested')).toEqual({});
-  });
-
-  it('resets progress for every geschenke person (null key) — a key with only progress gains a current entry', async () => {
-    await seed('geschenke', '', 'current', { p1: [{ name: 'keep' }] });
-    await seed('geschenke', '', 'suggested', {
-      p1: [{ name: 'a' }],
-      p2: [{ name: 'b', id: 'x' }], // p2 has no current entry at all
-    });
-
-    const outcome = await resetProgress('geschenke', GES_SCOPES, geschenkeAdapter.importDedupKey, null);
-
-    expect(outcome.restored).toBe(2);
-    // p1: the pool keeps its item, the restored one follows; p2: the
-    // move-back CREATES its current entry (that is the point of a reset).
-    expect(await getSection('geschenke', '', 'current')).toEqual({
-      p1: [{ name: 'keep' }, { name: 'a' }],
-      p2: [{ name: 'b', id: 'x' }],
-    });
-    expect(await getSection('geschenke', '', 'suggested')).toEqual({});
+    expect(await getSection(SECTION.current)).toEqual({ K1: [{ name: 'a' }] });
+    expect(await getSection(SECTION.liked)).toBeUndefined();
+    expect(await getSection(SECTION.suggested)).toEqual({});
   });
 
   it('treats a prototype-chain key (__proto__) as an ordinary unknown key', async () => {
-    await seed('geschenke', '', 'suggested', { p: [{ name: 'a' }] });
+    await seed(SECTION.suggested, { p: [{ name: 'a' }] });
 
-    const outcome = await resetProgress('geschenke', GES_SCOPES, geschenkeAdapter.importDedupKey, '__proto__');
+    const outcome = await resetProgress(SCOPES, '__proto__');
 
     expect(outcome).toEqual({
       keysRemoved: 0,
       removed: { current: 0, suggested: 0, liked: 0 },
       restored: 0,
     });
-    expect(await getSection('geschenke', '', 'suggested')).toEqual({ p: [{ name: 'a' }] });
+    expect(await getSection(SECTION.suggested)).toEqual({ p: [{ name: 'a' }] });
+  });
+});
+
+describe('count functions (the confirmation dialog, D16)', () => {
+  it('countKeyDeletion reports the same outcome as deleteKeys — without writing', async () => {
+    await seed(SECTION.current, { K1: [{ name: 'a' }, { name: 'b' }], K2: [{ name: 'c' }] });
+    await seed(SECTION.suggested, { K1: [{ name: 'a' }] });
+    await seed(SECTION.liked, { K1: [] });
+
+    const planned = await countKeyDeletion(SCOPES, 'K1');
+
+    expect(planned).toEqual({
+      keysRemoved: 1,
+      removed: { current: 2, suggested: 1, liked: 0 },
+      restored: 0,
+    });
+    // The count wrote NOTHING — the records are untouched.
+    expect(await getSection(SECTION.current)).toEqual({
+      K1: [{ name: 'a' }, { name: 'b' }],
+      K2: [{ name: 'c' }],
+    });
+
+    const outcome = await deleteKeys(SCOPES, 'K1');
+    expect(outcome).toEqual(planned);
+  });
+
+  it('countProgressReset reports the same outcome as resetProgress — without writing', async () => {
+    await seed(SECTION.current, { K1: [{ name: 'keep' }] });
+    await seed(SECTION.suggested, { K1: [{ name: 'a' }, { name: 'b' }] });
+    await seed(SECTION.liked, { K1: [{ name: 'c' }] });
+
+    const planned = await countProgressReset(SCOPES, null);
+
+    expect(planned).toEqual({
+      keysRemoved: 1,
+      removed: { current: 0, suggested: 2, liked: 1 },
+      restored: 3,
+    });
+    // The count wrote NOTHING — the progress is still in place.
+    expect(await getSection(SECTION.suggested)).toEqual({
+      K1: [{ name: 'a' }, { name: 'b' }],
+    });
+
+    const outcome = await resetProgress(SCOPES, null);
+    expect(outcome).toEqual(planned);
+    expect(await getSection(SECTION.current)).toEqual({
+      K1: [{ name: 'keep' }, { name: 'a' }, { name: 'b' }, { name: 'c' }],
+    });
+  });
+
+  it('counts an unknown key as zero (the confirmation stays truthful)', async () => {
+    await seed(SECTION.current, { K1: [{ name: 'a' }] });
+
+    const empty: DeleteOutcome = {
+      keysRemoved: 0,
+      removed: { current: 0, suggested: 0, liked: 0 },
+      restored: 0,
+    };
+    expect(await countKeyDeletion(SCOPES, 'nope')).toEqual(empty);
+    expect(await countProgressReset(SCOPES, 'nope')).toEqual(empty);
+  });
+});
+
+describe('itemsRemoved', () => {
+  it('sums the three pool sections — the dialog quantity counts THIS', () => {
+    const outcome: DeleteOutcome = {
+      keysRemoved: 1,
+      removed: { current: 2, suggested: 1, liked: 3 },
+      restored: 5, // restored items are NOT removed — they stay out of the sum
+    };
+    expect(itemsRemoved(outcome)).toBe(6);
   });
 });

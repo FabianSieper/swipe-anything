@@ -2,15 +2,15 @@
  * Gate card — the full-screen replacement for the app when the storage
  * gate fails (R4, D84; REQUIREMENTS §2 item 6). It must render even when
  * the data layer cannot boot, so it has NO DataService and no scene —
- * just the browser-language strings (like the how-to card) and the one
- * recovery action: reload, which re-runs the gate on a fresh page.
+ * just the single English string table (R7, D89) and the one recovery
+ * action: reload, which re-runs the gate on a fresh page.
  *
  * Accessibility: the page's only interactive control — the retry button
  * takes the initial focus; the card is the page's labelled main landmark.
  */
 
 import { AfterViewInit, Component, ElementRef, ViewChild } from '@angular/core';
-import { gateForLang } from '../../i18n/strings';
+import { GATE } from '../../i18n/strings';
 
 @Component({
   // The host element is <app-root> (index.html): bootstrapApplication
@@ -95,9 +95,8 @@ import { gateForLang } from '../../i18n/strings';
   ],
 })
 export class GateCardComponent implements AfterViewInit {
-  readonly strings = gateForLang(
-    typeof navigator === 'object' ? navigator.language : undefined,
-  );
+  /** The one English string table (D89). */
+  readonly strings = GATE;
 
   @ViewChild('retry') retryButton?: ElementRef<HTMLButtonElement>;
 

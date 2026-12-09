@@ -1,11 +1,11 @@
 /**
- * Paste modal — the app's fill entry (contract 3, D56/D65).
+ * Paste modal — the app's fill entry (contract 4, D56/D65; R7, D86).
  *
  * The user pastes the JSON payload an agent produced; the data layer
  * validates, merges it append-only and reveals it live (no reload, D61).
- * The outcome is reported inline (REQUIREMENTS §6 item 4). The modal is
- * family-independent — the payload carries its own family — so its strings
- * follow the browser language, like the how-to card.
+ * The outcome is reported inline (REQUIREMENTS §6 item 4). The payload is
+ * family-free — one generic item model (D86) — and the strings are the
+ * single English table (D89).
  *
  * The entry points (D65): the topbar paste button in the app view opens
  * the append frame; the picker menu's «new group» entry (D80c) opens the
@@ -13,9 +13,8 @@
  * handling identical. The empty start card no longer opens this modal —
  * it fills inline with the same contract (REQUIREMENTS §2 item 5,
  * R2b-3); this modal is the in-app fill path once a group exists. A
- * successful import reveals the imported pool live (category/key switch,
- * D61) and reports inline — the dialog stays open for the next paste of
- * a batch.
+ * successful import reveals the imported pool live (key switch, D61) and
+ * reports inline — the dialog stays open for the next paste of a batch.
  *
  * Accessibility (repo convention like mode-select/zoom): a real dialog
  * (role/aria-modal, focus lands in the textarea, Tab cycles inside),
@@ -35,7 +34,7 @@ import { CommonModule } from '@angular/common';
 import { DataService, PasteImportOutcome } from '../../data/data.service';
 import { UiService } from '../ui.service';
 import { IconComponent } from '../icons/icon.component';
-import { pasteForLang } from '../../i18n/strings';
+import { PASTE } from '../../i18n/strings';
 
 /** The inline outcome: success counts, or a mapped error text. */
 type PasteResult =
@@ -64,7 +63,7 @@ type PasteResult =
           class="paste-input"
           rows="8"
           spellcheck="false"
-          [placeholder]="paste().placeholder"
+          [placeholder]="paste.placeholder"
           [value]="text()"
           (input)="onInput($event)"
         ></textarea>
@@ -77,7 +76,7 @@ type PasteResult =
           <button
             class="paste-close"
             type="button"
-            [attr.aria-label]="paste().closeButton"
+            [attr.aria-label]="paste.closeButton"
             [disabled]="pending()"
             (click)="close()"
           ><swipe-icon name="x" [size]="17" /></button>
@@ -86,7 +85,7 @@ type PasteResult =
             type="button"
             [disabled]="pending() || !text().trim()"
             (click)="submit()"
-          >{{ paste().insertButton }}</button>
+          >{{ paste.insertButton }}</button>
         </div>
       </div>
     </div>
@@ -103,10 +102,8 @@ export class PasteModalComponent {
   readonly pending = signal(false);
   readonly result = signal<PasteResult>(null);
 
-  /** Family-independent surface → browser language (like the how-to card). */
-  readonly paste = computed(() =>
-    pasteForLang(typeof navigator === 'object' ? navigator.language : undefined),
-  );
+  /** The one English string table (D89). */
+  readonly paste = PASTE;
 
   /**
    * The frame follows the trigger (D80c/D81): the topbar entry appends to
@@ -118,8 +115,8 @@ export class PasteModalComponent {
   readonly frame = computed(() => {
     const create = this.ui.pasteFrame() === 'create-group';
     return {
-      title: create ? this.paste().newGroupTitle : this.paste().title,
-      hint: create ? this.paste().newGroupHint : this.paste().hint,
+      title: create ? this.paste.newGroupTitle : this.paste.title,
+      hint: create ? this.paste.newGroupHint : this.paste.hint,
       // The trigger gets the focus back on close: the picker chip when the
       // entry opened the dialog, the topbar paste button otherwise.
       focusSelector: create ? '.topbar .picker-btn' : '.topbar [data-paste]',
@@ -129,7 +126,7 @@ export class PasteModalComponent {
   readonly resultText = computed(() => {
     const r = this.result();
     if (!r) return '';
-    return r.kind === 'ok' ? this.paste().resultOk(r.imported, r.skipped) : r.message;
+    return r.kind === 'ok' ? this.paste.resultOk(r.imported, r.skipped) : r.message;
   });
 
   constructor(public readonly data: DataService, public readonly ui: UiService) {
@@ -151,7 +148,7 @@ export class PasteModalComponent {
 
   /**
    * Escape closes; Tab stays inside the dialog (focus trap). Handled at
-   * document level (like the topbar's category menu): after an import the
+   * document level (like the picker menu): after an import the
    * insert button may have disabled itself, dropping focus outside the
    * card — the dialog must keep working regardless.
    */
@@ -201,7 +198,7 @@ export class PasteModalComponent {
     this.ui.closePasteModal();
     // Hand focus back to the trigger — deferred one macrotask so Angular
     // has removed the shell's `inert` attribute first: an inert subtree
-    // rejects focus() (the topbar menu defers its focus moves the same
+    // rejects focus() (the picker menu defers its focus moves the same
     // way). Which trigger that is lives in `frame().focusSelector`.
     setTimeout(() => {
       document.querySelector<HTMLElement>(this.frame().focusSelector)?.focus();
@@ -236,7 +233,7 @@ export class PasteModalComponent {
       // sits over the start screen.
     } else {
       // Keep the pasted text — the user may want to fix the payload.
-      this.result.set({ kind: 'error', message: this.paste().errors[outcome.error] });
+      this.result.set({ kind: 'error', message: this.paste.errors[outcome.error] });
     }
     // Keep the keyboard session inside the dialog: the insert button may
     // have disabled itself (empty text), which drops focus to <body> —

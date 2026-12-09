@@ -1,45 +1,94 @@
 /**
- * E2E tests — the 3D stage's lifecycle contract (REQUIREMENTS §5.4): the
- * canvas renders in both supported engines, and a WebGL failure is announced
- * explicitly (html[data-scene="unavailable"]) instead of hiding the canvas
- * silently — a silent vanish would let a webkit-only regression pass the
- * whole suite.
+ * E2E tests — the card face (REQUIREMENTS.md §3/§4): name, description,
+ * the price line when the item carries one (D86 — where the old Scryfall
+ * price sat, N13), the item's own image when set (R7 Phase A, D88 — the
+ * item image is the ONLY image path) and the 🃏 medallion otherwise. A
+ * broken image URL degrades to the medallion, never to the browser's
+ * broken-image icon (§4 item 2).
+ *
+ * Item images arrive as third-party URLs (paste import, D58): every spec
+ * that injects one answers it through a route mock (or abort), so the
+ * suite stays hermetic (REQUIREMENTS §8).
  */
 
-import { test, expect } from '@playwright/test';
-import { openApp, waitForStartScreen, injectFixturePools } from './helpers';
+import { test, expect, Page } from '@playwright/test';
+import { openApp, injectPool, waitForStartScreen } from './helpers';
 
-/** Blocks every WebGL context so the scene takes its degrade path. */
-const BLOCK_WEBGL = () => {
-  const original = HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, contextId: string, ...rest: unknown[]) {
-    if (/webgl/i.test(contextId)) return null;
-    return (original as unknown as (...args: unknown[]) => unknown).apply(this, [contextId, ...rest]);
-  } as unknown as typeof HTMLCanvasElement.prototype.getContext;
-};
+/** A 1x1 transparent PNG — the route-mocked image body. */
+const PNG_1PX = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
 
-test.describe('Stage lifecycle', () => {
-  test('the scene renders on boot (both engines)', async ({ page }) => {
-    await openApp(page);
-    await expect(page.locator('canvas.bg-canvas')).toBeVisible();
+/**
+ * Boots a single-item probe group: the app must have booted once (the
+ * database exists) before the IDB inject; after the reload the one group
+ * auto-dismisses the start screen (N2) and lands on the item.
+ */
+async function openProbe(page: Page, item: Record<string, unknown>): Promise<void> {
+  await page.goto('/');
+  await waitForStartScreen(page);
+  await injectPool(page, { key: 'stage-probe', items: [item] });
+  await page.reload();
+  await expect(page.locator('.mode-select')).toBeHidden({ timeout: 15_000 });
+  await expect(page.locator('.progress-label')).toHaveText('0 / 1 items', { timeout: 15_000 });
+}
+
+test.describe('Card face', () => {
+  test('a plain item shows name, description and the medallion', async ({ page }) => {
+    await openApp(page); // movie-nights — the fixture items carry no image
+
+    await expect(page.locator('.card.top .card-name')).toHaveText('Interstellar');
+    await expect(page.locator('.card.top .card-desc')).toHaveText('Sci-Fi, 169 min');
+    // No image on the item → the 🃏 medallion stands in (D88).
+    await expect(page.locator('.card.top .gift-medallion')).toBeVisible();
+    await expect(page.locator('.card.top .gift-medallion')).toHaveText('🃏');
+    await expect(page.locator('.card.top img.gift-img')).toHaveCount(0);
+    // No price / no tags set → those face lines stay hidden.
+    await expect(page.locator('.card.top .gift-meta')).toHaveCount(0);
+    await expect(page.locator('.card.top .tag-chips')).toHaveCount(0);
   });
 
-  test('a WebGL failure hides the canvas AND announces itself', async ({ page }) => {
-    await page.addInitScript(BLOCK_WEBGL);
-    // Fresh start: the how-to card (D73) — inject the fixture pools so the
-    // mtg-cards tile this test clicks carries data.
-    await page.goto('/');
-    await waitForStartScreen(page);
-    await injectFixturePools(page);
-    await page.reload();
-    await expect(page.locator('.mode-select')).toBeVisible({ timeout: 15_000 });
+  test('the price line and the tag chips render when the item carries them', async ({ page }) => {
+    await openProbe(page, {
+      name: 'Kerze',
+      description: 'Handgegossen, 200 g',
+      price: '19,99 €',
+      tags: ['home', 'warm'],
+    });
 
-    // The degrade path ran: canvas hidden, explicit marker — never silent.
-    await expect(page.locator('canvas.bg-canvas')).toBeHidden();
-    await expect(page.locator('html')).toHaveAttribute('data-scene', 'unavailable');
+    await expect(page.locator('.card.top .card-name')).toHaveText('Kerze');
+    await expect(page.locator('.card.top .card-desc')).toHaveText('Handgegossen, 200 g');
+    // The price line (D86) sits where the old Scryfall price used to.
+    await expect(page.locator('.card.top .gift-meta')).toHaveText('19,99 €');
+    await expect(page.locator('.card.top .tag-chips li')).toHaveText(['home', 'warm']);
+  });
 
-    // …and the app keeps working without the stage.
-    await page.locator('.mode-option[data-category="mtg-cards"]').click();
-    await expect(page.locator('.progress-label')).toHaveText(/\/ [1-9]/, { timeout: 15_000 });
+  test('the item image renders when set (route-mocked)', async ({ page }) => {
+    // Hermetic (REQUIREMENTS §8): the third-party image URL is answered
+    // by a local route — the suite never touches the network.
+    await page.route('**/stage-fixture.png', (route) =>
+      route.fulfill({ contentType: 'image/png', body: PNG_1PX }),
+    );
+    await openProbe(page, { name: 'Kerze', image: 'https://example.com/stage-fixture.png' });
+
+    await expect(page.locator('.card.top img.gift-img')).toBeVisible();
+    await expect(page.locator('.card.top img.gift-img')).toHaveAttribute(
+      'src',
+      'https://example.com/stage-fixture.png',
+    );
+    // The image replaces the medallion — both never show at once.
+    await expect(page.locator('.card.top .gift-medallion')).toHaveCount(0);
+  });
+
+  test('a broken image falls back to the medallion (route abort)', async ({ page }) => {
+    await page.route('**/stage-broken.png', (route) => route.abort());
+    await openProbe(page, { name: 'Defekt', image: 'https://example.com/stage-broken.png' });
+
+    // The image error degrades to the medallion — never the browser's
+    // broken-image icon (REQUIREMENTS §4 item 2).
+    await expect(page.locator('.card.top .card-name')).toHaveText('Defekt');
+    await expect(page.locator('.card.top img.gift-img')).toHaveCount(0);
+    await expect(page.locator('.card.top .gift-medallion')).toBeVisible();
   });
 });

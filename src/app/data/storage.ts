@@ -1,16 +1,27 @@
 /**
- * Storage layer — localStorage persistence for mode and key state.
+ * Storage layer — localStorage persistence for the active group and the
+ * sound preference.
+ *
+ * R7 (D87): ONE group key replaces the old mode/deck/person trio. The
+ * legacy keys are cleaned up once at module init (N6: there is no
+ * localStorage upgrade path — the DB upgrade is the wrong place, the
+ * storage-gate probe runs before the DB open; cleanup here is the only
+ * spot that fits, and it is fail-tolerant).
  */
 
 /**
- * Storage keys for persistent state.
+ * Storage keys for persistent state. `swipe-sound-muted` stays exactly
+ * as it was (N5 — the sound preference survives R7 untouched).
  */
 export const STORAGE_KEYS = {
-  mode: 'swipe-mode',
-  mtgDeck: 'swipe-mtg-deck',
-  geschenkePerson: 'swipe-geschenke-person',
+  group: 'swipe-group',
   soundMuted: 'swipe-sound-muted',
 } as const;
+
+/**
+ * The pre-R7 keys — removed once at module init (see the file header).
+ */
+const LEGACY_KEYS = ['swipe-mode', 'swipe-mtg-deck', 'swipe-geschenke-person'] as const;
 
 /**
  * Gets a value from localStorage.
@@ -45,71 +56,33 @@ function removeItem(key: string): void {
   }
 }
 
-/**
- * Gets the current mode from storage.
- */
-export function getStoredMode(): string | null {
-  return getItem(STORAGE_KEYS.mode);
+// One-time legacy cleanup (N6): the remembered category/deck/person point
+// at data the R7 upgrade cleared anyway — dropping the keys keeps the
+// storage honest. Fail-tolerant by construction (removeItem swallows).
+for (const legacyKey of LEGACY_KEYS) {
+  removeItem(legacyKey);
 }
 
 /**
- * Sets the current mode in storage.
+ * Gets the remembered group key.
  */
-export function setStoredMode(mode: string): void {
-  setItem(STORAGE_KEYS.mode, mode);
+export function getStoredGroup(): string | null {
+  return getItem(STORAGE_KEYS.group);
 }
 
 /**
- * Clears the stored category — the wipe-all (D85) returns the app to its
- * factory state: no remembered category, deck or person.
+ * Remembers the group key.
  */
-export function clearStoredMode(): void {
-  removeItem(STORAGE_KEYS.mode);
+export function setStoredGroup(key: string): void {
+  setItem(STORAGE_KEYS.group, key);
 }
 
 /**
- * Gets the stored MTG deck key.
+ * Clears the stored group key — the wipe-all (D85) returns the app to its
+ * factory state: no remembered group.
  */
-export function getStoredMtgDeck(): string | null {
-  return getItem(STORAGE_KEYS.mtgDeck);
-}
-
-/**
- * Sets the stored MTG deck key.
- */
-export function setStoredMtgDeck(key: string): void {
-  setItem(STORAGE_KEYS.mtgDeck, key);
-}
-
-/**
- * Clears the stored MTG deck key — the delete UI (D16/D85) drops it when
- * the stored deck is deleted, so the next boot falls back to a
- * data-carrying deck instead of a dead preference.
- */
-export function clearStoredMtgDeck(): void {
-  removeItem(STORAGE_KEYS.mtgDeck);
-}
-
-/**
- * Gets the stored Geschenke person key.
- */
-export function getStoredGeschenkePerson(): string | null {
-  return getItem(STORAGE_KEYS.geschenkePerson);
-}
-
-/**
- * Sets the stored Geschenke person key.
- */
-export function setStoredGeschenkePerson(key: string): void {
-  setItem(STORAGE_KEYS.geschenkePerson, key);
-}
-
-/**
- * Clears the stored Geschenke person key — the delete UI (D16/D85) drops
- * it when the stored person is deleted.
- */
-export function clearStoredGeschenkePerson(): void {
-  removeItem(STORAGE_KEYS.geschenkePerson);
+export function clearStoredGroup(): void {
+  removeItem(STORAGE_KEYS.group);
 }
 
 /**
