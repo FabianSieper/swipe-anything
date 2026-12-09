@@ -30,7 +30,7 @@ import { PreviewComponent } from './ui/preview/preview.component';
 import { ModeSelectComponent } from './ui/mode-select/mode-select.component';
 import { PasteModalComponent } from './ui/paste-modal/paste-modal.component';
 import { DataModalComponent } from './ui/data-modal/data-modal.component';
-import { isRingSurface } from './ui/ring-surfaces';
+import { isTwinSurface } from './ui/ring-surfaces';
 
 @Component({
   selector: 'app-root',
@@ -161,13 +161,12 @@ export class AppComponent implements OnInit, AfterViewInit, OnDestroy {
       cursor.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
     }
 
-    // Flat ring twin over every ring surface except the card (REQUIREMENTS
-    // §5): the card carries its own tilted twin inside the card, the topbar
-    // and layout wrappers keep the 3D water ring.
+    // Flat ring twin over the UI objects — where it rides is decided by
+    // isTwinSurface (REQUIREMENTS §5 item 3; the exclusions live there).
     const ringEl = this.cursorRingRef?.nativeElement;
     if (ringEl) {
       const el = document.elementFromPoint(event.clientX, event.clientY);
-      const show = isRingSurface(el) && !el?.closest('.card.top');
+      const show = isTwinSurface(el);
       ringEl.classList.toggle('on', show);
       ringEl.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
     }

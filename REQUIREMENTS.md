@@ -293,11 +293,15 @@ swipes and the WebGL stage must behave identically (§8).
    the stage card the twin inherits the card's tilt; every other surface is
    flat, so its twin stays flat). The topbar (chrome) and pure-layout
    wrappers keep the water ring. The start-screen overlay is a surface, not
-   a wrapper: the modal owns the cursor, and the water ring showing through
-   its backdrop reads as an oversized, jittering ring near the viewport
-   edges (user-reported bug). New UI inherits the rule automatically via
-   `isRingSurface` (`src/app/ui/ring-surfaces.ts`); only pure-layout
-   containers are listed there as wrappers. The card is never outlined.
+   a wrapper: the water ring showing through its backdrop reads as an
+   oversized, jittering ring near the viewport edges (user-reported bug), so
+   the whole modal suppresses the 3D ring — but the flat twin rides only the
+   how-to card, not the dark backdrop beside it (user ask): over that margin
+   both rings stay hidden. New UI inherits the surface rule automatically —
+   only pure-layout containers are listed as wrappers in `isRingSurface`
+   (`src/app/ui/ring-surfaces.ts`); the twin's exclusions (the card, the
+   start-screen backdrop) are deliberate and live in `isTwinSurface`. The
+   card is never outlined.
 4. Camera parallax follows the pointer; when WebGL is unavailable the scene
    degrades gracefully: the canvas hides, `html[data-scene="unavailable"]`
    flags it, and the app continues — the degradation is never silent (§8).

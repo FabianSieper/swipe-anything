@@ -44,19 +44,21 @@ test.describe('Cursor ring', () => {
     await expect(page.locator('.cursor-ring')).not.toHaveClass(/on/);
   });
 
-  test('the flat ring rides the start screen, including the backdrop margins', async ({ page }) => {
-    // No fixtures → the how-to start screen shows (user-reported bug: the
-    // water ring showed through the backdrop margins, oversized and jittery
-    // near the viewport edges; the whole modal now takes the flat twin).
+  test('the flat ring rides the start card, not the backdrop beside it', async ({ page }) => {
+    // No fixtures → the how-to start screen shows. The whole modal suppresses
+    // the 3D water ring (user-reported bug: it showed through the backdrop,
+    // oversized and jittery near the viewport edges), and the flat twin rides
+    // only the how-to card — not the dark backdrop beside it (user ask).
     await page.goto('/');
     await expect(page.locator('.howto-card')).toBeVisible({ timeout: 15_000 });
 
-    // The backdrop margin beside the centered column (no card, no inner
-    // padding there): the twin must ride it like any other surface.
+    // The backdrop margin beside the centered column: the flat twin stays
+    // hidden there (the 3D ring's suppression over the whole modal is a
+    // scene visual — covered by probes, not by this DOM assertion).
     await page.mouse.move(100, 360, { steps: 5 });
-    await expect(page.locator('.cursor-ring')).toHaveClass(/on/);
+    await expect(page.locator('.cursor-ring')).not.toHaveClass(/on/);
 
-    // And so does the card itself.
+    // The card itself: the flat twin rides it.
     const card = (await page.locator('.howto-card').boundingBox())!;
     await page.mouse.move(card.x + card.width / 2, card.y + 40, { steps: 5 });
     await expect(page.locator('.cursor-ring')).toHaveClass(/on/);
