@@ -40,15 +40,19 @@ test.describe('First-visit how-to', () => {
     await expect(howto).toBeVisible();
     await expect(page.locator('.mode-option')).toHaveCount(0);
     // The card's title and the fill flow inline (R2b-3): copy-instructions
-    // button, JSON field, Add button — no paste modal, no tile grid.
+    // button, JSON field — paste-only UX, no paste modal, no tile grid.
     await expect(howto.locator('h2')).toHaveText('Nothing to swipe yet');
     await expect(page.locator('.howto-copy-instructions')).toHaveText(
       'Copy instructions for the agent',
     );
     await expect(page.locator('.howto-json-input')).toBeVisible();
+    // The Add button is NOT shown while the field is empty (user ask): the
+    // paste triggers the import on its own. Typing makes the explicit
+    // button appear (escape hatch for typed input / retry).
+    await expect(page.locator('.howto-insert')).toHaveCount(0);
+    await page.locator('.howto-json-input').fill('x');
+    await expect(page.locator('.howto-insert')).toBeVisible();
     await expect(page.locator('.howto-insert')).toHaveText('Add');
-    // The insert button starts disabled — nothing pasted yet.
-    await expect(page.locator('.howto-insert')).toBeDisabled();
     // The empty-pool load error must not steal the screen (the how-to IS
     // the empty state).
     await expect(page.locator('.overlay.show')).toHaveCount(0);
@@ -229,7 +233,8 @@ test.describe('First-visit how-to', () => {
       await expect(page.locator('.howto-copy-instructions')).toHaveText(
         'Copy instructions for the agent',
       );
-      await expect(page.locator('.howto-insert')).toHaveText('Add');
+      // Paste-only UX holds in every locale: no Add button while empty.
+      await expect(page.locator('.howto-insert')).toHaveCount(0);
     });
   });
 });

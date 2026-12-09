@@ -72,12 +72,19 @@ type InlineResult =
               [class.error]="inlineResult()?.kind === 'error'"
               role="status"
             >{{ inlineResultText() }}</p>
-            <button
-              class="howto-insert"
-              type="button"
-              [disabled]="pending() || !inlineText().trim()"
-              (click)="submitInline()"
-            >{{ paste.insertButton }}</button>
+            <!-- Paste-only UX (user ask): the explicit Add button is NOT
+                 shown while the field is empty — the paste triggers the
+                 import on its own. It appears once the field carries
+                 content (typed input, or a rejected paste keeps its retry
+                 path). -->
+            @if (inlineText().trim()) {
+              <button
+                class="howto-insert"
+                type="button"
+                [disabled]="pending()"
+                (click)="submitInline()"
+              >{{ paste.insertButton }}</button>
+            }
           </div>
         }
         <!-- While the one-shot first-visit check is in flight: logo only —

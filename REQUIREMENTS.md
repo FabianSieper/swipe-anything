@@ -62,10 +62,11 @@ swipes and the WebGL stage must behave identically (§8).
    `/agent.md` content) to the clipboard — the discovery channel (D69) in
    one click — and below it a JSON field where the user pastes the
    contract-4 payload the agent returned (§6 item 4). **The paste alone
-   triggers the import** — no separate click; the Add button stays for
-   typed input and retries, and validation is the import's own contract-4
-   check (required fields, a group key; an empty items list never creates
-   a key, M1). A successful import
+   triggers the import** — no separate click; validation is the import's
+   own contract-4 check (required fields, a group key; an empty items list
+   never creates a key, M1). The Add button is **not shown while the field
+   is empty** (paste-only UX); it appears once the field carries content —
+   typed input, or a rejected paste keeping its retry path. A successful import
    dismisses the start screen and lands on the imported pool (design §4.3);
    a rejected or no-op paste keeps the card and reports inline in a
    persistent `role=status` region. The condition is a **reactive

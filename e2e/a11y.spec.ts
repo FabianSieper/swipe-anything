@@ -61,7 +61,8 @@ test.describe('Focus containment & landmarks (R7)', () => {
       .toBe(true);
 
     // A blind Tab walk never leaves the dialog (copy-instructions button,
-    // the JSON field; the insert button is disabled while empty).
+    // the JSON field; the insert button is absent while the field is empty
+    // — paste-only UX, so there is nothing extra to Tab through).
     const escapees: string[] = [];
     for (let i = 0; i < 10; i += 1) {
       await page.keyboard.press('Tab');
