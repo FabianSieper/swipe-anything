@@ -55,7 +55,7 @@ import {
   type DeleteOutcome,
 } from './delete';
 import { STRINGS, type AppStrings } from '../i18n/strings';
-import { currentSectionIsEmpty } from './first-visit';
+import { allItemPoolsEmpty } from './first-visit';
 import { UiService } from '../ui/ui.service';
 
 export type { DeleteOp };
@@ -210,10 +210,10 @@ export class DataService implements OnDestroy {
 
   /**
    * First-visit detection (REQUIREMENTS.md §2): null while checking, true
-   * when the current section carries no items under any key (the how-to
-   * card shows), false otherwise. Set once at boot and refreshed after
-   * every successful paste import — a reactive derivation from the real
-   * pools (design §4.3).
+   * when NO item pool (current, suggested, liked) carries an item under
+   * any key (the how-to card shows, D95), false otherwise. Set once at
+   * boot and refreshed after every successful paste import and delete —
+   * a reactive derivation from the real pools (design §4.3).
    */
   private readonly _firstVisit = signal<boolean | null>(null);
   readonly firstVisit = this._firstVisit.asReadonly();
@@ -391,10 +391,10 @@ export class DataService implements OnDestroy {
   /* ── loading ────────────────────────────────────────────────── */
 
   /**
-   * One-shot boot check: reads the current section and flags the how-to
-   * state when it carries no items. The app starts with an empty database
-   * (D73 — no seed import), so a fresh browser lands on the how-to card by
-   * design. Fail open: if the check itself cannot run (a read fails
+   * One-shot boot check: reads every item pool and flags the how-to state
+   * when none of them carries an item. The app starts with an empty
+   * database (D73 — no seed import), so a fresh browser lands on the how-to
+   * card by design. Fail open: if the check itself cannot run (a read fails
    * mid-boot), the flag settles to false — the normal app renders, and the
    * load surfaces the real error. The screen must never stay in the silent
    * logo-only state.
@@ -405,13 +405,15 @@ export class DataService implements OnDestroy {
   }
 
   /**
-   * Reads the current section and sets the flag. Called once at boot
-   * (checkFirstVisit) and after every successful paste-import commit
-   * (design §4.3 — the flag is a REACTIVE derivation from the real pools,
-   * not a stale one-shot: the start card must not survive a fill, and a
-   * no-op import must not dismiss it either). Swipe persists deliberately
-   * do NOT refresh: the start screen is only ever visible pre-fill, and
-   * the boot check recomputes on the next load anyway.
+   * Reads every item pool (ONE readonly snapshot — readSections) and sets
+   * the flag. Called once at boot (checkFirstVisit) and after every
+   * successful paste-import and delete commit (design §4.3 — the flag is a
+   * REACTIVE derivation from the real pools, not a stale one-shot: the
+   * start card must not survive a fill, and a no-op import must not
+   * dismiss it either). Swipe persists deliberately do NOT refresh: every
+   * swipe lands in suggested, so a swipe can never bring the card into
+   * play mid-session (D95), and the boot check recomputes on the next load
+   * anyway.
    *
    * Fail open: a failed read settles the flag to false — the normal app
    * renders and the load surfaces the real error; the screen must never
@@ -419,8 +421,17 @@ export class DataService implements OnDestroy {
    */
   private async computeFirstVisit(): Promise<void> {
     try {
-      const current = await getSection<SwipeItem[]>(SECTION.current);
-      this._firstVisit.set(currentSectionIsEmpty(current));
+      // One readonly transaction over the three item pools — a consistent
+      // snapshot: the card is due only when every pool is empty, so a
+      // drained current with history in suggested/liked is not a first
+      // visit (D95).
+      const currentId = sectionId(SECTION.current);
+      const suggestedId = sectionId(SECTION.suggested);
+      const likedId = sectionId(SECTION.liked);
+      const pools = await readSections([currentId, suggestedId, likedId]);
+      this._firstVisit.set(
+        allItemPoolsEmpty(pools.get(currentId), pools.get(suggestedId), pools.get(likedId)),
+      );
     } catch {
       this._firstVisit.set(false); // fail open — see doc
     }

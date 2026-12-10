@@ -35,17 +35,20 @@ import type { SwipeItem } from '../../src/app/core';
 /**
  * db spies — default: the REAL implementations (pass-through). The
  * persist-failure tests flip writeSections to reject once; the first-visit
- * fail-open test flips getSection. Needed because ESM exports are read-only
- * and cannot be spied on directly. `real`/`realGetSection` hold the actual
- * implementations once the mock factory has run — vi.hoisted keeps the
- * holder above the imports, because the factory executes during the import
- * phase (a plain top-level `let` would hit its TDZ).
+ * fail-open test flips readSections. Needed because ESM exports are
+ * read-only and cannot be spied on directly. `real`/`realGetSection`/
+ * `realReadSections` hold the actual implementations once the mock factory
+ * has run — vi.hoisted keeps the holder above the imports, because the
+ * factory executes during the import phase (a plain top-level `let` would
+ * hit its TDZ).
  */
 const dbSpy = vi.hoisted(() => ({
   writeSections: vi.fn(),
   getSection: vi.fn(),
+  readSections: vi.fn(),
   real: null as null | ((writes: unknown[]) => Promise<void>),
   realGetSection: null as null | ((...args: unknown[]) => Promise<unknown>),
+  realReadSections: null as null | ((...args: unknown[]) => Promise<unknown>),
 }));
 
 vi.mock('../../src/app/data/db', async (importOriginal) => {
@@ -56,10 +59,15 @@ vi.mock('../../src/app/data/db', async (importOriginal) => {
     ...args: unknown[]
   ) => Promise<unknown>;
   dbSpy.getSection.mockImplementation(actual.getSection as never);
+  dbSpy.realReadSections = actual.readSections as unknown as (
+    ...args: unknown[]
+  ) => Promise<unknown>;
+  dbSpy.readSections.mockImplementation(actual.readSections as never);
   return {
     ...actual,
     writeSections: dbSpy.writeSections,
     getSection: dbSpy.getSection,
+    readSections: dbSpy.readSections,
   };
 });
 
@@ -70,10 +78,12 @@ vi.mock('../../src/app/data/db', async (importOriginal) => {
 beforeEach(() => {
   dbSpy.writeSections.mockImplementation(dbSpy.real!);
   dbSpy.getSection.mockImplementation(dbSpy.realGetSection as never);
+  dbSpy.readSections.mockImplementation(dbSpy.realReadSections as never);
 });
 afterEach(() => {
   dbSpy.writeSections.mockReset();
   dbSpy.getSection.mockReset();
+  dbSpy.readSections.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -697,7 +707,7 @@ describe('DataService — first-visit check', () => {
     vi.restoreAllMocks();
   });
 
-  it('flags firstVisit=true when the current section carries no items', async () => {
+  it('flags firstVisit=true when no pool carries items', async () => {
     const service = createService();
     await service.checkFirstVisit();
     expect(service.firstVisit()).toBe(true);
@@ -710,20 +720,28 @@ describe('DataService — first-visit check', () => {
     expect(service.firstVisit()).toBe(false);
   });
 
-  it('reads the current section ONLY — bookkeeping alone is not a fill', async () => {
-    // suggested carries items but current is empty: the how-to stays —
-    // empty pools are an empty-state/load-error case (§2.5), not a fill.
+  it('flags firstVisit=false when the swipe history carries items (D95)', async () => {
+    // Current is drained but suggested/liked hold the swiped cards: the
+    // app shows its last stand, NOT the how-to card — the card is due
+    // only when NO pool carries an item (§2 item 5, D95).
     await putSection({ section: SECTION.suggested, data: { [KEY_A]: [PUZZLE] } });
     const service = createService();
     await service.checkFirstVisit();
-    expect(service.firstVisit()).toBe(true);
+    expect(service.firstVisit()).toBe(false);
+  });
+
+  it('flags firstVisit=false when only the liked pool carries items (D95)', async () => {
+    await putSection({ section: SECTION.liked, data: { [KEY_A]: [PUZZLE] } });
+    const service = createService();
+    await service.checkFirstVisit();
+    expect(service.firstVisit()).toBe(false);
   });
 
   it('fails open to the normal start screen when the check cannot run', async () => {
-    // A section read fails mid-boot: the check must not leave the screen
-    // in the silent logo-only state — it settles to false so the normal
-    // app renders and the load surfaces the real error.
-    dbSpy.getSection.mockRejectedValueOnce(new Error('read failed'));
+    // A pool-snapshot read fails mid-boot: the check must not leave the
+    // screen in the silent logo-only state — it settles to false so the
+    // normal app renders and the load surfaces the real error.
+    dbSpy.readSections.mockRejectedValueOnce(new Error('read failed'));
     const service = createService();
     await service.checkFirstVisit();
     expect(service.firstVisit()).toBe(false);
@@ -733,7 +751,7 @@ describe('DataService — first-visit check', () => {
     const service = createService();
     await service.checkFirstVisit();
     expect(service.firstVisit()).toBe(true);
-    const reads = dbSpy.getSection.mock.calls.length;
+    const reads = dbSpy.readSections.mock.calls.length;
 
     // The guard settles the flag: a second call re-reads nothing. Data
     // written outside the import path does not flip the flag either —
@@ -741,7 +759,7 @@ describe('DataService — first-visit check', () => {
     // (design §4.3); the next page load recomputes from the pools.
     await putSection({ section: SECTION.current, data: { [KEY_A]: [PUZZLE] } });
     await service.checkFirstVisit();
-    expect(dbSpy.getSection.mock.calls.length).toBe(reads);
+    expect(dbSpy.readSections.mock.calls.length).toBe(reads);
     expect(service.firstVisit()).toBe(true);
   });
 });

@@ -1,14 +1,15 @@
 /**
  * E2E tests — the first-visit start screen (REQUIREMENTS.md §2) and the
- * app's empty start (D73): with no group carrying a single item — the
- * fresh-start default since the seed removal — the start screen shows the
+ * app's empty start (D73): with no item pool carrying a single item —
+ * the fresh-start default since the seed removal — the start screen shows the
  * how-to card instead of category tiles (gone with the categories, D86).
  * The card carries the whole fill flow inline (R2b-3): a button that
  * copies the agent guide and a JSON field for the contract-4 payload. A
  * successful import dismisses the screen and lands on the imported pool
  * live (design §4.3); a rejected or no-op paste keeps the card and
  * reports inline. The how-to condition is a reactive derivation from the
- * real pools: emptying every pool brings the card back.
+ * real pools: emptying every pool — swipe history included (D95) —
+ * brings the card back.
  *
  * Browser-only (R1b): the pools live in the browser database (IndexedDB) —
  * the tests empty/fill them via clearPools/injectPool, always AFTER the
@@ -24,6 +25,7 @@ import { test, expect } from '@playwright/test';
 import {
   clearPools,
   injectPool,
+  readSection,
   waitForStartScreen,
   grantClipboard,
   installClipboardHook,
@@ -225,6 +227,51 @@ test.describe('First-visit how-to', () => {
     await waitForStartScreen(page);
     await expect(page.locator('.howto-card')).toBeVisible();
     await expect(page.locator('.overlay.show')).toHaveCount(0);
+  });
+
+  test('the card stays away once everything was swiped — the drained state shows', async ({
+    page,
+  }) => {
+    // The card means "nothing to swipe yet" — once data exists ANYWHERE
+    // (liked/suggested carry the swiped cards), the app shows its last
+    // state instead: a drained current pool is not a first visit.
+    await page.goto('/');
+    await waitForStartScreen(page);
+    await injectPool(page, { key: 'anna', items: [{ name: 'Kerze' }, { name: 'Seife' }] });
+    await page.reload();
+    await expect(page.locator('.mode-select')).toBeHidden({ timeout: 15_000 });
+    await expect(page.locator('.card.top .card-name')).toHaveText('Kerze');
+
+    // Swipe both cards away (keyboard arrows decide like / nope), waiting
+    // out each fly-off — the busy gate swallows decisions mid-animation.
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.card.top .card-name')).toHaveText('Seife');
+    await expect(page.locator('.card.flying')).toHaveCount(0);
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.empty')).toBeVisible();
+
+    // The persist is fire-and-forget: poll until both likes reached the
+    // database (one transaction moves all three sections) — reloading
+    // earlier would resurrect the last card (swipe.spec pattern).
+    await expect
+      .poll(
+        async () => {
+          const liked = await readSection(page, 'liked');
+          const items = (liked?.['anna'] as Array<{ name: string }> | undefined) ?? [];
+          return items.map((item) => item.name);
+        },
+        { message: 'both likes must reach the database before the reload' },
+      )
+      .toEqual(['Kerze', 'Seife']);
+
+    // Reload: liked/suggested carry data, so the app must NOT fall back
+    // to the how-to card. The dismissal IS the settle signal — while the
+    // boot check runs the screen is up; with the card due it STAYS up
+    // (that wait is the failure), fixed it dismisses itself (N2).
+    await page.reload();
+    await expect(page.locator('.mode-select')).toBeHidden({ timeout: 15_000 });
+    await expect(page.locator('.howto-card')).toHaveCount(0);
+    await expect(page.locator('.empty')).toBeVisible();
   });
 
   test.describe('Locale independence (D89)', () => {

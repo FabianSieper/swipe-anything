@@ -3,8 +3,10 @@
  *
  * R7 (D86/D89): the category grid is gone — a fresh browser lands here with
  * the how-to card (the fill flow inline: copy the agent guide, paste the
- * JSON). Once data exists (firstVisit false — the remembered group loads,
- * N2) the screen dismisses itself at boot; wipe-all reopens it (D85).
+ * JSON). Once ANY item pool carries data (firstVisit false — the remembered
+ * group loads, N2) the screen dismisses itself at boot; a pool drained by
+ * swiping everything away keeps the app on its last stand (D95), while a
+ * wipe-all reopens the screen (D85).
  *
  * Accessibility: a real dialog while shown (role/aria-modal, initial focus)
  * that leaves the accessibility tree once dismissed.
@@ -44,12 +46,12 @@ type InlineResult =
         </div>
 
         @if (data.firstVisit() === true) {
-          <!-- First visit (REQUIREMENTS §2): no group exists yet — the
-               start card carries the whole fill flow inline (R2b-3): copy
-               the agent guide, then paste the JSON the agent returns. A
-               successful import lands live, flips the first-visit flag and
-               dismisses this screen, so the card never survives a
-               successful paste (design §4.3). -->
+          <!-- First visit (REQUIREMENTS §2): no pool carries an item
+               anymore (D95) — the start card carries the whole fill flow
+               inline (R2b-3): copy the agent guide, then paste the JSON
+               the agent returns. A successful import lands live, flips the
+               first-visit flag and dismisses this screen, so the card
+               never survives a successful paste (design §4.3). -->
           <div class="howto-card">
             <h2>{{ howto.title }}</h2>
             <!-- The fill flow as three numbered steps (D92): the

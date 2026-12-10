@@ -36,9 +36,10 @@ swipes and the WebGL stage must behave identically (§8).
 
 1. Opening the app shows the **start screen** (modal, owns the keyboard;
    focus lands on the dialog). While the boot check is in flight it shows
-   the logo only. **Auto-dismiss (N2):** as soon as data exists — the
-   current section carries items under any key — the screen dismisses
-   itself at boot and the app loads the remembered group directly. No tile
+   the logo only. **Auto-dismiss (N2):** as soon as data exists — ANY
+   item pool (current, suggested, liked) carries an item under any key
+   (D95) — the screen dismisses itself at boot and the app loads the
+   remembered group directly. No tile
    click, no category select: those are gone with the categories (D86).
    While the dialog is up the rest of the app is `inert` (no focus, no AT
    exposure), so Tab cannot escape to background controls.
@@ -54,11 +55,12 @@ swipes and the WebGL stage must behave identically (§8).
 4. While the modal/menu owns keys, global shortcuts are suppressed.
 5. **First visit / empty start** (D73): the app ships with NO seed — a
    fresh browser starts with empty pools, so the how-to card is the normal
-   start state until a group is filled. When the `current` section carries
-   no items under any key, the start screen shows the how-to card: wider
-   than a card, centred, app-like paper styling, not swipable, and a ring
-   surface for the cursor ring. The card is English (D89) and carries the
-   **fill flow inline** (R2b-3) as three numbered steps — **1** copy the
+   start state until a group is filled. When NO item pool (`current`,
+   `suggested`, `liked`) carries an item under any key (D95), the start
+   screen shows the how-to card: wider than a card, centred, app-like
+   paper styling, not swipable, and a ring surface for the cursor ring.
+   The card is English (D89) and carries the **fill flow inline**
+   (R2b-3) as three numbered steps — **1** copy the
    agent guide (the `/agent.md` content) to the clipboard (the discovery
    channel, D69, in one click), **2** describe what to swipe to ANY AI
    assistant (ChatGPT, Claude, … — no particular tool assumed), **3**
@@ -80,8 +82,10 @@ swipes and the WebGL stage must behave identically (§8).
    one-shot flag. The start screen survives boot errors: a broken
    remembered group never blocks reaching a healthy one (the error overlay
    only appears once the user is inside the app). A wipe-all (D85)
-   reopens the screen with the how-to card. The app becomes usable once a
-   pool is filled through the paste contract.
+   reopens the screen with the how-to card; swiping everything away does
+   NOT — the pools still carry the history, so the drained state (§3
+   item 6) is the last stand (D95). The app becomes usable once a pool
+   is filled through the paste contract.
 6. **Storage gate** (R4, D84): before the app boots, a pre-boot check
    verifies the browser can actually persist — a strict localStorage probe
    (private modes throw) and the real database open raced against a ~5 s
@@ -561,3 +565,11 @@ channel).
   along instead of compressing the bar. The labels are decorative
   (aria-hidden); each button's accessible name stays its full title. The
   sound button and the picker stay plain glyphs.
+- **D95 — The how-to card keeps its distance (user bug report).** The
+  first-visit condition was derived from the `current` pool only: swiping
+  everything away drained it and the next load brought the card back even
+  though suggested/liked carried the history. The card is now due only when
+  NO item pool carries an item (§2 item 5) — after a full swipe the app
+  stays on its drained state (§3 item 6) until a wipe-all (D85) empties
+  every pool. The check reads one readonly snapshot of all three pools
+  (readSections); the reactive-derivation discipline (§4.3) is unchanged.

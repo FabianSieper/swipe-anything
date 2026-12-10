@@ -1,30 +1,34 @@
 /**
- * first-visit.ts — currentSectionIsEmpty edge cases (R7, D86).
+ * first-visit.ts — allItemPoolsEmpty edge cases (R7, D86, D95).
  *
- * "Empty" deliberately means the CURRENT section only: the family-shaped
- * multi-pool check is gone, and a key whose pool is empty but which still
- * carries bookkeeping is a load-error case, not a first visit.
+ * The how-to card is due only when NO item pool (current, suggested,
+ * liked) carries an item: a drained current pool with swipe history is
+ * the last stand, not a first visit (D95 — swiping everything away used
+ * to bring the card back).
  */
 import { describe, it, expect } from 'vitest';
-import { currentSectionIsEmpty } from '../../src/app/data/first-visit';
+import { allItemPoolsEmpty } from '../../src/app/data/first-visit';
 
 describe('first-visit detection', () => {
-  it('is true when the current section is missing or malformed', () => {
-    expect(currentSectionIsEmpty(null)).toBe(true);
-    expect(currentSectionIsEmpty(undefined)).toBe(true);
-    expect(currentSectionIsEmpty(42 as unknown as Record<string, unknown>)).toBe(true);
+  it('is true when every pool is missing or malformed', () => {
+    expect(allItemPoolsEmpty(null, undefined, 42 as unknown as Record<string, unknown>)).toBe(
+      true,
+    );
   });
 
-  it('is true for an empty record', () => {
-    expect(currentSectionIsEmpty({})).toBe(true);
+  it('is true for empty records across all pools', () => {
+    expect(allItemPoolsEmpty({}, { a: [] }, undefined)).toBe(true);
+    expect(allItemPoolsEmpty({ a: [], b: 'nope', c: null }, {}, { d: [] })).toBe(true);
   });
 
-  it('is true when every value is a non-array or an empty array', () => {
-    expect(currentSectionIsEmpty({ a: [], b: 'nope', c: null, d: undefined })).toBe(true);
+  it('is false when current carries an item', () => {
+    expect(allItemPoolsEmpty({ a: ['x'] }, {}, {})).toBe(false);
+    expect(allItemPoolsEmpty({ a: [], b: ['y'] }, undefined, null)).toBe(false);
   });
 
-  it('is false when any key carries at least one item', () => {
-    expect(currentSectionIsEmpty({ a: ['x'] })).toBe(false);
-    expect(currentSectionIsEmpty({ a: [], b: ['y'] })).toBe(false);
+  it('is false when a drained current has swipe history (D95)', () => {
+    expect(allItemPoolsEmpty({}, { a: ['x'] }, {})).toBe(false);
+    expect(allItemPoolsEmpty({}, {}, { a: ['x'] })).toBe(false);
+    expect(allItemPoolsEmpty({}, { a: [] }, { b: ['y'] })).toBe(false);
   });
 });
