@@ -10,7 +10,7 @@
  * the only switch. The strings are the single English table (D89).
  */
 
-import { Component, computed } from '@angular/core';
+import { Component, HostBinding, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService } from '../../data/data.service';
 import { UiService } from '../ui.service';
@@ -59,6 +59,8 @@ import { PASTE, DELETE } from '../../i18n/strings';
           data-paste
           [title]="paste.buttonTitle"
           [attr.aria-label]="paste.buttonTitle"
+          (mouseenter)="setExpandYield($event)"
+          (mouseleave)="clearExpandYield()"
           (click)="ui.openPasteModal('append')"
         >
           <span class="expand-icon"><swipe-icon name="plus" [size]="19" /></span>
@@ -79,6 +81,8 @@ import { PASTE, DELETE } from '../../i18n/strings';
             [title]="strings().briefTitle"
             [attr.aria-label]="strings().briefTitle"
             [disabled]="data.loading() || data.animating()"
+            (mouseenter)="setExpandYield($event)"
+            (mouseleave)="clearExpandYield()"
             (click)="data.copyBrief()"
           >
             <span class="expand-icon"><swipe-icon name="share" [size]="19" /></span>
@@ -99,6 +103,8 @@ import { PASTE, DELETE } from '../../i18n/strings';
           [title]="deleteDialog.buttonTitle"
           [attr.aria-label]="deleteDialog.buttonTitle"
           [disabled]="data.loading() || data.animating()"
+          (mouseenter)="setExpandYield($event)"
+          (mouseleave)="clearExpandYield()"
           (click)="ui.openDataModal()"
         >
           <span class="expand-icon"><swipe-icon name="trash" [size]="19" /></span>
@@ -111,6 +117,8 @@ import { PASTE, DELETE } from '../../i18n/strings';
           data-panel="suggested"
           [title]="strings().btnSuggestedTitle"
           [attr.aria-label]="strings().btnSuggestedTitle"
+          (mouseenter)="setExpandYield($event)"
+          (mouseleave)="clearExpandYield()"
           (click)="ui.toggleSuggestedPanel()"
         >
           <span class="expand-icon"><swipe-icon name="history" [size]="19" /></span>
@@ -124,6 +132,8 @@ import { PASTE, DELETE } from '../../i18n/strings';
           data-panel="liked"
           [title]="strings().btnMatchesTitle"
           [attr.aria-label]="strings().btnMatchesTitle"
+          (mouseenter)="setExpandYield($event)"
+          (mouseleave)="clearExpandYield()"
           (click)="ui.toggleLikedPanel()"
         >
           <span class="expand-icon"><swipe-icon name="heart" [size]="19" /></span>
@@ -151,6 +161,18 @@ export class TopbarComponent {
   /** The data dialog's strings (D89: one English table). */
   readonly deleteDialog = DELETE;
 
+  /**
+   * Symmetric hover growth (D96): the hovered pill swells half to each
+   * side of its glyph, and the left half is taken from the progress
+   * display — the bar narrows by exactly this width (the CSS yield
+   * rule applies the variable while an enabled expandable button is
+   * under the pointer). The growth is content-driven (every label has
+   * its own width), so the component measures it on enter and hands
+   * the CSS the number; nothing else needs to know the geometry.
+   */
+  @HostBinding('style.--topbar-yield')
+  topbarYield = '0px';
+
   readonly strings = computed(() => this.data.strings());
   readonly progressLabel = computed(() => {
     const p = this.data.progress();
@@ -160,6 +182,48 @@ export class TopbarComponent {
   readonly soundTitle = computed(() =>
     this.sound.muted() ? this.strings().btnSoundOffTitle : this.strings().btnSoundOnTitle
   );
+
+  /**
+   * Measures the hovered pill's extra width and exposes half of it as
+   * the yield the progress display gives up (D96). The rest width is
+   * read at enter time — the morph transitions start from it, so the
+   * rect still reports the circle. The measurement is capped at the
+   * label cap (--expand-label-cap): the pill never grows past it, so
+   * the yield must not either — a wide system font that clips the
+   * label would otherwise over-yield the bar. A disabled button never
+   * reaches here (the CSS gate drops the yield the moment the button
+   * stands down, M7); a stale variable is harmless because the gate
+   * applies it only under a live hover.
+   */
+  setExpandYield(event: MouseEvent): void {
+    const button = event.currentTarget;
+    if (!(button instanceof HTMLElement)) return;
+    const label = button.querySelector<HTMLElement>('.expand-label');
+    if (!label) return;
+    const { paddingLeft, paddingRight } = getComputedStyle(button);
+    const labelWidth = Math.min(label.scrollWidth, this.labelCapPx(button));
+    const grownWidth = parseFloat(paddingLeft) + parseFloat(paddingRight) + labelWidth;
+    const halfGrowth = Math.max(0, (grownWidth - button.getBoundingClientRect().width) / 2);
+    this.topbarYield = `${halfGrowth.toFixed(2)}px`;
+  }
+
+  /**
+   * Resolves the label cap custom property to pixels — custom
+   * properties compute as written, so a rem cap is resolved against
+   * the root font size. No cap set → no ceiling (natural width).
+   */
+  private labelCapPx(button: HTMLElement): number {
+    const raw = getComputedStyle(button).getPropertyValue('--expand-label-cap').trim();
+    const value = parseFloat(raw);
+    if (!Number.isFinite(value)) return Number.POSITIVE_INFINITY;
+    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return raw.endsWith('rem') ? value * rootFontSize : value;
+  }
+
+  /** The pointer left the pill — the bar grows back (D96). */
+  clearExpandYield(): void {
+    this.topbarYield = '0px';
+  }
 
   constructor(
     public readonly data: DataService,

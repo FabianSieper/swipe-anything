@@ -33,6 +33,10 @@
   --radius: 18px;
   --radius-sm: 12px;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* The morph duration shared by the label unroll and the progress
+     yield (D96): one value keeps the pill's growth and the bar's
+     narrowing in lockstep by construction, not by copy-paste. */
+  --pill-morph: 0.44s;
 }
 
 * {
@@ -228,9 +232,15 @@ button {
 }
 
 .progress-wrap {
+  /* The single cap the hover-yield rule (D96) computes from. */
+  --progress-max-width: 200px;
   flex: 1;
   min-width: 90px;
-  max-width: 200px;
+  max-width: var(--progress-max-width);
+  /* D96: the bar narrows when a topbar pill swells left — the same
+     duration and ease as the label unroll (--pill-morph), so the
+     yield and the growth stay in lockstep. */
+  transition: max-width var(--pill-morph) var(--ease);
 }
 
 .progress-label {
@@ -286,21 +296,27 @@ button {
   opacity: 0.45;
 }
 
-/* ── Expandable topbar buttons (D94) ──────────────────────────
+/* ── Expandable topbar buttons (D94, D96) ─────────────────────
    On hover the glyph morphs into a text label: the icon dissolves
    (max-width → 0, fade, a slight rotate) while the label unrolls
-   (max-width 0 → target, fade in) — the button grows from the 40px
-   circle into a pill. The action row packs from the left with free
-   glass to its right, so on viewports wide enough for that glass the
-   growth nudges the right-hand neighbours along; on cramped viewports
-   the progress bar yields first. Hover-only flourish (the app is
-   pointer-driven); the accessible name stays the full title. */
+   (max-width 0 → target, fade in) — the button grows from the
+   40px circle into a pill, swelling SYMMETRICALLY around its glyph
+   (D96): half the growth takes space from the progress display (the
+   yield rule below), the other half nudges the right-hand
+   neighbours along into the row's free glass on wide viewports; on
+   cramped viewports the bar keeps yielding first through flex
+   shrink. Hover-only flourish (the app is pointer-driven); the
+   accessible name stays the full title. */
 .icon-btn-expand {
   width: auto;
   min-width: 40px;
   padding: 0 0.62rem;
   border-radius: 999px; /* a circle at 40px, a pill once wider */
   gap: 0;
+  /* The label unroll cap — clears the longest label ("Show swiped",
+     ~85px) with margin; a tighter cap would clip a wider system font
+     (D94). The component measures against the same value (D96). */
+  --expand-label-cap: 7rem;
 }
 
 .expand-icon {
@@ -326,7 +342,7 @@ button {
   font-weight: 600;
   letter-spacing: 0.015em;
   transition:
-    max-width 0.44s var(--ease),
+    max-width var(--pill-morph) var(--ease),
     opacity 0.3s var(--ease) 0.05s;
 }
 
@@ -337,10 +353,27 @@ button {
 }
 
 .icon-btn-expand:hover:not(:disabled) .expand-label {
-  /* Clears the longest label ("Show swiped", ~85px) with margin — a
-     tighter cap would clip a wider system font. */
-  max-width: 7rem;
+  max-width: var(--expand-label-cap);
   opacity: 1;
+}
+
+/* ── The progress display yields the pill's left half (D96) ────
+   The pill swells half to each side of its glyph; the space on its
+   left comes out of the progress bar: TopbarComponent measures the
+   hovered label and exposes half the growth as --topbar-yield, and
+   the bar narrows by exactly that width — the row shifts left into
+   the freed width, so the pill's left edge lands in it (symmetric
+   growth, no overlap) and the right-hand neighbours are nudged
+   along by half the growth instead of the whole. The :has() gate
+   ties the yield to an ENABLED expandable button under the pointer:
+   a button disabled mid-hover (M7) collapses and yields at once.
+   Scoped to the wide layout — at ≤900px the bar wraps and the
+   progress display sits on its own row, where there is nothing to
+   yield to. */
+@media (min-width: 901px) {
+  .topbar:has(.icon-btn-expand:hover:not(:disabled)) .progress-wrap {
+    max-width: calc(var(--progress-max-width) - var(--topbar-yield, 0px));
+  }
 }
 
 .badge-count {

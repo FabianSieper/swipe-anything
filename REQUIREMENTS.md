@@ -239,13 +239,16 @@ swipes and the WebGL stage must behave identically (§8).
     (item 16) and the two panel toggles (item 9) — reveal a short label
     on hover ("Add", "Export", "Delete", "Show swiped", "Show Liked"):
     the glyph dissolves while the label unrolls and the button grows from
-    its 40px circle into a pill. The action row packs from the left with
-    free glass to its right on wide viewports, so the growth nudges the
-    right-hand neighbours along; on cramped viewports the progress bar
-    yields first. The label is
+    its 40px circle into a pill. The pill swells symmetrically around its
+    glyph (D96): the progress display narrows by half the growth — the
+    space on the button's left comes out of the bar — and the other half
+    nudges the right-hand neighbours along into the row's free glass on
+    wide viewports; on cramped viewports the progress bar keeps yielding
+    first through flex shrink. The label is
     decorative (`aria-hidden`) — the button's accessible name stays its
     full title. Disabled buttons (brief/data while busy, M7) do not
-    expand. The sound button and the picker stay plain glyphs.
+    expand — and stop yielding the moment they stand down. The sound
+    button and the picker stay plain glyphs.
 
 ## 4. Data & pool rules
 
@@ -562,7 +565,9 @@ channel).
   while the label unrolls, and the button grows from its 40px circle
   into a pill (§3 item 17). The action row packs from the left with free
   glass to its right, so the growth nudges the right-hand neighbours
-  along instead of compressing the bar. The labels are decorative
+  along instead of compressing the bar — superseded by D96: the growth
+  is symmetric around the glyph and the bar yields the left half. The
+  labels are decorative
   (aria-hidden); each button's accessible name stays its full title. The
   sound button and the picker stay plain glyphs.
 - **D95 — The how-to card keeps its distance (user bug report).** The
@@ -573,3 +578,12 @@ channel).
   stays on its drained state (§3 item 6) until a wipe-all (D85) empties
   every pool. The check reads one readonly snapshot of all three pools
   (readSections); the reactive-derivation discipline (§4.3) is unchanged.
+- **D96 — Symmetric hover growth (user instructions).** The hover pill
+  grew to the right only, pushing the right-hand neighbours by the whole
+  growth. It now swells half to each side of its glyph (§3 item 17): the
+  topbar measures the hovered label's width and exposes half the growth
+  as a yield the progress display narrows by in lockstep — the pill's
+  left edge lands in the width the bar just gave up. The yield is gated
+  to an enabled expandable button under the pointer (a button disabled
+  mid-hover collapses and yields at once); on cramped viewports the bar
+  still yields first through flex shrink.
