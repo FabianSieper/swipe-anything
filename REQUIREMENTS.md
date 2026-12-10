@@ -238,17 +238,20 @@ swipes and the WebGL stage must behave identically (§8).
     entry (item 14), the brief button (item 15), the data button
     (item 16) and the two panel toggles (item 9) — reveal a short label
     on hover ("Add", "Export", "Delete", "Show swiped", "Show Liked"):
-    the glyph dissolves while the label unrolls and the button grows from
-    its 40px circle into a pill. The pill swells symmetrically around its
-    glyph (D96): the progress display narrows by half the growth — the
-    space on the button's left comes out of the bar — and the other half
-    nudges the right-hand neighbours along into the row's free glass on
-    wide viewports; on cramped viewports the progress bar keeps yielding
-    first through flex shrink. The label is
-    decorative (`aria-hidden`) — the button's accessible name stays its
-    full title. Disabled buttons (brief/data while busy, M7) do not
-    expand — and stop yielding the moment they stand down. The sound
-    button and the picker stay plain glyphs.
+    the glyph dissolves while the label unrolls and the button grows
+    from its 40px circle into a pill. The glyph melts before the label
+    starts unrolling, and on exit it re-materialises only after the
+    label has collapsed — the pill's width only ever equals its
+    content, in either direction (D96 follow-up). The pill swells
+    symmetrically around its glyph (D96): the progress display narrows
+    by half the growth — the space on the button's left comes out of
+    the bar — and the other half nudges the right-hand neighbours
+    along into the row's free glass on wide viewports; on cramped
+    viewports the progress bar keeps yielding first through flex
+    shrink. The label is decorative (`aria-hidden`) — the button's
+    accessible name stays its full title. Disabled buttons (brief/data
+    while busy, M7) do not expand — and stop yielding the moment they
+    stand down. The sound button and the picker stay plain glyphs.
 
 ## 4. Data & pool rules
 
@@ -562,14 +565,15 @@ channel).
   icon buttons — paste, brief, data and the two panel toggles — reveal a
   short label on hover ("Add", "Export", "Delete", "Show swiped",
   "Show Liked"): the glyph dissolves (width → 0, fade, slight rotate)
-  while the label unrolls, and the button grows from its 40px circle
+  while the label unrolls (as originally built — D96 re-sequenced the
+  two), and the button grows from its 40px circle
   into a pill (§3 item 17). The action row packs from the left with free
   glass to its right, so the growth nudges the right-hand neighbours
   along instead of compressing the bar — superseded by D96: the growth
   is symmetric around the glyph and the bar yields the left half. The
-  labels are decorative
-  (aria-hidden); each button's accessible name stays its full title. The
-  sound button and the picker stay plain glyphs.
+  labels are decorative (aria-hidden); each button's accessible name
+  stays its full title. The sound button and the picker stay plain
+  glyphs.
 - **D95 — The how-to card keeps its distance (user bug report).** The
   first-visit condition was derived from the `current` pool only: swiping
   everything away drained it and the next load brought the card back even
@@ -586,4 +590,10 @@ channel).
   left edge lands in the width the bar just gave up. The yield is gated
   to an enabled expandable button under the pointer (a button disabled
   mid-hover collapses and yields at once); on cramped viewports the bar
-  still yields first through flex shrink.
+  still yields first through flex shrink. A follow-up in the same pass
+  re-timed the morph: the glyph dissolves first and the unroll + yield
+  start once it has nearly melted, so the pill's width never overshoots
+  its content width (measured peak within ~0.5px of final on every
+  label — the residual is the glyph's last half-pixel) — in both
+  directions: on exit the label collapses first and the glyph
+  re-materialises only after it has.

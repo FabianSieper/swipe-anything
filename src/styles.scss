@@ -33,10 +33,14 @@
   --radius: 18px;
   --radius-sm: 12px;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-  /* The morph duration shared by the label unroll and the progress
-     yield (D96): one value keeps the pill's growth and the bar's
-     narrowing in lockstep by construction, not by copy-paste. */
-  --pill-morph: 0.44s;
+  /* Expand-pill morph timing (D94/D96): the glyph melts first, THEN
+     the pill unrolls and the progress bar yields in lockstep — the
+     delay is what keeps the pill's width at its content width (while
+     the glyph still sits in the row, icon + label would otherwise
+     briefly overshoot it). The whole morph stays inside 0.44s. */
+  --glyph-dissolve: 0.3s;
+  --pill-unroll: 0.24s;
+  --pill-unroll-delay: 0.2s;
 }
 
 * {
@@ -237,10 +241,11 @@ button {
   flex: 1;
   min-width: 90px;
   max-width: var(--progress-max-width);
-  /* D96: the bar narrows when a topbar pill swells left — the same
-     duration and ease as the label unroll (--pill-morph), so the
-     yield and the growth stay in lockstep. */
-  transition: max-width var(--pill-morph) var(--ease);
+  /* D96: the bar narrows when a topbar pill swells left — the yield
+     runs in lockstep with the pill's unroll (same duration, ease and
+     delay, declared on the hover rule below). Exit (base rule) is
+     immediate, no delay. */
+  transition: max-width var(--pill-unroll) var(--ease);
 }
 
 .progress-label {
@@ -326,10 +331,13 @@ button {
   flex: 0 0 auto;
   max-width: 19px; /* the 19px glyph — collapses to 0 on hover */
   overflow: hidden;
+  /* Exit timing: the label collapses FIRST, then the glyph re-materialises
+     (same delay as the entry's unroll) — the mirror of the entry order, so
+     the pill never bulges past its hover width while shrinking back. */
   transition:
-    max-width 0.4s var(--ease),
-    opacity 0.22s var(--ease),
-    transform 0.4s var(--ease);
+    max-width var(--pill-unroll) var(--ease) var(--pill-unroll-delay),
+    opacity var(--pill-unroll) var(--ease) var(--pill-unroll-delay),
+    transform var(--pill-unroll) var(--ease) var(--pill-unroll-delay);
 }
 
 .expand-label {
@@ -341,20 +349,34 @@ button {
   font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.015em;
+  /* Exit timing (collapse at once); the delayed unroll lives on the
+     hover rule below. */
   transition:
-    max-width var(--pill-morph) var(--ease),
-    opacity 0.3s var(--ease) 0.05s;
+    max-width var(--pill-unroll) var(--ease),
+    opacity 0.2s var(--ease);
 }
 
 .icon-btn-expand:hover:not(:disabled) .expand-icon {
   max-width: 0;
   opacity: 0;
   transform: scale(0.4) rotate(-14deg);
+  /* The glyph melts before the label starts unrolling, so the row
+     never carries glyph + label past the pill's content width. */
+  transition:
+    max-width var(--glyph-dissolve) var(--ease),
+    opacity var(--glyph-dissolve) var(--ease),
+    transform var(--glyph-dissolve) var(--ease);
 }
 
 .icon-btn-expand:hover:not(:disabled) .expand-label {
   max-width: var(--expand-label-cap);
   opacity: 1;
+  /* Unroll starts once the glyph has nearly melted (D96 follow-up):
+     before that the label would add its width on top of a still
+     present glyph and the pill would bulge past its content width. */
+  transition:
+    max-width var(--pill-unroll) var(--ease) var(--pill-unroll-delay),
+    opacity var(--pill-unroll) var(--ease) var(--pill-unroll-delay);
 }
 
 /* ── The progress display yields the pill's left half (D96) ────
@@ -373,6 +395,9 @@ button {
 @media (min-width: 901px) {
   .topbar:has(.icon-btn-expand:hover:not(:disabled)) .progress-wrap {
     max-width: calc(var(--progress-max-width) - var(--topbar-yield, 0px));
+    /* In lockstep with the pill's delayed unroll (D96): the bar makes
+       the room at the same moment the pill grows into it. */
+    transition: max-width var(--pill-unroll) var(--ease) var(--pill-unroll-delay);
   }
 }
 
@@ -2060,5 +2085,9 @@ swipe-stage {
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    /* Delays too: the pill's unroll delay would otherwise leave an
+       empty circle behind an instantly dissolved glyph (D96). */
+    animation-delay: 0.01ms !important;
+    transition-delay: 0.01ms !important;
   }
 }

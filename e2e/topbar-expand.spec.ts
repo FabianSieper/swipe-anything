@@ -53,7 +53,7 @@ test.describe('Expanding topbar buttons (D94, D96)', () => {
 
     await suggested.hover();
     await expect(suggested.locator('.expand-label')).toBeVisible();
-    await page.waitForTimeout(600); // morph + yield settle (0.44s transitions)
+    await page.waitForTimeout(600); // morph + yield settle (0.44s total)
     const grownPill = (await suggested.boundingBox())!;
     const grownBar = (await progress.boundingBox())!;
 
@@ -76,6 +76,43 @@ test.describe('Expanding topbar buttons (D94, D96)', () => {
     await page.waitForTimeout(600);
     const settledBar = (await progress.boundingBox())!;
     expect(Math.abs(settledBar.width - restBar.width)).toBeLessThanOrEqual(1);
+  });
+
+  test('the pill never bulges past its content width while morphing', async ({ page }) => {
+    await openApp(page);
+
+    const paste = page.locator('[data-paste]');
+    const rest = (await paste.boundingBox())!;
+
+    await paste.hover();
+    // Sample the width through the whole morph: the glyph melts before
+    // the label unrolls (D96 follow-up), so icon + label never stack
+    // past the pill's final size — no jump-and-shrink.
+    let peak = 0;
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < 700) {
+      const box = await paste.boundingBox();
+      if (box) peak = Math.max(peak, box.width);
+      await page.waitForTimeout(40);
+    }
+    const grown = (await paste.boundingBox())!;
+
+    expect(peak).toBeLessThanOrEqual(grown.width + 1.5);
+    expect(peak).toBeGreaterThan(rest.width + 2); // the morph ran in-window
+    expect(grown.width).toBeGreaterThan(rest.width + 4); // it really grew
+
+    // Leaving the hover mirrors the order (the label collapses first,
+    // the glyph re-materialises after — D96 follow-up): the shrink must
+    // not bulge past the hover width either.
+    await page.locator('.logo').hover();
+    let exitPeak = 0;
+    const exitStartedAt = Date.now();
+    while (Date.now() - exitStartedAt < 700) {
+      const box = await paste.boundingBox();
+      if (box) exitPeak = Math.max(exitPeak, box.width);
+      await page.waitForTimeout(40);
+    }
+    expect(exitPeak).toBeLessThanOrEqual(Math.max(grown.width, rest.width) + 1.5);
   });
 
   test('every expanding button carries its hover label', async ({ page }) => {
