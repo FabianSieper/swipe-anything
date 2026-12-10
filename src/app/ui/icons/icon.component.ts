@@ -18,7 +18,7 @@ export type IconName =
   | 'crown'
   | 'sound'
   | 'sound-off'
-  | 'import'
+  | 'plus'
   | 'share'
   | 'history'
   | 'copy'
@@ -70,10 +70,9 @@ export type IconName =
           <path d="m22 9-6 6" />
           <path d="m16 9 6 6" />
         }
-        @case ('import') {
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <path d="m7 10 5 5 5-5" />
-          <path d="M12 15V3" />
+        @case ('plus') {
+          <path d="M5 12h14" />
+          <path d="M12 5v14" />
         }
         @case ('share') {
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />

@@ -117,9 +117,15 @@ interface CardFace {
 
       <!-- The card face, shared by the top and the outgoing card. One image
            path (R7 Phase A, D88): the item's own URL when set, the medallion
-           otherwise — the Scryfall art branch is gone. -->
+           otherwise — the Scryfall art branch is gone. With a live image the
+           art goes full-bleed (the image fills the card, the text rides on
+           top of it — D93); the class flips back the moment the image fails,
+           so the medallion fallback keeps its own layout. -->
       <ng-template #cardFace let-face>
-        <div class="card-art gift-art">
+        <div
+          class="card-art gift-art"
+          [class.has-image]="!!face.image && !imageFailed(face.image)"
+        >
           @if (face.image; as img) {
             @if (imageFailed(img)) {
               <div class="gift-medallion" aria-hidden="true">🃏</div>

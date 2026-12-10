@@ -79,6 +79,8 @@ test.describe('Card face', () => {
     );
     // The image replaces the medallion — both never show at once.
     await expect(page.locator('.card.top .gift-medallion')).toHaveCount(0);
+    // D93 full-bleed: a live image flips the art to the has-image layout.
+    await expect(page.locator('.card.top .card-art')).toHaveClass(/has-image/);
   });
 
   test('a broken image falls back to the medallion (route abort)', async ({ page }) => {
@@ -90,5 +92,8 @@ test.describe('Card face', () => {
     await expect(page.locator('.card.top .card-name')).toHaveText('Defekt');
     await expect(page.locator('.card.top img.gift-img')).toHaveCount(0);
     await expect(page.locator('.card.top .gift-medallion')).toBeVisible();
+    // The failed image drops the full-bleed class — the medallion layout
+    // keeps its own framing.
+    await expect(page.locator('.card.top .card-art')).not.toHaveClass(/has-image/);
   });
 });

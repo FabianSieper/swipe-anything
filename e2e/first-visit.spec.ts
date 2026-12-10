@@ -40,10 +40,15 @@ test.describe('First-visit how-to', () => {
     await expect(howto).toBeVisible();
     await expect(page.locator('.mode-option')).toHaveCount(0);
     // The card's title and the fill flow inline (R2b-3): the flow reads as
-    // three numbered steps (D92), step 1 carries the copy button,
-    // then the JSON field — paste-only UX, no paste modal, no tile grid.
+    // three numbered steps (D92), the copy button sits below the steps on
+    // its own centred line (D93), then the JSON field — paste-only UX, no
+    // paste modal, no tile grid.
     await expect(howto.locator('h2')).toHaveText('Nothing to swipe yet');
     await expect(howto.locator('.howto-steps li')).toHaveCount(3);
+    // D93: the copy button left step 1 — it is the sibling right after the
+    // steps (its own centred line above the field), not an item inside them.
+    await expect(howto.locator('.howto-steps + .howto-copy-instructions')).toHaveCount(1);
+    await expect(howto.locator('.howto-steps .howto-copy-instructions')).toHaveCount(0);
     await expect(page.locator('.howto-copy-instructions')).toHaveText('Copy instructions');
     await expect(page.locator('.howto-json-input')).toBeVisible();
     // The Add button is NOT shown while the field is empty (user ask): the

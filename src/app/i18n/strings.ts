@@ -59,6 +59,15 @@ export interface AppStrings {
   pickerNewGroup: string;
   btnSuggestedTitle: string;
   btnMatchesTitle: string;
+  /** Hover-revealed labels for the expanding topbar buttons (D94): on
+   *  hover the glyph morphs into the word and the button grows into a
+   *  pill. Decorative — the button's accessible name stays its full
+   *  title (aria-label), so the label carries aria-hidden. */
+  btnAddLabel: string;
+  btnExportLabel: string;
+  btnDeleteLabel: string;
+  btnSwipedLabel: string;
+  btnLikedLabel: string;
   btnLikeTitle: string;
   btnNopeTitle: string;
   btnUndoTitle: string;
@@ -103,6 +112,11 @@ export const STRINGS: AppStrings = {
   pickerNewGroup: 'New group',
   btnSuggestedTitle: 'Everything you have swiped',
   btnMatchesTitle: 'Liked items',
+  btnAddLabel: 'Add',
+  btnExportLabel: 'Export',
+  btnDeleteLabel: 'Delete',
+  btnSwipedLabel: 'Show swiped',
+  btnLikedLabel: 'Show Liked',
   btnLikeTitle: 'Like (→)',
   btnNopeTitle: 'Reject (←)',
   btnUndoTitle: 'Undo (last swipe)',

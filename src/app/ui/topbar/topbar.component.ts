@@ -51,17 +51,19 @@ import { PASTE, DELETE } from '../../i18n/strings';
         <!-- Paste entry (D65): opens the append frame — the picker's
              «new group» entry opens the create-group one (D80c). The
              modal it opens owns the keyboard while shown (REQUIREMENTS
-             §6 item 4). The import glyph (arrow down into the tray)
-             pairs with the brief button's share glyph (arrow up out
-             of it) — the two agent directions read at a glance. -->
+             §6 item 4). The plus glyph is the universal add symbol
+             (D93) — the button's job is adding, not file handling. -->
         <button
-          class="icon-btn"
+          class="icon-btn icon-btn-expand"
           type="button"
           data-paste
           [title]="paste.buttonTitle"
           [attr.aria-label]="paste.buttonTitle"
           (click)="ui.openPasteModal('append')"
-        ><swipe-icon name="import" [size]="19" /></button>
+        >
+          <span class="expand-icon"><swipe-icon name="plus" [size]="19" /></span>
+          <span class="expand-label" aria-hidden="true">{{ strings().btnAddLabel }}</span>
+        </button>
 
         <!-- Agent brief (R2b, design §3.4): the read-back entry next to
              the paste button — one click copies the active group's
@@ -71,14 +73,17 @@ import { PASTE, DELETE } from '../../i18n/strings';
              brief entry (the start card carries none, §3 item 15). -->
         @if (data.currentKey()) {
           <button
-            class="icon-btn"
+            class="icon-btn icon-btn-expand"
             type="button"
             data-brief
             [title]="strings().briefTitle"
             [attr.aria-label]="strings().briefTitle"
             [disabled]="data.loading() || data.animating()"
             (click)="data.copyBrief()"
-          ><swipe-icon name="share" [size]="19" /></button>
+          >
+            <span class="expand-icon"><swipe-icon name="share" [size]="19" /></span>
+            <span class="expand-label" aria-hidden="true">{{ strings().btnExportLabel }}</span>
+          </button>
         }
 
         <!-- Data dialog (D16/D85): the delete surface next to the fill
@@ -88,32 +93,43 @@ import { PASTE, DELETE } from '../../i18n/strings';
              service refuses it too (K2.5), the disabled state just keeps
              the user from clicking into that. -->
         <button
-          class="icon-btn"
+          class="icon-btn icon-btn-expand"
           type="button"
           data-data
           [title]="deleteDialog.buttonTitle"
           [attr.aria-label]="deleteDialog.buttonTitle"
           [disabled]="data.loading() || data.animating()"
           (click)="ui.openDataModal()"
-        ><swipe-icon name="trash" [size]="19" /></button>
+        >
+          <span class="expand-icon"><swipe-icon name="trash" [size]="19" /></span>
+          <span class="expand-label" aria-hidden="true">{{ strings().btnDeleteLabel }}</span>
+        </button>
 
         <button
-          class="icon-btn"
+          class="icon-btn icon-btn-expand"
           type="button"
           data-panel="suggested"
           [title]="strings().btnSuggestedTitle"
           [attr.aria-label]="strings().btnSuggestedTitle"
           (click)="ui.toggleSuggestedPanel()"
-        ><swipe-icon name="history" [size]="19" /><span class="badge-count" [hidden]="data.suggestedCount() === 0">{{ data.suggestedCount() }}</span></button>
+        >
+          <span class="expand-icon"><swipe-icon name="history" [size]="19" /></span>
+          <span class="expand-label" aria-hidden="true">{{ strings().btnSwipedLabel }}</span>
+          <span class="badge-count" [hidden]="data.suggestedCount() === 0">{{ data.suggestedCount() }}</span>
+        </button>
 
         <button
-          class="icon-btn"
+          class="icon-btn icon-btn-expand"
           type="button"
           data-panel="liked"
           [title]="strings().btnMatchesTitle"
           [attr.aria-label]="strings().btnMatchesTitle"
           (click)="ui.toggleLikedPanel()"
-        ><swipe-icon name="heart" [size]="19" /><span class="badge-count" [hidden]="data.likedCount() === 0">{{ data.likedCount() }}</span></button>
+        >
+          <span class="expand-icon"><swipe-icon name="heart" [size]="19" /></span>
+          <span class="expand-label" aria-hidden="true">{{ strings().btnLikedLabel }}</span>
+          <span class="badge-count" [hidden]="data.likedCount() === 0">{{ data.likedCount() }}</span>
+        </button>
 
         <button
           class="icon-btn"

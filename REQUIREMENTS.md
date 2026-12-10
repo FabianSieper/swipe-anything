@@ -63,8 +63,11 @@ swipes and the WebGL stage must behave identically (§8).
    channel, D69, in one click), **2** describe what to swipe to ANY AI
    assistant (ChatGPT, Claude, … — no particular tool assumed), **3**
    paste the contract-4 payload the agent returned into the JSON field
-   below (§6 item 4). **The paste alone triggers the import** — no
-   separate click; validation is the import's own contract-4 check
+   below (§6 item 4); the copy-instructions button sits below the steps,
+   centred on its own line above the field (D93 — inside step 1 it
+   cramped the step text's spacing). **The paste alone triggers the
+   import** — no separate click; validation is the import's own
+   contract-4 check
    (required fields, a group key; an empty items list never creates a key,
    M1). The Add button is **not shown while the field is empty**
    (paste-only UX); it appears once the field carries content —
@@ -182,8 +185,8 @@ swipes and the WebGL stage must behave identically (§8).
     (persisted in localStorage, key untouched by R7 — N5). Silent until
     the first user gesture, per browser autoplay policy.
 14. **Paste modal (the fill entry)**: the topbar paste entry (D65 — the
-    import glyph, an arrow down into a tray) opens a dialog where the user
-    pastes the agent's JSON payload (§6 item 4); the picker menu's
+    plus glyph, the universal add symbol, D93) opens a dialog where the
+    user pastes the agent's JSON payload (§6 item 4); the picker menu's
     «New group» entry (D80c) opens the same dialog in a create-group
     frame — its own title and hint, the payload handling identical —
     while the topbar entry keeps the append frame. The start
@@ -203,8 +206,8 @@ swipes and the WebGL stage must behave identically (§8).
 15. **Brief button (the read-back entry)**: next to the paste entry (D65)
     the topbar carries the brief button (§6 item 5) — one click copies the
     active group's Agenten-Brief to the clipboard. Its glyph is the share
-    icon (an arrow up out of the tray), pairing with the paste entry's
-    import glyph so the two agent directions read at a glance. Its title
+    icon (an arrow up out of the tray) — the read-back direction to the
+    agent (D92). Its title
     and aria-label name the action first ("Share with your agent") and
     carry the privacy note (D59 — the user shares actively); it is
     disabled while the app is loading or mid fly-off (M7) and absent
@@ -227,6 +230,18 @@ swipes and the WebGL stage must behave identically (§8).
     is queued/running the dialog locks its close (K2.5). A delete that
     empties what is on screen — or the wipe-all — hands the session to the
     start screen (how-to when every pool is empty) and closes the dialog.
+17. **Expanding topbar buttons (D94)**: five icon buttons — the paste
+    entry (item 14), the brief button (item 15), the data button
+    (item 16) and the two panel toggles (item 9) — reveal a short label
+    on hover ("Add", "Export", "Delete", "Show swiped", "Show Liked"):
+    the glyph dissolves while the label unrolls and the button grows from
+    its 40px circle into a pill. The action row packs from the left with
+    free glass to its right on wide viewports, so the growth nudges the
+    right-hand neighbours along; on cramped viewports the progress bar
+    yields first. The label is
+    decorative (`aria-hidden`) — the button's accessible name stays its
+    full title. Disabled buttons (brief/data while busy, M7) do not
+    expand. The sound button and the picker stay plain glyphs.
 
 ## 4. Data & pool rules
 
@@ -258,9 +273,10 @@ swipes and the WebGL stage must behave identically (§8).
    link) degrades to the 🃏 medallion — never a broken-image icon; the
    zoom and the hover-preview carry the same fallback. The card face
    renders what is present — `description` as text, `image` as a
-   framed cover, `tags` as chips under the description, `price` in its own
-   line — and degrades gracefully when a field is absent. Third-party
-   images are a tracking surface (noted in the agent docs, R2a-4).
+   full-bleed cover that fills the card with the text riding on top of
+   it over a scrim (D93), `tags` as chips under the description, `price`
+   in its own line — and degrades gracefully when a field is absent.
+   Third-party images are a tracking surface (noted in the agent docs, R2a-4).
 3. **Pool** = `current[key]` − `suggested[key]` (liked items stay in
    suggested, so the subtraction covers both). Exclusion matches by item
    identity — `itemIdentity`: the `id` with a name fallback, compared
@@ -528,3 +544,20 @@ channel).
   9), the row copy affordance + accessible name (§3 item 8), the empty
   state's refill entry (§3 item 6) and the progress bar's accessible
   name (§3 item 5).
+- **D93 — UI polish (user instructions).** Three fixes in one pass: the
+  copy-instructions button moves below the numbered steps, centred on its
+  own line above the JSON field (§2 item 5); a live item image goes
+  full-bleed — the photo fills the card and the text rides on top of it
+  over a scrim, the medallion layout stays the fallback (§4 items 2/5);
+  the topbar fill entry gets the plus glyph, the universal add symbol
+  (§3 item 14 — supersedes D92's import glyph there; share/history stay).
+- **D94 — Expanding topbar buttons (user instructions).** Five topbar
+  icon buttons — paste, brief, data and the two panel toggles — reveal a
+  short label on hover ("Add", "Export", "Delete", "Show swiped",
+  "Show Liked"): the glyph dissolves (width → 0, fade, slight rotate)
+  while the label unrolls, and the button grows from its 40px circle
+  into a pill (§3 item 17). The action row packs from the left with free
+  glass to its right, so the growth nudges the right-hand neighbours
+  along instead of compressing the bar. The labels are decorative
+  (aria-hidden); each button's accessible name stays its full title. The
+  sound button and the picker stay plain glyphs.
