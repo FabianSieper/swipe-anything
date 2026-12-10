@@ -122,7 +122,7 @@ test.describe('Copy list', () => {
     await panel.openSuggested();
     await expect(panel.copyButton).toBeDisabled();
     await panel.copyButton.dispatchEvent('click');
-    await expect(page.locator('.toast.show')).toHaveText('No suggested items');
+    await expect(page.locator('.toast.show')).toHaveText('Nothing swiped yet');
   });
 
   test('undo reports what it undid (and nothing-to-undo)', async ({ page }) => {

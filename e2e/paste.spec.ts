@@ -39,11 +39,13 @@ test.describe('Paste modal', () => {
     await expect(dialog).toHaveAttribute('aria-modal', 'true');
     await expect(dialog).toHaveAttribute('aria-labelledby', 'paste-modal-title');
 
-    // The append frame's strings (D89 — one English table).
+    // The append frame's strings (D89 — one English table). The
+    // placeholder tells the user to paste (D92) — no contract
+    // shape to fill in.
     await expect(page.locator('.paste-title')).toHaveText('Add suggestions');
     await expect(page.locator('.paste-input')).toHaveAttribute(
       'placeholder',
-      '{"contract": 4, "key": …}',
+      'Paste the JSON from your agent here — it imports automatically',
     );
     await expect(page.locator('.paste-insert')).toHaveText('Add');
 
@@ -205,7 +207,9 @@ test.describe('Paste modal', () => {
     // A stale contract version — the agent followed an old guide.
     await input.fill(payload({ contract: 3 }));
     await page.locator('.paste-insert').click();
-    await expect(result).toHaveText('This is not a valid contract-4 import payload.');
+    await expect(result).toHaveText(
+      'That JSON is not in the format the app expects — copy the instructions to your agent again and ask for a fresh payload.',
+    );
 
     // Forbidden fields — ONE error for all five (N11). The dialog reopens
     // per field: the outcome clears on open, so every assertion proves
@@ -216,7 +220,7 @@ test.describe('Paste modal', () => {
       await input.fill(payload({ [field]: {} }));
       await page.locator('.paste-insert').click();
       await expect(result).toHaveText(
-        'The payload contains family/feature/deck/given/meta fields — those are not allowed.',
+        'That JSON contains fields from an older version of the app (family, feature, deck, given, meta) — ask your agent for a fresh payload.',
       );
       await expect(input).not.toHaveValue(''); // a success would clear it
     }

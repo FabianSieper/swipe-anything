@@ -923,6 +923,27 @@ swipe-stage {
   color: var(--ink-soft);
 }
 
+/* The refill entry (D92): the empty state's one button — the
+   fill path made one click instead of a hunt for the topbar icon. Same
+   ink-pill CTA language as the start card's copy button. */
+.empty-add {
+  margin-top: 1.1rem;
+  border: none;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.55rem 1.4rem;
+  cursor: pointer;
+  transition: background 0.18s var(--ease);
+}
+
+.empty-add:hover {
+  background: var(--accent-deep);
+}
+
 /* ── Panels ─────────────────────────────────────────────────── */
 .panel {
   position: absolute;
@@ -1078,6 +1099,23 @@ swipe-stage {
   text-overflow: ellipsis;
 }
 
+/* The row's copy hint (D92): clicking a row copies its name, but
+   nothing said so — the copy icon fades in on hover/focus so the action is
+   visible before the click. */
+.match-row .row-copy {
+  margin-left: auto;
+  display: flex;
+  flex: none;
+  color: var(--ink-soft);
+  opacity: 0;
+  transition: opacity 0.16s var(--ease);
+}
+
+.match-row:hover .row-copy,
+.match-row:focus-visible .row-copy {
+  opacity: 1;
+}
+
 .panel-foot {
   display: flex;
   gap: 0.6rem;
@@ -1086,6 +1124,10 @@ swipe-stage {
 
 .btn {
   flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   padding: 0.7rem 1rem;
   border: none;
   border-radius: 999px;
@@ -1308,6 +1350,36 @@ swipe-stage {
   font-size: 0.95rem;
   line-height: 1.55;
   margin: 0 0 1.4rem;
+}
+
+/* The fill flow as numbered steps (D92): copy → describe → paste
+   is the app's whole mental model, so it reads as three steps instead of
+   one run-on sentence. The card centres everything; the steps read left. */
+.howto-steps {
+  text-align: left;
+  max-width: 44ch;
+  margin: 0 auto;
+  padding: 0 0.4rem;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.howto-steps li {
+  margin-bottom: 0.9rem;
+}
+
+.howto-steps li::marker {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* The step-1 button sits under its step text (the base rule centres it
+   with auto margins for the card's old single-CTA layout). */
+.howto-steps .howto-copy-instructions {
+  display: inline-block;
+  width: auto;
+  margin: 0.6rem 0 0;
 }
 
 /* The start card's fill flow (R2b-3): copy the agent guide, then paste the

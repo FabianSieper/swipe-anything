@@ -15,11 +15,12 @@ export type IconName =
   | 'heart'
   | 'x'
   | 'undo'
-  | 'ban'
   | 'crown'
   | 'sound'
   | 'sound-off'
-  | 'paste'
+  | 'import'
+  | 'share'
+  | 'history'
   | 'copy'
   | 'trash';
 
@@ -53,10 +54,6 @@ export type IconName =
           <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
           <path d="M3 3v5h5" />
         }
-        @case ('ban') {
-          <circle cx="12" cy="12" r="10" />
-          <path d="m4.9 4.9 14.2 14.2" />
-        }
         @case ('crown') {
           <path
             d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"
@@ -73,9 +70,20 @@ export type IconName =
           <path d="m22 9-6 6" />
           <path d="m16 9 6 6" />
         }
-        @case ('paste') {
-          <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
-          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+        @case ('import') {
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <path d="m7 10 5 5 5-5" />
+          <path d="M12 15V3" />
+        }
+        @case ('share') {
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <path d="m17 8-5-5-5 5" />
+          <path d="M12 3v12" />
+        }
+        @case ('history') {
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M12 7v5l4 2" />
         }
         @case ('copy') {
           <rect x="8" y="8" width="14" height="14" rx="2" ry="2" />

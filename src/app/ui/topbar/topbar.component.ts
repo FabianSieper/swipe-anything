@@ -37,7 +37,7 @@ import { PASTE, DELETE } from '../../i18n/strings';
           [attr.aria-valuenow]="progressPercent()"
           aria-valuemin="0"
           aria-valuemax="100"
-          [attr.aria-label]="strings().progressUnit"
+          [attr.aria-label]="strings().progressAria"
         >
           <div class="progress-fill" [style.width]="progressPercent() + '%'"></div>
         </div>
@@ -51,7 +51,9 @@ import { PASTE, DELETE } from '../../i18n/strings';
         <!-- Paste entry (D65): opens the append frame — the picker's
              «new group» entry opens the create-group one (D80c). The
              modal it opens owns the keyboard while shown (REQUIREMENTS
-             §6 item 4). -->
+             §6 item 4). The import glyph (arrow down into the tray)
+             pairs with the brief button's share glyph (arrow up out
+             of it) — the two agent directions read at a glance. -->
         <button
           class="icon-btn"
           type="button"
@@ -59,14 +61,14 @@ import { PASTE, DELETE } from '../../i18n/strings';
           [title]="paste.buttonTitle"
           [attr.aria-label]="paste.buttonTitle"
           (click)="ui.openPasteModal('append')"
-        ><swipe-icon name="paste" [size]="19" /></button>
+        ><swipe-icon name="import" [size]="19" /></button>
 
         <!-- Agent brief (R2b, design §3.4): the read-back entry next to
              the paste button — one click copies the active group's
-             self-contained contract-4 document (§6 item 5). The title is
-             the privacy note (D59); busy disables it (M7); without an
-             active key there is no brief entry (the start card carries
-             none, §3 item 15). -->
+             self-contained contract-4 document (§6 item 5). The title
+             names the action first and carries the privacy note (D59);
+             busy disables it (M7); without an active key there is no
+             brief entry (the start card carries none, §3 item 15). -->
         @if (data.currentKey()) {
           <button
             class="icon-btn"
@@ -76,7 +78,7 @@ import { PASTE, DELETE } from '../../i18n/strings';
             [attr.aria-label]="strings().briefTitle"
             [disabled]="data.loading() || data.animating()"
             (click)="data.copyBrief()"
-          ><swipe-icon name="copy" [size]="19" /></button>
+          ><swipe-icon name="share" [size]="19" /></button>
         }
 
         <!-- Data dialog (D16/D85): the delete surface next to the fill
@@ -102,7 +104,7 @@ import { PASTE, DELETE } from '../../i18n/strings';
           [title]="strings().btnSuggestedTitle"
           [attr.aria-label]="strings().btnSuggestedTitle"
           (click)="ui.toggleSuggestedPanel()"
-        ><swipe-icon name="ban" [size]="19" /><span class="badge-count" [hidden]="data.suggestedCount() === 0">{{ data.suggestedCount() }}</span></button>
+        ><swipe-icon name="history" [size]="19" /><span class="badge-count" [hidden]="data.suggestedCount() === 0">{{ data.suggestedCount() }}</span></button>
 
         <button
           class="icon-btn"

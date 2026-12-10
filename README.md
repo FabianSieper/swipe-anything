@@ -2,9 +2,10 @@
 
 An interactive "Tinder" for **anything you can name** — suggestions, ideas,
 lists — in one app. One item at a time: like or reject. Swiped items land in
-the block-list (already suggested); liked items additionally land in the saved
-list. Both lists are persisted in the browser's IndexedDB — browser-only;
-the server is purely static (R5): it serves the built app and nothing else.
+the block-list (the "Swiped items" panel); liked items additionally land in
+the saved list. Both lists are persisted in the browser's IndexedDB —
+browser-only; the server is purely static (R5): it serves the built app
+and nothing else.
 
 Built with **Angular 19 + TypeScript** (strict, standalone components, signals)
 and a **Three.js** stage: a calm stone-and-copper card-gallery world —

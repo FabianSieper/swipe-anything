@@ -73,6 +73,11 @@ test.describe('Panel interactions', () => {
     const panel = new PanelPage(page);
     await panel.openSuggested();
     await expect(panel.suggestedPanel).toBeVisible();
+    // The rename (D92): the panel is titled «Swiped items» — it
+    // holds EVERYTHING swiped — and the foot button names its list (the
+    // panels sit side by side, so «Copy list» alone was ambiguous).
+    await expect(panel.suggestedPanel.locator('.panel-head h3')).toContainText('Swiped items');
+    await expect(panel.copyButton).toHaveText('Copy swiped list');
     await expect(
       panel.suggestedPanel.locator('.match-row').first().locator('.info strong'),
     ).toHaveText('Interstellar');
@@ -126,8 +131,9 @@ test.describe('Panel interactions', () => {
     const panel = new PanelPage(page);
     await panel.openLiked();
 
-    // The foot: the copy-list button (enabled with items) + the ghost Close.
-    await expect(panel.copyButton).toHaveText('Copy list');
+    // The foot: the copy button (enabled with items — it names its list)
+    // + the ghost Close.
+    await expect(panel.copyButton).toHaveText('Copy liked list');
     await expect(panel.copyButton).toBeEnabled();
     await expect(panel.footCloseButton).toHaveText('Close');
 

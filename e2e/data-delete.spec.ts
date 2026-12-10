@@ -145,11 +145,11 @@ test.describe('Data dialog (delete operations)', () => {
     await openDataDialog(page);
     await page.locator('[data-action="progress"]').click();
     await expect(page.locator('.data-counts')).toHaveText(
-      'This moves 1 swiped item back to the pool.',
+      'This moves 1 swiped item back to the unswiped list.',
     );
     await page.locator('.data-confirm').click();
     await expect(page.locator('.data-result')).toHaveText(
-      'Progress reset: 1 item back in the pool',
+      'Progress reset: 1 item back in the unswiped list',
     );
 
     await page.keyboard.press('Escape');
@@ -215,7 +215,7 @@ test.describe('Data dialog (delete operations)', () => {
     // No swipe happened: the preview counts zeros …
     await page.locator('[data-action="progress"]').click();
     await expect(page.locator('.data-counts')).toHaveText(
-      'This moves 0 swiped items back to the pool.',
+      'This moves 0 swiped items back to the unswiped list.',
     );
     await page.locator('.data-confirm').click();
 

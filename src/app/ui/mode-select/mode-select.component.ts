@@ -52,12 +52,22 @@ type InlineResult =
                successful paste (design §4.3). -->
           <div class="howto-card">
             <h2>{{ howto.title }}</h2>
-            <p>{{ howto.hint }}</p>
-            <button
-              class="howto-copy-instructions"
-              type="button"
-              (click)="copyInstructions()"
-            >{{ howto.copyInstructionsButton }}</button>
+            <!-- The fill flow as three numbered steps (D92): the
+                 app→agent→app hop IS the mental model, so it reads as
+                 steps instead of one run-on sentence. Step 1 carries the
+                 copy button; the JSON field sits under step 3. -->
+            <ol class="howto-steps">
+              <li>
+                {{ howto.step1 }}
+                <button
+                  class="howto-copy-instructions"
+                  type="button"
+                  (click)="copyInstructions()"
+                >{{ howto.copyInstructionsButton }}</button>
+              </li>
+              <li>{{ howto.step2 }}</li>
+              <li>{{ howto.step3 }}</li>
+            </ol>
             <textarea
               class="howto-json-input"
               rows="6"

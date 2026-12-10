@@ -5,9 +5,11 @@
  * Whiplash, Past Lives) and checks the empty-state screen: title
  * "All done", the group item-count summary ("X liked · Y rejected" —
  * every group shows the same count since the families are gone, N13) and
- * the hint pointing at the fill path. There is no restart button by
- * design. The second test proves the paste entry: from the empty state
- * the topbar paste button refills the active group live (no reload, R2c).
+ * the hint pointing at the fill path. The state carries exactly one
+ * button — the refill entry that opens the paste dialog (D92;
+ * still no restart, N13). The second test proves the paste entry: from
+ * the empty state the topbar paste button refills the active group live
+ * (no reload, R2c).
  */
 
 import { test, expect } from '@playwright/test';
@@ -60,8 +62,16 @@ test.describe('Empty state', () => {
     // The stack and the action buttons leave the stage.
     await expect(stage.cardStack).toBeHidden();
     await expect(stage.likeButton).toBeHidden();
-    // No restart button by design (N13).
-    await expect(page.locator('.empty button')).toHaveCount(0);
+    // The refill entry (D92): the empty state's ONE button — the
+    // fill path made one click. Not a restart (N13): it opens the paste
+    // dialog's append frame.
+    await expect(page.locator('.empty button')).toHaveCount(1);
+    const addMore = page.locator('.empty .empty-add');
+    await expect(addMore).toHaveText('Add more — paste JSON');
+    await addMore.click();
+    await expect(page.locator('.paste-title')).toHaveText('Add suggestions');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
   });
 
   test('the paste entry refills the group from the empty state', async ({ page }) => {

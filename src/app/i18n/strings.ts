@@ -21,21 +21,29 @@ export interface AppStrings {
   badgeNope: string;
   emptyTitle: string;
   emptyHint: string;
+  /** The empty state's refill entry — the fill path made one click. */
+  emptyAddButton: string;
   /** The empty state's group item count (plan step 12, N13). */
   emptySummary: (liked: number, rejected: number) => string;
   progressUnit: string;
+  /** The progress bar's accessible name (the visible label stays the count). */
+  progressAria: string;
   panelLikedTitle: string;
   panelSuggestedTitle: string;
   panelEmptyLiked: string;
   panelEmptySuggested: string;
-  copyButton: string;
+  /** The two foot buttons name WHAT they copy — the panels sit side by side. */
+  copyLikedButton: string;
+  copySuggestedButton: string;
   closeButton: string;
   copyToast: (n: number) => string;
   noLikedToast: string;
   noSuggestedToast: string;
   copyFailed: string;
   copiedOne: (n: string) => string;
-  /** Brief button (R2b): privacy note as title/aria-label (D59 — active sharing). */
+  /** The panel rows' accessible name — it announces the action, not just the item. */
+  copyRowLabel: (name: string) => string;
+  /** Brief button (R2b): name-first title carrying the privacy note (D59 — active sharing). */
   briefTitle: string;
   briefCopied: string;
   undoNothing: string;
@@ -64,22 +72,26 @@ export const STRINGS: AppStrings = {
   emptyTitle: 'All done',
   emptyHint:
     'Want more? Ask your AI agent for a new JSON payload and paste it into the app — no reload needed.',
+  emptyAddButton: 'Add more — paste JSON',
   emptySummary: (liked, rejected) => liked + ' liked · ' + rejected + ' rejected',
   progressUnit: 'items',
+  progressAria: 'Swipe progress',
   panelLikedTitle: 'Liked items',
-  panelSuggestedTitle: 'Already suggested',
+  panelSuggestedTitle: 'Swiped items',
   panelEmptyLiked: 'No liked items yet.<br>Swipe right or tap the heart.',
-  panelEmptySuggested: 'No suggested items yet.',
-  copyButton: 'Copy list',
+  panelEmptySuggested: 'Nothing swiped yet.',
+  copyLikedButton: 'Copy liked list',
+  copySuggestedButton: 'Copy swiped list',
   closeButton: 'Close',
   copyToast: (n) => 'Copied: ' + n + ' items',
   noLikedToast: 'No liked items',
-  noSuggestedToast: 'No suggested items',
+  noSuggestedToast: 'Nothing swiped yet',
   copyFailed: 'Copy failed — please copy manually',
   copiedOne: (n) => 'Copied: ' + n,
+  copyRowLabel: (name) => 'Copy: ' + name,
   briefTitle:
-    'Copies the group context + swipe state to the clipboard — you are sharing it actively',
-  briefCopied: 'Brief copied — group context + swipe state are in the clipboard',
+    'Share with your agent — copies the group context + swipe state to the clipboard; you are sharing it actively',
+  briefCopied: 'Copied for your agent — the group context + swipe state are in the clipboard',
   undoNothing: 'Nothing to undo',
   undoToast: (n) => 'Undo: ' + n,
   saveFailed: (m) => 'Save failed: ' + m,
@@ -89,7 +101,7 @@ export const STRINGS: AppStrings = {
   pickerLabel: 'Groups',
   pickerAria: 'Groups',
   pickerNewGroup: 'New group',
-  btnSuggestedTitle: 'Already-suggested items',
+  btnSuggestedTitle: 'Everything you have swiped',
   btnMatchesTitle: 'Liked items',
   btnLikeTitle: 'Like (→)',
   btnNopeTitle: 'Reject (←)',
@@ -106,8 +118,10 @@ export const STRINGS: AppStrings = {
  */
 export interface HowToStrings {
   title: string;
-  /** The fill flow in one breath: copy instructions → agent → paste JSON. */
-  hint: string;
+  /** The fill flow as three numbered steps: copy → describe → paste. */
+  step1: string;
+  step2: string;
+  step3: string;
   /** Start-card button: copies the agent guide (the /agent.md content). */
   copyInstructionsButton: string;
   /** Toast after the instructions copy succeeded. */
@@ -118,9 +132,11 @@ export interface HowToStrings {
 
 export const HOWTO: HowToStrings = {
   title: 'Nothing to swipe yet',
-  hint: 'Copy the instructions to your AI agent, describe roughly what you want to swipe, and paste the JSON it gives you back — the app fills instantly, no reload.',
-  copyInstructionsButton: 'Copy instructions for the agent',
-  instructionsCopied: 'Instructions copied — hand them to your agent',
+  step1: 'Copy the instructions — they give your AI assistant everything it needs.',
+  step2: 'Describe roughly what you want to swipe to any AI assistant (ChatGPT, Claude, …).',
+  step3: 'Paste the JSON it gives you back below — the app fills instantly, no reload.',
+  copyInstructionsButton: 'Copy instructions',
+  instructionsCopied: 'Instructions copied — hand them to any AI assistant',
   copyFailed: 'Copy failed — please copy manually',
 };
 
@@ -162,7 +178,7 @@ export interface PasteStrings {
    */
   newGroupTitle: string;
   newGroupHint: string;
-  /** Textarea placeholder — shows the payload's shape. */
+  /** Textarea placeholder — tells the user to paste; no shape to fill in. */
   placeholder: string;
   insertButton: string;
   closeButton: string;
@@ -179,14 +195,14 @@ export interface PasteStrings {
 
 export const PASTE: PasteStrings = {
   title: 'Add suggestions',
-  hint: 'Paste the JSON your agent gave you — your items are appended and your swipes are kept. An optional groupContext field sets the group note (it overwrites; if absent, the note stays).',
+  hint: 'Paste the JSON your agent gave you — your items are appended and your swipes are kept. The payload can carry an optional one-line note about the group (it replaces the old note; without one, the note stays).',
   newGroupTitle: 'Create a new group',
   newGroupHint:
-    'Paste the JSON for a new group — the key in the payload creates the group, and an optional groupContext field sets its note. The group joins the picker beside your existing ones.',
-  placeholder: '{"contract": 4, "key": …}',
+    'Paste the JSON for a new group — the key in the payload creates the group. It can carry an optional one-line note; the group joins the picker beside your existing ones.',
+  placeholder: 'Paste the JSON from your agent here — it imports automatically',
   insertButton: 'Add',
   closeButton: 'Close',
-  buttonTitle: 'Add from agent (paste JSON)',
+  buttonTitle: 'Add suggestions — paste the JSON from your agent',
   resultOk: (imported, skipped) =>
     'Added: ' + imported + (skipped > 0 ? ', skipped: ' + skipped : ''),
   errors: {
@@ -196,9 +212,14 @@ export const PASTE: PasteStrings = {
     busy: 'The app is busy — a swipe or a load is still settling. Please try again in a moment.',
     'too-large': 'This paste is too large (max ~1 MB).',
     'invalid-json': 'Could not find readable JSON in this paste.',
-    'invalid-payload': 'This is not a valid contract-4 import payload.',
+    // Plain-language errors (D92): the contract jargon (version
+    // numbers, legacy field names) never surfaces — every error names the
+    // remedy. The forbidden-fields text keeps the five field names (N11 —
+    // the user hands them back to the agent), framed as "older version".
+    'invalid-payload':
+      'That JSON is not in the format the app expects — copy the instructions to your agent again and ask for a fresh payload.',
     'forbidden-fields':
-      'The payload contains family/feature/deck/given/meta fields — those are not allowed.',
+      'That JSON contains fields from an older version of the app (family, feature, deck, given, meta) — ask your agent for a fresh payload.',
     'storage-failed': 'Saving failed — the browser storage rejected the write.',
   },
 };
@@ -255,7 +276,7 @@ export const DELETE: DeleteStrings = {
     progress: {
       label: 'Reset progress',
       description:
-        'Moves the swiped items of the active group back to its pool — they become swipable again.',
+        'Moves the swiped items of the active group back to the unswiped list — they become swipable again.',
     },
     all: {
       label: 'Delete everything',
@@ -268,7 +289,9 @@ export const DELETE: DeleteStrings = {
   confirmLine: (op, keys, items, restored) => {
     if (op === 'progress') {
       return (
-        'This moves ' + pluralCount(restored, ' swiped item', ' swiped items') + ' back to the pool.'
+        'This moves ' +
+        pluralCount(restored, ' swiped item', ' swiped items') +
+        ' back to the unswiped list.'
       );
     }
     if (op === 'all') {
@@ -291,7 +314,7 @@ export const DELETE: DeleteStrings = {
   resultKeys: (keys, items) =>
     'Deleted: ' + pluralCount(keys, ' group', ' groups') + ', ' + pluralCount(items, ' item', ' items'),
   resultProgress: (restored) =>
-    'Progress reset: ' + pluralCount(restored, ' item', ' items') + ' back in the pool',
+    'Progress reset: ' + pluralCount(restored, ' item', ' items') + ' back in the unswiped list',
   noOp: 'Nothing matched — nothing was changed.',
   errors: {
     busy: 'The app is busy — a swipe or a load is still settling. Please try again in a moment.',

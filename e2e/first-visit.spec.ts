@@ -39,12 +39,12 @@ test.describe('First-visit how-to', () => {
     const howto = page.locator('.howto-card');
     await expect(howto).toBeVisible();
     await expect(page.locator('.mode-option')).toHaveCount(0);
-    // The card's title and the fill flow inline (R2b-3): copy-instructions
-    // button, JSON field — paste-only UX, no paste modal, no tile grid.
+    // The card's title and the fill flow inline (R2b-3): the flow reads as
+    // three numbered steps (D92), step 1 carries the copy button,
+    // then the JSON field — paste-only UX, no paste modal, no tile grid.
     await expect(howto.locator('h2')).toHaveText('Nothing to swipe yet');
-    await expect(page.locator('.howto-copy-instructions')).toHaveText(
-      'Copy instructions for the agent',
-    );
+    await expect(howto.locator('.howto-steps li')).toHaveCount(3);
+    await expect(page.locator('.howto-copy-instructions')).toHaveText('Copy instructions');
     await expect(page.locator('.howto-json-input')).toBeVisible();
     // The Add button is NOT shown while the field is empty (user ask): the
     // paste triggers the import on its own. Typing makes the explicit
@@ -174,7 +174,9 @@ test.describe('First-visit how-to', () => {
       JSON.stringify({ contract: 3, family: 'geschenke', key: 'legacy', items: [] }),
     );
     await page.locator('.howto-insert').click();
-    await expect(result).toHaveText('This is not a valid contract-4 import payload.');
+    await expect(result).toHaveText(
+      'That JSON is not in the format the app expects — copy the instructions to your agent again and ask for a fresh payload.',
+    );
 
     // The screen never dismisses on a rejected paste.
     await expect(page.locator('.mode-select')).not.toHaveClass(/dismissed/);
@@ -230,9 +232,7 @@ test.describe('First-visit how-to', () => {
       await page.goto('/');
       await waitForStartScreen(page);
       await expect(page.locator('.howto-card h2')).toHaveText('Nothing to swipe yet');
-      await expect(page.locator('.howto-copy-instructions')).toHaveText(
-        'Copy instructions for the agent',
-      );
+      await expect(page.locator('.howto-copy-instructions')).toHaveText('Copy instructions');
       // Paste-only UX holds in every locale: no Add button while empty.
       await expect(page.locator('.howto-insert')).toHaveCount(0);
     });

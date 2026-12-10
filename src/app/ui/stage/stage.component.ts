@@ -28,6 +28,7 @@ import {
 import { CommonModule } from '@angular/common';
 import { DataService, SWIPE_MS } from '../../data/data.service';
 import { SceneService } from '../../scene/scene.service';
+import { UiService } from '../ui.service';
 import { IconComponent } from '../icons/icon.component';
 import type { SwipeItem } from '../../core/model/item';
 import { itemName } from '../../core';
@@ -65,6 +66,13 @@ interface CardFace {
             <div class="empty-summary">{{ emptySummary() }}</div>
           }
           <p>{{ strings().emptyHint }}</p>
+          <!-- The refill entry (D92): the fill path made one
+               click instead of a scavenger hunt for the topbar icon.
+               Not a restart (N13) — it opens the paste dialog's append
+               frame (REQUIREMENTS §3 item 6). -->
+          <button class="empty-add" type="button" (click)="ui.openPasteModal('append')">
+            {{ strings().emptyAddButton }}
+          </button>
         </div>
       }
 
@@ -233,7 +241,11 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
   private drag: { startX: number; startY: number; startT: number; dx: number } | null = null;
   private flyTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(public readonly data: DataService, private readonly scene: SceneService) {
+  constructor(
+    public readonly data: DataService,
+    private readonly scene: SceneService,
+    public readonly ui: UiService
+  ) {
     // The top card always shows the current card — the outgoing card keeps
     // its own frozen snapshot while the old one flies off.
     effect(() => {

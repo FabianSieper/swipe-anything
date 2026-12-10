@@ -15,7 +15,7 @@ An interactive "Tinder" for **anything you can name**: suggestions, ideas,
 lists — one item at a time, like or reject. R7 (D86) made the app fully
 generic: there are no data families and no swipe categories anymore — one
 item model for every topic. Items that were swiped land in the block-list
-("already suggested"); liked items additionally land in the saved list
+(the "Swiped items" panel); liked items additionally land in the saved list
 ("liked"). Everything is persisted in the **browser's IndexedDB** — the app
 is browser-only; the server is purely static (R5 — it serves the built app
 and nothing else).
@@ -58,14 +58,16 @@ swipes and the WebGL stage must behave identically (§8).
    no items under any key, the start screen shows the how-to card: wider
    than a card, centred, app-like paper styling, not swipable, and a ring
    surface for the cursor ring. The card is English (D89) and carries the
-   **fill flow inline** (R2b-3): a button that copies the agent guide (the
-   `/agent.md` content) to the clipboard — the discovery channel (D69) in
-   one click — and below it a JSON field where the user pastes the
-   contract-4 payload the agent returned (§6 item 4). **The paste alone
-   triggers the import** — no separate click; validation is the import's
-   own contract-4 check (required fields, a group key; an empty items list
-   never creates a key, M1). The Add button is **not shown while the field
-   is empty** (paste-only UX); it appears once the field carries content —
+   **fill flow inline** (R2b-3) as three numbered steps — **1** copy the
+   agent guide (the `/agent.md` content) to the clipboard (the discovery
+   channel, D69, in one click), **2** describe what to swipe to ANY AI
+   assistant (ChatGPT, Claude, … — no particular tool assumed), **3**
+   paste the contract-4 payload the agent returned into the JSON field
+   below (§6 item 4). **The paste alone triggers the import** — no
+   separate click; validation is the import's own contract-4 check
+   (required fields, a group key; an empty items list never creates a key,
+   M1). The Add button is **not shown while the field is empty**
+   (paste-only UX); it appears once the field carries content —
    typed input, or a rejected paste keeping its retry path. A successful import
    dismisses the start screen and lands on the imported pool (design §4.3);
    a rejected or no-op paste keeps the card and reports inline in a
@@ -116,13 +118,18 @@ swipes and the WebGL stage must behave identically (§8).
    `current` and removes it from `suggested`/`liked` (by item identity —
    undoing one same-name item never removes the other's bookkeeping);
    toast confirms, or "nothing to undo" when the session is fresh.
-5. **Progress**: `n / m items` label + progress bar.
+5. **Progress**: `n / m items` label + progress bar (the bar's accessible
+   name is "Swipe progress" — the visible label stays the count).
 6. **Empty state** when the pool is exhausted: title "All done" + the
    group item count — `X liked · Y rejected` (N13: the meta-based summary
    variants are gone with the families; every group shows the same
    count) — and the hint pointing at the fill path (ask the agent for a
    new JSON payload and paste it into the app, §6 item 4; no reload,
-   R2c). There is **no restart button** by design.
+   R2c). The state carries exactly one button — the **refill entry**
+   ("Add more — paste JSON") opening the paste dialog's append frame:
+   the fill path made one click instead of a hunt for the topbar icon.
+   There is still **no restart button** (N13): nothing in the empty
+   state wipes or resets.
 7. **Zoom**: `Space` (or the card) opens the zoom overlay with the full
    item text plus the item's price when set (D86 — where the old
    Scryfall price sat, N13); a broken image URL degrades to the 🃏
@@ -138,13 +145,19 @@ swipes and the WebGL stage must behave identically (§8).
    rows without an image show no preview, and a broken image URL hides the
    preview the same way — the error fallback covers zoom and preview alike.
    Clicking a row copies its name in the D91 format (toast
-   `copiedOne`). Rows are focusable (`role="button"`) and Enter/Space copy
-   like a click.
-9. **Panels**: liked and suggested panels open from the topbar (icon
-   buttons tagged `data-panel="liked|suggested"`), show counters, can copy
-   the full list (`copyButton`) — D91 format: one bare `<name>` per line,
-   no prefix; clipboard failure falls back to a manual-copy toast. Rows
-   carry the generic 🃏 glyph.
+   `copiedOne`). The copy action is visible: a copy icon fades into the
+   row on hover/focus, and the row's accessible name announces it
+   ("Copy: <name>"). Rows are focusable (`role="button"`) and
+   Enter/Space copy like a click.
+9. **Panels**: the liked panel ("Liked items") and the swiped panel
+   ("Swiped items" — it holds EVERYTHING swiped, suggested ⊇ liked, so
+   the name says what the list is; the history glyph marks it as past
+   activity, not a rejection) open from the topbar (icon buttons tagged
+   `data-panel="liked|suggested"`), show counters, can copy the full
+   list — the foot buttons name their list ("Copy liked list" / "Copy
+   swiped list") because the panels sit side by side — D91 format: one
+   bare `<name>` per line, no prefix; clipboard failure falls back to a
+   manual-copy toast. Rows carry the generic 🃏 glyph.
 10. **Picker** (D87): switch the active group from the loaded keys. The
     chip shows the group key as its label, the group note as a meta stub
     (~60 characters + ellipsis, empty when unset) and an initials avatar —
@@ -168,11 +181,12 @@ swipes and the WebGL stage must behave identically (§8).
     release (drags never tick). The topbar sound button mutes/unmutes it
     (persisted in localStorage, key untouched by R7 — N5). Silent until
     the first user gesture, per browser autoplay policy.
-14. **Paste modal (the fill entry)**: the topbar paste icon (D65) opens a
-    dialog where the user pastes the agent's JSON payload (§6 item 4); the
-    picker menu's «New group» entry (D80c) opens the same dialog in a
-    create-group frame — its own title and hint, the payload handling
-    identical — while the topbar entry keeps the append frame. The start
+14. **Paste modal (the fill entry)**: the topbar paste entry (D65 — the
+    import glyph, an arrow down into a tray) opens a dialog where the user
+    pastes the agent's JSON payload (§6 item 4); the picker menu's
+    «New group» entry (D80c) opens the same dialog in a create-group
+    frame — its own title and hint, the payload handling identical —
+    while the topbar entry keeps the append frame. The start
     card does NOT open this modal — it fills inline (§2 item 5, R2b-3);
     the modal is the in-app top-bar entry once a group exists. Modal
     conventions like the start screen/zoom: `role=dialog` + `aria-modal`,
@@ -186,11 +200,14 @@ swipes and the WebGL stage must behave identically (§8).
     fixing and map the §6 item 4 codes to English strings. While an
     import is queued/running the dialog locks its close — a second
     concurrent import cannot be started from the UI.
-15. **Brief button (the read-back entry)**: next to the paste icon (D65)
+15. **Brief button (the read-back entry)**: next to the paste entry (D65)
     the topbar carries the brief button (§6 item 5) — one click copies the
-    active group's Agenten-Brief to the clipboard. Its title and
-    aria-label are the privacy note (D59 — the user shares actively); it
-    is disabled while the app is loading or mid fly-off (M7) and absent
+    active group's Agenten-Brief to the clipboard. Its glyph is the share
+    icon (an arrow up out of the tray), pairing with the paste entry's
+    import glyph so the two agent directions read at a glance. Its title
+    and aria-label name the action first ("Share with your agent") and
+    carry the privacy note (D59 — the user shares actively); it is
+    disabled while the app is loading or mid fly-off (M7) and absent
     without an active group — the start card carries no brief entry.
 16. **Data dialog (the delete surface)**: the topbar data icon (D16/D85)
     opens the app's only deletion UI — **three operations** (the category
@@ -345,7 +362,12 @@ swipes and the WebGL stage must behave identically (§8).
    in-app data dialog (§3.16, D16/D85): delete the current group, reset
    progress or delete everything, each behind its own confirmation. The
    only other deletion stays the browser-wide data wipe (D4). Beyond these,
-   no agent machinery in the UI.
+   no agent machinery in the UI. User-facing copy stays jargon-free
+   (D92): contract mechanics — version numbers, internal field names
+   like `groupContext`, the word "pool" — never surface; the format
+   errors name the remedy in plain words (the forbidden-fields text
+   keeps the five field names per N11, framed as an older version's
+   leftovers).
 4. **Paste import (contract 4 — the browser fill path)**: an agent
    produces a JSON payload — `{ contract: 4, key, items, groupContext? }`
    — the user pastes into the app; it is validated, merged append-only and
@@ -494,3 +516,15 @@ D30 (family split) → retired, families are gone; D60 (deck/given dedup
 basis) → retired, the agent tracks exclusions itself from the brief;
 D75 (groupContext) → **stays** (the group note is the only description
 channel).
+
+## 10. Decision records (post-R7)
+
+- **D92 — Clarity pass.** Three UX review findings (onboarding, everyday
+  use, mental model) consolidated into one user-delegated pass:
+  plain-language copy (no contract jargon; the format errors name the
+  remedy), directional icons (import = into the app, share = out to the
+  agent, history = swiped items), the fill flow as three numbered steps
+  (§2 item 5), the «Swiped items» panel + per-list copy labels (§3 item
+  9), the row copy affordance + accessible name (§3 item 8), the empty
+  state's refill entry (§3 item 6) and the progress bar's accessible
+  name (§3 item 5).

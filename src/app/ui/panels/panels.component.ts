@@ -1,10 +1,16 @@
 /**
- * Panels — the liked (right) and already-suggested (left) side panels.
+ * Panels — the liked (right) and swiped (left) side panels.
  *
- * Each row is clickable (copies the name) and hoverable (shows the item's
+ * The suggested panel is titled "Swiped items": it holds EVERYTHING the
+ * user swiped (suggested ⊇ liked), so the name says what the list is —
+ * the history glyph marks it as past activity, not a rejection.
+ *
+ * Each row is clickable (copies the name — a copy icon fades into the row
+ * on hover/focus so the action is visible) and hoverable (shows the item's
  * own image as a floating preview when it carries one — R7 Phase A, D88).
  * The copy-list buttons export the whole list with the `execCommand`
- * fallback.
+ * fallback; each names its list ("Copy liked list" / "Copy swiped list")
+ * because the panels sit side by side.
  */
 
 import { Component, computed } from '@angular/core';
@@ -38,6 +44,7 @@ import { itemName } from '../../core';
               class="match-row"
               tabindex="0"
               role="button"
+              [attr.aria-label]="strings().copyRowLabel(nameOf(item))"
               (click)="copyRow(item)"
               (keydown)="onRowKeydown($event, item)"
               (mouseenter)="onRowHover($event, item)"
@@ -50,13 +57,17 @@ import { itemName } from '../../core';
                 <strong>{{ nameOf(item) }}</strong>
                 <small>{{ descOf(item) }}</small>
               </div>
+              <!-- The copy affordance (D92): clicking the row
+                   copies the name — the icon makes the action visible
+                   (it fades in on hover/focus). -->
+              <span class="row-copy" aria-hidden="true"><swipe-icon name="copy" [size]="14" /></span>
             </div>
           }
         }
       </div>
       <div class="panel-foot">
         <button class="btn" type="button" [disabled]="data.liked().length === 0" (click)="data.copyLikes()">
-          {{ strings().copyButton }}
+          <swipe-icon name="copy" [size]="15" /> {{ strings().copyLikedButton }}
         </button>
         <button class="btn ghost" type="button" (click)="ui.closePanels()">{{ strings().closeButton }}</button>
       </div>
@@ -71,7 +82,7 @@ import { itemName } from '../../core';
       <div class="panel-body">
         @if (data.suggested().length === 0) {
           <div class="panel-empty">
-            <span class="panel-empty-icon" aria-hidden="true"><swipe-icon name="ban" [size]="42" [strokeWidth]="1.4" /></span>
+            <span class="panel-empty-icon" aria-hidden="true"><swipe-icon name="history" [size]="42" [strokeWidth]="1.4" /></span>
             <span [innerHTML]="strings().panelEmptySuggested"></span>
           </div>
         } @else {
@@ -80,6 +91,7 @@ import { itemName } from '../../core';
               class="match-row"
               tabindex="0"
               role="button"
+              [attr.aria-label]="strings().copyRowLabel(nameOf(item))"
               (click)="copyRow(item)"
               (keydown)="onRowKeydown($event, item)"
               (mouseenter)="onRowHover($event, item)"
@@ -92,13 +104,17 @@ import { itemName } from '../../core';
                 <strong>{{ nameOf(item) }}</strong>
                 <small>{{ descOf(item) }}</small>
               </div>
+              <!-- The copy affordance (D92): clicking the row
+                   copies the name — the icon makes the action visible
+                   (it fades in on hover/focus). -->
+              <span class="row-copy" aria-hidden="true"><swipe-icon name="copy" [size]="14" /></span>
             </div>
           }
         }
       </div>
       <div class="panel-foot">
         <button class="btn" type="button" [disabled]="data.suggested().length === 0" (click)="data.copySuggested()">
-          {{ strings().copyButton }}
+          <swipe-icon name="copy" [size]="15" /> {{ strings().copySuggestedButton }}
         </button>
         <button class="btn ghost" type="button" (click)="ui.closePanels()">{{ strings().closeButton }}</button>
       </div>
@@ -112,7 +128,7 @@ export class PanelsComponent {
   readonly likedTitle = computed(() => this.data.strings().panelLikedTitle);
   readonly suggestedTitle = computed(() => this.data.strings().panelSuggestedTitle);
   readonly likedTitleIcon = 'heart';
-  readonly suggestedTitleIcon = 'ban';
+  readonly suggestedTitleIcon = 'history';
 
   constructor(public readonly data: DataService, public readonly ui: UiService) {}
 

@@ -75,19 +75,23 @@ describe('STRINGS — the app table', () => {
     'badgeNope',
     'emptyTitle',
     'emptyHint',
+    'emptyAddButton',
     'emptySummary',
     'progressUnit',
+    'progressAria',
     'panelLikedTitle',
     'panelSuggestedTitle',
     'panelEmptyLiked',
     'panelEmptySuggested',
-    'copyButton',
+    'copyLikedButton',
+    'copySuggestedButton',
     'closeButton',
     'copyToast',
     'noLikedToast',
     'noSuggestedToast',
     'copyFailed',
     'copiedOne',
+    'copyRowLabel',
     'briefTitle',
     'briefCopied',
     'undoNothing',
@@ -122,6 +126,10 @@ describe('STRINGS — the app table', () => {
     expect(STRINGS.progressUnit).toBe('items');
   });
 
+  it('the progress bar carries its own accessible name (not the bare unit)', () => {
+    expect(STRINGS.progressAria).toBe('Swipe progress');
+  });
+
   it('emptySummary names both counts', () => {
     const text = STRINGS.emptySummary(3, 2);
     expect(text).toContain('3');
@@ -134,6 +142,12 @@ describe('STRINGS — the app table', () => {
     expect(STRINGS.undoToast('Birds of Paradise')).toContain('Birds of Paradise');
     expect(STRINGS.saveFailed('disk on fire')).toContain('disk on fire');
   });
+
+  it('the row label names the action and the item (D92)', () => {
+    const label = STRINGS.copyRowLabel('Dune');
+    expect(label).toContain('Copy');
+    expect(label).toContain('Dune');
+  });
 });
 
 describe('how-to card and storage gate', () => {
@@ -141,8 +155,10 @@ describe('how-to card and storage gate', () => {
     expect(Object.keys(HOWTO).sort()).toEqual([
       'copyFailed',
       'copyInstructionsButton',
-      'hint',
       'instructionsCopied',
+      'step1',
+      'step2',
+      'step3',
       'title',
     ]);
     expectFilledStrings(HOWTO);
@@ -171,8 +187,9 @@ describe('paste-modal strings', () => {
     expectFilledStrings(PASTE);
   });
 
-  it('the placeholder shows the contract-4 payload shape', () => {
-    expect(PASTE.placeholder).toContain('"contract": 4');
+  it('the placeholder tells the user to paste (D92 — not a shape to fill in)', () => {
+    expect(PASTE.placeholder).toContain('Paste');
+    expect(PASTE.placeholder).toContain('agent');
   });
 
   it('the error map is total over the paste error codes', () => {

@@ -52,7 +52,7 @@ test.describe('Agent brief button', () => {
 
     await briefBtn.click();
     await expect(page.locator('.toast.show')).toHaveText(
-      'Brief copied — group context + swipe state are in the clipboard',
+      'Copied for your agent — the group context + swipe state are in the clipboard',
     );
 
     const brief = JSON.parse(await readClipboard(page));
@@ -108,7 +108,7 @@ test.describe('Agent brief button', () => {
     await expect(page.locator('.picker-btn .picker-btn-name')).toHaveText('no-note');
 
     await page.locator('[data-brief]').click();
-    await expect(page.locator('.toast.show')).toContainText('Brief copied');
+    await expect(page.locator('.toast.show')).toContainText('Copied for your agent');
 
     const brief = JSON.parse(await readClipboard(page));
     expect(brief.key).toBe('no-note');

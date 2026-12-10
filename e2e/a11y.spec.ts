@@ -114,7 +114,7 @@ test.describe('Focus containment & landmarks (R7)', () => {
     // The progress bar is a labeled progressbar; its value tracks the
     // swipe state (1 of 3 items → 33%).
     const bar = page.getByRole('progressbar');
-    await expect(bar).toHaveAttribute('aria-label', 'items');
+    await expect(bar).toHaveAttribute('aria-label', 'Swipe progress');
     await expect(bar).toHaveAttribute('aria-valuemin', '0');
     await expect(bar).toHaveAttribute('aria-valuemax', '100');
     await expect(bar).toHaveAttribute('aria-valuenow', '0');
@@ -144,6 +144,9 @@ test.describe('Focus containment & landmarks (R7)', () => {
     await expect(row).toHaveAttribute('role', 'button');
     await expect(row).toHaveAttribute('tabindex', '0');
     await expect(row.locator('strong')).toHaveText('Interstellar');
+    // The row's accessible name announces the action (D92 —
+    // clicking it copies the name; the icon alone is visual-only).
+    await expect(row).toHaveAttribute('aria-label', 'Copy: Interstellar');
     await expect(liked.locator('.panel-head .close')).toHaveAttribute('aria-label', 'Close');
 
     // Escape closes the panel (the global handler) — it leaves the tree again.
@@ -300,7 +303,10 @@ test.describe('Focus containment & landmarks (R7)', () => {
     // the progress unit and the dialogs. The pre-R7 German strings
     // («Daten verwalten», «Neue Gruppe») must not appear anywhere.
     await openApp(page);
-    await expect(page.locator('[data-paste]')).toHaveAttribute('title', 'Add from agent (paste JSON)');
+    await expect(page.locator('[data-paste]')).toHaveAttribute(
+      'title',
+      'Add suggestions — paste the JSON from your agent',
+    );
     await expect(page.locator('[data-data]')).toHaveAttribute('title', 'Manage data (delete)');
     await expect(page.locator('[data-brief]')).toHaveAttribute('title', /sharing it actively/);
     await expect(page.locator('[data-sound]')).toHaveAttribute('title', 'Mute hover sounds');
