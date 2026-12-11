@@ -59,6 +59,7 @@ import { PASTE, DELETE } from '../../i18n/strings';
           data-paste
           [title]="paste.buttonTitle"
           [attr.aria-label]="paste.buttonTitle"
+          [style.--label-width]="expandLabelWidths['paste'] ?? '0px'"
           (mouseenter)="setExpandYield($event)"
           (mouseleave)="clearExpandYield()"
           (click)="ui.openPasteModal('append')"
@@ -81,6 +82,7 @@ import { PASTE, DELETE } from '../../i18n/strings';
             [title]="strings().briefTitle"
             [attr.aria-label]="strings().briefTitle"
             [disabled]="data.loading() || data.animating()"
+            [style.--label-width]="expandLabelWidths['brief'] ?? '0px'"
             (mouseenter)="setExpandYield($event)"
             (mouseleave)="clearExpandYield()"
             (click)="data.copyBrief()"
@@ -103,6 +105,7 @@ import { PASTE, DELETE } from '../../i18n/strings';
           [title]="deleteDialog.buttonTitle"
           [attr.aria-label]="deleteDialog.buttonTitle"
           [disabled]="data.loading() || data.animating()"
+          [style.--label-width]="expandLabelWidths['data'] ?? '0px'"
           (mouseenter)="setExpandYield($event)"
           (mouseleave)="clearExpandYield()"
           (click)="ui.openDataModal()"
@@ -117,6 +120,7 @@ import { PASTE, DELETE } from '../../i18n/strings';
           data-panel="suggested"
           [title]="strings().btnSuggestedTitle"
           [attr.aria-label]="strings().btnSuggestedTitle"
+          [style.--label-width]="expandLabelWidths['suggested'] ?? '0px'"
           (mouseenter)="setExpandYield($event)"
           (mouseleave)="clearExpandYield()"
           (click)="ui.toggleSuggestedPanel()"
@@ -132,6 +136,7 @@ import { PASTE, DELETE } from '../../i18n/strings';
           data-panel="liked"
           [title]="strings().btnMatchesTitle"
           [attr.aria-label]="strings().btnMatchesTitle"
+          [style.--label-width]="expandLabelWidths['liked'] ?? '0px'"
           (mouseenter)="setExpandYield($event)"
           (mouseleave)="clearExpandYield()"
           (click)="ui.toggleLikedPanel()"
@@ -173,6 +178,18 @@ export class TopbarComponent {
   @HostBinding('style.--topbar-yield')
   topbarYield = '0px';
 
+  /**
+   * The measured label width per pill (px), keyed by the button's
+   * data attribute — the template hands it to each pill's unroll target
+   * (`--label-width`), so the label grows toward its own content width
+   * instead of the 7rem cap. Without this the pill would reach its final
+   * width at a fraction of the unroll while the bar still yields (the
+   * A→B handoff Unruhe). Entries are measured on every enter; the
+   * template falls back to 0px before the first measurement (at rest
+   * the base rule clips the label anyway).
+   */
+  readonly expandLabelWidths: Record<string, string | undefined> = {};
+
   readonly strings = computed(() => this.data.strings());
   readonly progressLabel = computed(() => {
     const p = this.data.progress();
@@ -202,9 +219,33 @@ export class TopbarComponent {
     if (!label) return;
     const { paddingLeft, paddingRight } = getComputedStyle(button);
     const labelWidth = Math.min(label.scrollWidth, this.labelCapPx(button));
+    // Publish the unroll target: the label grows toward its own content
+    // width, in lockstep with the bar's yield (same duration + delay).
+    // A pill that matches no known attribute gets no target — it would
+    // read the 0px default and simply not unroll, rather than publish
+    // under a junk key that no template binding reads.
+    const key = this.pillKey(button);
+    if (key !== undefined) {
+      this.expandLabelWidths[key] = `${labelWidth.toFixed(2)}px`;
+    }
     const grownWidth = parseFloat(paddingLeft) + parseFloat(paddingRight) + labelWidth;
     const halfGrowth = Math.max(0, (grownWidth - button.getBoundingClientRect().width) / 2);
     this.topbarYield = `${halfGrowth.toFixed(2)}px`;
+  }
+
+  /**
+   * The pill's identity as the template keys it: the data attribute the
+   * template binds `--label-width` against (paste / brief / data / the
+   * panel toggle's side). The template uses `[style.--label-width]` with
+   * this key, so the measurement and the target share one vocabulary.
+   * Undefined for a button that matches none of them — the caller then
+   * skips publishing instead of writing a junk key.
+   */
+  private pillKey(button: HTMLElement): string | undefined {
+    if (button.hasAttribute('data-paste')) return 'paste';
+    if (button.hasAttribute('data-brief')) return 'brief';
+    if (button.hasAttribute('data-data')) return 'data';
+    return button.dataset['panel'];
   }
 
   /**

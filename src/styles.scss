@@ -33,14 +33,17 @@
   --radius: 18px;
   --radius-sm: 12px;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-  /* Expand-pill morph timing (D94/D96): the glyph melts first, THEN
-     the pill unrolls and the progress bar yields in lockstep — the
-     delay is what keeps the pill's width at its content width (while
-     the glyph still sits in the row, icon + label would otherwise
-     briefly overshoot it). The whole morph stays inside 0.44s. */
-  --glyph-dissolve: 0.3s;
-  --pill-unroll: 0.24s;
-  --pill-unroll-delay: 0.2s;
+  /* Expand-pill morph timing (D94/D96, compressed for the A→B handoff):
+     the unroll starts once the glyph has nearly melted (delay 0.12s
+     inside the 0.18s dissolve) and the progress bar yields in lockstep —
+     the delay is what keeps the pill's width at its content width (while
+     the glyph still sits in the row, icon + label would otherwise briefly
+     overshoot it). The whole morph settles inside 0.3s — short enough
+     that a hover handoff between two pills does not stack two width
+     waves into visible Unruhe. */
+  --glyph-dissolve: 0.18s;
+  --pill-unroll: 0.18s;
+  --pill-unroll-delay: 0.12s;
 }
 
 * {
@@ -322,6 +325,12 @@ button {
      ~85px) with margin; a tighter cap would clip a wider system font
      (D94). The component measures against the same value (D96). */
   --expand-label-cap: 7rem;
+  /* The measured label width — the component publishes it per pill on
+     enter, so the unroll transitions toward the pill's own content
+     width (clipped at the cap) instead of the cap. The pill finishes
+     growing exactly when the progress bar finishes yielding (same
+     duration + delay), so a hover handoff between pills stays smooth. */
+  --label-width: 0px;
 }
 
 .expand-icon {
@@ -369,7 +378,17 @@ button {
 }
 
 .icon-btn-expand:hover:not(:disabled) .expand-label {
-  max-width: var(--expand-label-cap);
+  /* Toward the pill's own content width (measured on enter, capped at
+     the 7rem ceiling — the component publishes --label-width) — not at
+     the cap: the pill would then reach its final width at a fraction of
+     the unroll while the bar still yields, and its right-hand neighbours
+     would swing out and settle back (the A→B handoff Unruhe). The
+     component re-publishes on every enter within the same frame, so the
+     transition target resolves against the measured width; the cap arm
+     of min() is belt-and-braces (the component pre-caps the published
+     value against the same ceiling), and the 0px default is just
+     defensive (at rest the base rule clips the label regardless). */
+  max-width: min(var(--label-width), var(--expand-label-cap));
   opacity: 1;
   /* Unroll starts once the glyph has nearly melted (D96 follow-up):
      before that the label would add its width on top of a still

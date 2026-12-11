@@ -53,7 +53,7 @@ test.describe('Expanding topbar buttons (D94, D96)', () => {
 
     await suggested.hover();
     await expect(suggested.locator('.expand-label')).toBeVisible();
-    await page.waitForTimeout(600); // morph + yield settle (0.44s total)
+    await page.waitForTimeout(600); // morph + yield settle (0.3s total)
     const grownPill = (await suggested.boundingBox())!;
     const grownBar = (await progress.boundingBox())!;
 

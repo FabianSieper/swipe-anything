@@ -618,7 +618,16 @@ channel).
   its content width (measured peak within ~0.5px of final on every
   label — the residual is the glyph's last half-pixel) — in both
   directions: on exit the label collapses first and the glyph
-  re-materialises only after it has.
+  re-materialises only after it has. A second follow-up aimed the
+  unroll at the label's measured content width instead of the 7rem cap:
+  the topbar publishes each label's measured width per pill, so the pill
+  grows toward its own content across the whole unroll and finishes
+  exactly when the bar finishes yielding (same duration + delay) — a
+  hover handoff between pills stays smooth, with no overshoot-and-settle
+  swing of the right-hand neighbours; the cap stays the ceiling. The
+  same pass compressed the morph envelope (dissolve 0.18s, unroll 0.18s
+  after a 0.12s delay — settling inside 0.3s) so a quick hover handoff
+  does not stack two width waves into visible Unruhe.
 - **D98 — Ask-ChatGPT jump (user instructions).** Wherever text is copied
   for an agent there is an **Ask ChatGPT** affordance: the click copies a
   composed prompt to the clipboard AND the anchor's native navigation
