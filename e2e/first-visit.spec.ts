@@ -47,9 +47,10 @@ test.describe('First-visit how-to', () => {
     // paste modal, no tile grid.
     await expect(howto.locator('h2')).toHaveText('Nothing to swipe yet');
     await expect(howto.locator('.howto-steps li')).toHaveCount(3);
-    // D93: the copy button left step 1 — it is the sibling right after the
-    // steps (its own centred line above the field), not an item inside them.
-    await expect(howto.locator('.howto-steps + .howto-copy-instructions')).toHaveCount(1);
+    // D93: the copy button left step 1 — it sits below the steps on its
+    // own centred line (D98: the Ask ChatGPT ghost twin shares that line),
+    // not an item inside them.
+    await expect(howto.locator('.howto-steps + .howto-cta-row .howto-copy-instructions')).toHaveCount(1);
     await expect(howto.locator('.howto-steps .howto-copy-instructions')).toHaveCount(0);
     await expect(page.locator('.howto-copy-instructions')).toHaveText('Copy instructions');
     await expect(page.locator('.howto-json-input')).toBeVisible();

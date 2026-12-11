@@ -46,6 +46,12 @@ export interface AppStrings {
   /** Brief button (R2b): name-first title carrying the privacy note (D59 — active sharing). */
   briefTitle: string;
   briefCopied: string;
+  /** Jump CTA (D98): copies the composed prompt + opens chatgpt.com. */
+  askChatGptButton: string;
+  /** title/aria-label of the jump anchor — action first, then consequence. */
+  askChatGptTitle: string;
+  /** Toast after the jump prompt copy succeeded. */
+  jumpCopied: string;
   undoNothing: string;
   undoToast: (n: string) => string;
   saveFailed: (m: string) => string;
@@ -101,6 +107,10 @@ export const STRINGS: AppStrings = {
   briefTitle:
     'Share with your agent — copies the group context + swipe state to the clipboard; you are sharing it actively',
   briefCopied: 'Copied for your agent — the group context + swipe state are in the clipboard',
+  askChatGptButton: 'Ask ChatGPT',
+  askChatGptTitle:
+    'Ask ChatGPT — copies the prompt and opens chatgpt.com in a new tab',
+  jumpCopied: 'Prompt copied — paste it into ChatGPT',
   undoNothing: 'Nothing to undo',
   undoToast: (n) => 'Undo: ' + n,
   saveFailed: (m) => 'Save failed: ' + m,
@@ -142,6 +152,10 @@ export interface HowToStrings {
   instructionsCopied: string;
   /** Copy-failure toast. */
   copyFailed: string;
+  /** Ghost-twin CTA (D98): copies the composed prompt + opens ChatGPT. */
+  askChatGptButton: string;
+  /** title/aria-label of the jump anchor — action first, then consequence. */
+  askChatGptTitle: string;
 }
 
 export const HOWTO: HowToStrings = {
@@ -152,6 +166,9 @@ export const HOWTO: HowToStrings = {
   copyInstructionsButton: 'Copy instructions',
   instructionsCopied: 'Instructions copied — hand them to any AI assistant',
   copyFailed: 'Copy failed — please copy manually',
+  askChatGptButton: 'Ask ChatGPT',
+  askChatGptTitle:
+    'Ask ChatGPT — copies the prompt and opens chatgpt.com in a new tab',
 };
 
 /* ── Storage-gate card ───────────────────────────────────────── */

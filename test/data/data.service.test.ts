@@ -2000,3 +2000,66 @@ describe('DataService — agent brief (copyBrief, contract 4)', () => {
     expect(JSON.parse(clipboard.text()).groupContext).toBeNull();
   });
 });
+
+/* ── Ask ChatGPT jump guards (D98/D99) ─────────────────────────── */
+
+describe('DataService — Ask ChatGPT jump guards (D98/D99)', () => {
+  beforeEach(async () => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    useFakeWindowStorage();
+    await resetDatabase();
+    await seedGroups();
+    setStoredGroup(KEY_A);
+  });
+
+  afterEach(() => {
+    dropFakeWindowStorage();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** Stubs the async clipboard; `text()` returns the single copied text. */
+  function stubClipboard(): { text: () => string } {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    return {
+      text: () => {
+        expect(writeText).toHaveBeenCalledTimes(1);
+        return writeText.mock.calls[0][0] as string;
+      },
+    };
+  }
+
+  it('the panel jump stands down while its list is empty', async () => {
+    // KEY_A's liked list is empty in the fixture — the foot anchor is
+    // aria-disabled; the service guard is the belt-and-braces behind it.
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const service = createService();
+    await service.load();
+    await service.jumpToChatGpt('liked');
+    expect(writeText).not.toHaveBeenCalled();
+    expect(service.toasts()).toHaveLength(0); // stands down — no toast either
+  });
+
+  it('the panel jump stands down without an active group', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    // No load() — activeKey stays null (defensive; the app loads a key
+    // before any panel anchor exists).
+    const service = createService();
+    await service.jumpToChatGpt('liked');
+    expect(writeText).not.toHaveBeenCalled();
+    expect(service.toasts()).toHaveLength(0);
+  });
+
+  it('the new-group jump needs no key or list (D99)', async () => {
+    const clipboard = stubClipboard();
+    // No load() either — the start-card jump works before anything exists.
+    const service = createService();
+    await service.jumpToChatGpt('new-group');
+    const prompt = clipboard.text();
+    expect(prompt.startsWith(AGENT_INSTRUCTIONS)).toBe(true);
+    expect(prompt).toContain('I want to create a new group');
+  });
+});

@@ -64,11 +64,29 @@ type InlineResult =
               <li>{{ howto.step2 }}</li>
               <li>{{ howto.step3 }}</li>
             </ol>
-            <button
-              class="howto-copy-instructions"
-              type="button"
-              (click)="copyInstructions()"
-            >{{ howto.copyInstructionsButton }}</button>
+            <div class="howto-cta-row">
+              <button
+                class="howto-copy-instructions"
+                type="button"
+                (click)="copyInstructions()"
+              >{{ howto.copyInstructionsButton }}</button>
+              <!-- "Ask ChatGPT" ghost twin (D98/D99): the fast path for the
+                   named-first assistant. Clipboard-first — the click copies
+                   the new-group prompt and lets the anchor's native
+                   navigation open chatgpt.com in a new tab (no preventDefault;
+                   the clipboard write starts synchronously in the click). No
+                   ?q=: the guide busts the URL ceiling (§2). -->
+              <a
+                class="howto-ask-chatgpt"
+                href="https://chatgpt.com/"
+                target="_blank"
+                rel="noopener"
+                data-chatgpt="start"
+                [title]="howto.askChatGptTitle"
+                [attr.aria-label]="howto.askChatGptTitle"
+                (click)="askChatGpt()"
+              >{{ howto.askChatGptButton }}</a>
+            </div>
             <textarea
               class="howto-json-input"
               rows="6"
@@ -164,6 +182,16 @@ export class ModeSelectComponent implements AfterViewInit {
   async copyInstructions(): Promise<void> {
     const ok = await this.data.copyText(AGENT_INSTRUCTIONS);
     this.data.showToast(ok ? this.howto.instructionsCopied : this.howto.copyFailed);
+  }
+
+  /**
+   * "Ask ChatGPT" jump (D98/D99): copies the new-group prompt and lets the
+   * anchor's native navigation open chatgpt.com. Fire-and-forget — no
+   * preventDefault, so the tab opens and the clipboard write starts
+   * synchronously in the click (fresh transient activation).
+   */
+  askChatGpt(): void {
+    void this.data.jumpToChatGpt('new-group');
   }
 
   onInlineInput(event: Event): void {

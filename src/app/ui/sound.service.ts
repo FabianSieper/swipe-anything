@@ -17,8 +17,10 @@ import { Injectable, OnDestroy, signal } from '@angular/core';
 import { buildHoverTick, tickNoiseBuffer } from './hover-tick';
 import { getStoredSoundMuted, setStoredSoundMuted } from '../data/storage';
 
-/** Elements that answer the hover tick: every button plus the panel rows. */
-const HOVER_SELECTOR = 'button, .match-row';
+/** Elements that answer the hover tick: every button, the panel rows, and
+ *  the Ask-ChatGPT anchors (D98) — the two jump anchors carry their own
+ *  ghost styling, so they are listed by class rather than tagged `.btn`. */
+const HOVER_SELECTOR = 'button, a.btn, a.howto-ask-chatgpt, a.panel-foot-ask, .match-row';
 
 /** Minimum gap (ms) between two ticks — a fast sweep must not machine-gun. */
 const MIN_TICK_GAP_MS = 60;

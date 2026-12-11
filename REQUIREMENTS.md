@@ -67,7 +67,11 @@ swipes and the WebGL stage must behave identically (§8).
    paste the contract-4 payload the agent returned into the JSON field
    below (§6 item 4); the copy-instructions button sits below the steps,
    centred on its own line above the field (D93 — inside step 1 it
-   cramped the step text's spacing). **The paste alone triggers the
+   cramped the step text's spacing) — beside it on the same line the
+   **Ask ChatGPT ghost twin** (D98/D99): one click copies the new-group
+   prompt (the guide + the fresh-group ask, D99) and opens chatgpt.com in
+   a new tab; clipboard-first, no `?q=` — the guide busts the URL ceiling.
+   **The paste alone triggers the
    import** — no separate click; validation is the import's own
    contract-4 check
    (required fields, a group key; an empty items list never creates a key,
@@ -164,7 +168,16 @@ swipes and the WebGL stage must behave identically (§8).
    list — the foot buttons name their list ("Copy liked list" / "Copy
    swiped list") because the panels sit side by side — D91 format: one
    bare `<name>` per line, no prefix; clipboard failure falls back to a
-   manual-copy toast. Rows carry the generic 🃏 glyph.
+   manual-copy toast. Above the [Copy | Close] pair the foot also carries
+   a full-width **Ask ChatGPT** ghost row (D98) — the same jump: copies a
+   prompt of this panel's D91 names + the active group key and opens
+   chatgpt.com in a new tab. It stands down while the list is empty, in
+   parity with Copy (an anchor has no `disabled` attribute —
+   aria-disabled + a click block stand in). Each anchor carries
+   `data-chatgpt="liked|suggested"` — the e2e hook pinning which variant
+   the foot emits (the start card's twin carries `data-chatgpt="start"`,
+   §2 item 5). Rows carry the generic 🃏
+   glyph.
 10. **Picker** (D87): switch the active group from the loaded keys. The
     chip shows the group key as its label, the group note as a meta stub
     (~60 characters + ellipsis, empty when unset) and an initials avatar —
@@ -179,8 +192,9 @@ swipes and the WebGL stage must behave identically (§8).
 11. **Keyboard**: `←`/`→` decide, `Space` zoom (focus caveat: §3.7),
     `Escape` closes zoom/panels/picker/overlay.
 12. **Copy toast** after copying: count of copied items (English).
-13. **Hover tick**: entering a clickable item — every button and the panel
-    rows — plays a short, quiet tick: a synthesized white-noise burst
+13. **Hover tick**: entering a clickable item — every button, the panel
+    rows, and the Ask-ChatGPT anchors (D98) — plays a short, quiet tick:
+    a synthesized white-noise burst
     modelled on the reference site's measured hover sound (~10 ms, peak
     ~0.08), then softened by user feedback (lower peak, rounded attack,
     5 kHz low-pass; no audio files). Rate-limited and deduplicated per
@@ -251,7 +265,9 @@ swipes and the WebGL stage must behave identically (§8).
     shrink. The label is decorative (`aria-hidden`) — the button's
     accessible name stays its full title. Disabled buttons (brief/data
     while busy, M7) do not expand — and stop yielding the moment they
-    stand down. The sound button and the picker stay plain glyphs.
+    stand down. The sound button and the picker stay plain glyphs. The
+    count is an invariant — exactly five: the brief stays a pure copy
+    (D98 puts its jump on the start card and the panel foots, not here).
 
 ## 4. Data & pool rules
 
@@ -465,11 +481,17 @@ swipes and the WebGL stage must behave identically (§8).
 
 - **Unit (Vitest)**: `test/core`, `test/data`, `test/i18n` — pool, session
   machine, generic bookkeeping, copy formats, generic adapter/storage, the
-  paste contract, the delete core, the string tables, the storage gate's
+  paste contract, the ChatGPT prompt composer (D98/D99 — guide identity,
+  the three variants, active-group scope), the delete core, the string
+  tables, the storage gate's
   failure matrix (probe throw, open reject/hang/sync-throw, warm
   connection).
 - **E2E (Playwright)**: swipe flows, start-screen gating (how-to +
-  auto-dismiss), zoom, panels, copy, picker/group switching, delete
+  auto-dismiss), zoom, panels, copy, the Ask-ChatGPT jump (D98/D99 — link
+  shape, start prompt, active-group privacy, clipboard-failure degrade,
+  empty-list stand-down, keyboard Enter, the five-pill topbar guard;
+  chatgpt.com is aborted per route, the suite stays hermetic),
+  picker/group switching, delete
   operations, empty state, the storage-gate card (shadowed storage, both
   engines), the stage lifecycle (canvas renders in both engines, or a
   WebGL failure is flagged explicitly via `html[data-scene="unavailable"]`)
@@ -597,3 +619,41 @@ channel).
   label — the residual is the glyph's last half-pixel) — in both
   directions: on exit the label collapses first and the glyph
   re-materialises only after it has.
+- **D98 — Ask-ChatGPT jump (user instructions).** Wherever text is copied
+  for an agent there is an **Ask ChatGPT** affordance: the click copies a
+  composed prompt to the clipboard AND the anchor's native navigation
+  opens `https://chatgpt.com/` in a new tab (`target="_blank"
+  rel="noopener"`; no `?q=` — the ~6.8 kB guide busts the URL ceiling, so
+  the prompt always rides the clipboard). Three placements: the start
+  card's ghost twin (§2 item 5 — the new-group prompt, D99) and the liked
+  / swiped panel foots (prompt = guide + active group key + that panel's
+  D91 names under a heading). The composer obeys four prompt rules,
+  defined here — the P-prefix keeps them distinct from the R-numbered
+  hard requirements: **P1** the agent guide rides byte-for-byte (the
+  constant is the SSOT, `agent.md` is generated from it); **P2** only the
+  active group's key and items ride along — another group's items, key or
+  note can never reach the prompt; **P3** the group note stays brief-only
+  and never appears in a jump prompt; **P4** the new-group variant (D99)
+  carries no item section. The panel foot anchor stands down while its
+  list is empty, in parity with Copy — an anchor has no `disabled`
+  attribute, so aria-disabled + a click block stand in. Brief/export
+  stays a pure copy: no sixth topbar pill (§3 item 17 guards the count).
+  The label is "Ask ChatGPT"; the copy-instructions label stays
+  assistant-agnostic (step 2 assumes ANY assistant). Success toast:
+  "Prompt copied — paste it into ChatGPT"; a clipboard failure degrades
+  honestly ("Copy failed — please copy manually") and the tab still
+  opens. The composer is pure composition in `src/app/data/chat-prompt.ts`
+  (data layer, next to `brief.ts`; `core/` never imports from `data/`),
+  and the agent-facing framing texts live there as constants —
+  deliberately out of `strings.ts` (D89's table is the user-visible
+  surface).
+- **D99 — A new group is its own decision (user instructions).** Starting
+  a fresh group is a separate, active decision from the panel jumps — not
+  a mode on the same button. The start card's jump is the only entry of
+  the new-group prompt: the guide + a fresh-group ask ("propose a fresh
+  set of items from scratch"), with NO item section (P4 — the card only
+  shows when nothing exists yet, so there is nothing to append). The
+  panel foots never emit the new-group variant. The composer exposes the
+  three variants (`new-group` / `liked` / `suggested`) as a pure
+  function; the variant choice lives in the caller (the data service's
+  `jumpToChatGpt`).

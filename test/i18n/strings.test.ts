@@ -94,6 +94,9 @@ describe('STRINGS — the app table', () => {
     'copyRowLabel',
     'briefTitle',
     'briefCopied',
+    'askChatGptButton',
+    'askChatGptTitle',
+    'jumpCopied',
     'undoNothing',
     'undoToast',
     'saveFailed',
@@ -158,6 +161,8 @@ describe('STRINGS — the app table', () => {
 describe('how-to card and storage gate', () => {
   it('the how-to card is a complete table', () => {
     expect(Object.keys(HOWTO).sort()).toEqual([
+      'askChatGptButton',
+      'askChatGptTitle',
       'copyFailed',
       'copyInstructionsButton',
       'instructionsCopied',

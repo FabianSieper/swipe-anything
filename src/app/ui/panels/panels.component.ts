@@ -19,6 +19,7 @@ import { DataService } from '../../data/data.service';
 import { UiService } from '../ui.service';
 import { IconComponent } from '../icons/icon.component';
 import type { SwipeItem } from '../../core/model/item';
+import type { ChatPromptVariant } from '../../data/chat-prompt';
 import { itemName } from '../../core';
 
 @Component({
@@ -66,6 +67,26 @@ import { itemName } from '../../core';
         }
       </div>
       <div class="panel-foot">
+        <!-- "Ask ChatGPT" jump (D98): a full-width ghost row ABOVE the
+             [Copy | Close] pair — the foot wraps to two rows. Disabled while
+             the list is empty (parity with the Copy button): an anchor has no
+             disabled attribute, so aria-disabled + a click block stand in. The
+             anchor opens chatgpt.com natively; the prompt rides the clipboard
+             (no ?q= — the guide busts the URL ceiling). -->
+        <a
+          class="panel-foot-ask"
+          href="https://chatgpt.com/"
+          target="_blank"
+          rel="noopener"
+          data-chatgpt="liked"
+          [attr.aria-disabled]="data.liked().length === 0 ? 'true' : null"
+          [class.disabled]="data.liked().length === 0"
+          [title]="strings().askChatGptTitle"
+          [attr.aria-label]="strings().askChatGptTitle"
+          (click)="onAskClick($event, 'liked')"
+        >
+          <swipe-icon name="chat" [size]="15" /> {{ strings().askChatGptButton }}
+        </a>
         <button class="btn" type="button" [disabled]="data.liked().length === 0" (click)="data.copyLikes()">
           <swipe-icon name="copy" [size]="15" /> {{ strings().copyLikedButton }}
         </button>
@@ -113,6 +134,23 @@ import { itemName } from '../../core';
         }
       </div>
       <div class="panel-foot">
+        <!-- "Ask ChatGPT" jump (D98) — the suggested-panel twin of the liked
+             foot's jump: same full-width ghost row, same disabled-when-empty
+             pattern, same clipboard-first mechanism. -->
+        <a
+          class="panel-foot-ask"
+          href="https://chatgpt.com/"
+          target="_blank"
+          rel="noopener"
+          data-chatgpt="suggested"
+          [attr.aria-disabled]="data.suggested().length === 0 ? 'true' : null"
+          [class.disabled]="data.suggested().length === 0"
+          [title]="strings().askChatGptTitle"
+          [attr.aria-label]="strings().askChatGptTitle"
+          (click)="onAskClick($event, 'suggested')"
+        >
+          <swipe-icon name="chat" [size]="15" /> {{ strings().askChatGptButton }}
+        </a>
         <button class="btn" type="button" [disabled]="data.suggested().length === 0" (click)="data.copySuggested()">
           <swipe-icon name="copy" [size]="15" /> {{ strings().copySuggestedButton }}
         </button>
@@ -146,6 +184,25 @@ export class PanelsComponent {
 
   copyRow(item: SwipeItem): void {
     void this.data.copyItem(item);
+  }
+
+  /**
+   * "Ask ChatGPT" jump (D98): copies the panel's prompt and lets the
+   * anchor's native navigation open chatgpt.com. While the list is empty the
+   * anchor is aria-disabled and this blocks the click (preventDefault — an
+   * Enter-activated link fires a click too), mirroring the Copy button's
+   * disabled state: a jump with no items would degrade to the bare prompt
+   * and mislead. The foots emit only the two list variants — never
+   * new-group (D99).
+   */
+  onAskClick(event: MouseEvent, variant: Exclude<ChatPromptVariant, 'new-group'>): void {
+    const empty =
+      variant === 'liked' ? this.data.liked().length === 0 : this.data.suggested().length === 0;
+    if (empty) {
+      event.preventDefault();
+      return;
+    }
+    void this.data.jumpToChatGpt(variant); // native navigation opens the tab
   }
 
   /** Enter/Space on a focused row copies it (keyboard parity with click). */

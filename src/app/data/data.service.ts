@@ -44,6 +44,7 @@ import {
   type PasteImportErrorCode,
 } from './paste-import';
 import { buildBrief, serializeBrief } from './brief';
+import { composeChatPrompt, type ChatPromptVariant } from './chat-prompt';
 import { createSerialQueue } from './import-queue';
 import { getStoredGroup, setStoredGroup, clearStoredGroup } from './storage';
 import {
@@ -1160,6 +1161,41 @@ export class DataService implements OnDestroy {
     });
     const ok = await writeClipboard(serializeBrief(brief));
     this.showToast(ok ? STRINGS.briefCopied : STRINGS.copyFailed);
+  }
+
+  /**
+   * "Ask ChatGPT" jump (D98/D99): composes the prompt for the variant and
+   * copies it to the clipboard. The anchor's native navigation opens the
+   * tab — the component does NOT preventDefault, so this method only writes
+   * the clipboard and toasts. The clipboard write starts synchronously
+   * (transient activation is fresh); the toast degrades honestly on
+   * failure (the tab is already open).
+   *
+   * Active group only (P2): the composer is handed ONE key's state. The
+   * `new-group` variant (start card) carries no key/items — nothing exists
+   * yet. The panel variants need the active key and a non-empty list (the
+   * anchor is disabled when empty; these guards are belt-and-braces).
+   */
+  async jumpToChatGpt(variant: ChatPromptVariant): Promise<void> {
+    if (variant === 'new-group') {
+      // D99: nothing exists yet — the composer reads no state for this
+      // variant, so there is no key or list to read or guard.
+      await this.copyPrompt(composeChatPrompt(variant));
+      return;
+    }
+    const key = this.currentKey();
+    if (!key) return; // no active group → nothing to steer from
+    const s = this._state(); // click-time snapshot
+    const items = variant === 'liked' ? s.liked : s.suggested;
+    if (!items.length) return; // empty list — anchor disabled; defensive
+    // P2: exactly one key's state — the composer never sees another group.
+    await this.copyPrompt(composeChatPrompt(variant, { key, items }));
+  }
+
+  /** Copies the composed prompt and toasts — the tab is already opening. */
+  private async copyPrompt(prompt: string): Promise<void> {
+    const ok = await writeClipboard(prompt);
+    this.showToast(ok ? STRINGS.jumpCopied : STRINGS.copyFailed);
   }
 
   /**

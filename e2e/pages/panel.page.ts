@@ -15,6 +15,7 @@ export class PanelPage {
   readonly copyButton: Locator;
   readonly closeButton: Locator;
   readonly footCloseButton: Locator;
+  readonly askChatGptButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -23,8 +24,12 @@ export class PanelPage {
     this.openPanel = page.locator('.panel.open');
     this.copyButton = page.locator('.panel.open .panel-foot .btn:not(.ghost)');
     this.closeButton = page.locator('.panel.open .close');
-    /** The light "Close" button in the panel foot (ghost variant). */
-    this.footCloseButton = page.locator('.panel.open .panel-foot .btn.ghost');
+    /** The light "Close" button in the panel foot (ghost variant). Pinned to
+     *  a real <button> so a future foot anchor (the Ask-ChatGPT jump) can never
+     *  collide with it. */
+    this.footCloseButton = page.locator('.panel.open .panel-foot button.btn.ghost');
+    /** The "Ask ChatGPT" jump anchor in the open panel's foot (D98). */
+    this.askChatGptButton = page.locator('.panel.open .panel-foot [data-chatgpt]');
   }
 
   async openLiked() {

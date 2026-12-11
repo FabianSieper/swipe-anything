@@ -1299,8 +1299,48 @@ swipe-stage {
 
 .panel-foot {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
   padding: 1rem 1.4rem 1.4rem;
+}
+
+/* The "Ask ChatGPT" jump row (D98): a full-width ghost row ABOVE the
+   [Copy | Close] pair — the foot wraps to two rows (flex: 1 0 100% takes its
+   own line). Glass surface like .btn.ghost; the anchor opens chatgpt.com
+   (the prompt rides the clipboard). Disabled while the list is empty:
+   aria-disabled + opacity + a click block (an anchor has no disabled
+   attribute) — parity with the Copy button's disabled state. */
+.panel-foot-ask {
+  flex: 1 0 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.2s var(--ease);
+}
+
+.panel-foot-ask:hover {
+  background: rgba(255, 255, 255, 0.78);
+  transform: translateY(-1px);
+}
+
+.panel-foot-ask.disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.panel-foot-ask.disabled:hover {
+  background: rgba(255, 255, 255, 0.5);
+  transform: none;
 }
 
 .btn {
@@ -1585,6 +1625,48 @@ swipe-stage {
    button's full width. */
 .howto-copy-instructions {
   width: fit-content;
+}
+
+/* The start-card CTA row (D98): the ink "Copy instructions" pill and the
+   "Ask ChatGPT" ghost twin sit side by side, centred on their own line
+   below the steps (the D93 arrangement). The row owns the top margin and
+   the gap; each pill is shrink-to-fit. */
+.howto-cta-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 1.2rem 0 0;
+}
+
+/* Inside the row the copy pill drops its own centring margin (the row
+   centres it) — two-class selector outranks the standalone rule above. */
+.howto-cta-row .howto-copy-instructions {
+  margin: 0;
+}
+
+/* The "Ask ChatGPT" ghost twin (D98/D99): the glass twin of the ink copy
+   pill — same radius/type/padding, glass surface instead of ink. It opens
+   chatgpt.com in a new tab (the anchor's native navigation); the prompt
+   rides the clipboard, not the URL (§2 — the guide busts the ?q= ceiling). */
+.howto-ask-chatgpt {
+  display: block;
+  width: fit-content;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.55rem 1.5rem;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+
+.howto-ask-chatgpt:hover {
+  background: rgba(255, 255, 255, 0.78);
 }
 
 .howto-insert:disabled {
