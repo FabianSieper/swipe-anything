@@ -173,14 +173,20 @@ test.describe('Focus containment & landmarks (R7)', () => {
     await expect(page.locator('.app-content')).toHaveAttribute('inert', '');
 
     // Focus trap — empty text: the insert button is disabled, so the
-    // cycle is textarea → close → textarea.
+    // cycle is textarea → copy-brief → close → textarea (the brief copy
+    // joins the trap as a focusable, D100).
+    await page.keyboard.press('Tab');
+    await expect.poll(activeClass(page)).toContain('paste-copy');
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-close');
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-input');
 
-    // With text the insert button joins the cycle: close → insert → back.
+    // With text the insert button joins the cycle: copy-brief → close →
+    // insert → back.
     await page.keyboard.type('x');
+    await page.keyboard.press('Tab');
+    await expect.poll(activeClass(page)).toContain('paste-copy');
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-close');
     await page.keyboard.press('Tab');

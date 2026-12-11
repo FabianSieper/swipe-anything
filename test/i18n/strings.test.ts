@@ -185,6 +185,8 @@ describe('paste-modal strings', () => {
     expect(Object.keys(PASTE).sort()).toEqual([
       'buttonTitle',
       'closeButton',
+      'copyBriefButton',
+      'copyBriefTitle',
       'errors',
       'hint',
       'insertButton',
@@ -195,6 +197,11 @@ describe('paste-modal strings', () => {
       'title',
     ]);
     expectFilledStrings(PASTE);
+  });
+
+  it('the brief copy button carries the privacy note (D59)', () => {
+    // Same active-sharing framing as the topbar brief button's title.
+    expect(PASTE.copyBriefTitle).toContain('sharing it actively');
   });
 
   it('the placeholder tells the user to paste (D92 — not a shape to fill in)', () => {

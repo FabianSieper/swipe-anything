@@ -13,6 +13,13 @@ import type { PasteImportErrorCode } from '../data/paste-import';
 import type { DeleteOp } from '../data/delete';
 
 /**
+ * The D59 active-sharing note — every brief-copy entry's title ends with
+ * it, so the privacy framing cannot drift between the topbar and the
+ * paste-modal entries.
+ */
+const SHARING_NOTE = 'you are sharing it actively';
+
+/**
  * The app string table. Function entries produce dynamic messages (counts,
  * names, error texts).
  */
@@ -105,7 +112,7 @@ export const STRINGS: AppStrings = {
   copiedOne: (n) => 'Copied: ' + n,
   copyRowLabel: (name) => 'Copy: ' + name,
   briefTitle:
-    'Share with your agent — copies the group context + swipe state to the clipboard; you are sharing it actively',
+    'Share with your agent — copies the group context + swipe state to the clipboard; ' + SHARING_NOTE,
   briefCopied: 'Copied for your agent — the group context + swipe state are in the clipboard',
   askChatGptButton: 'Ask ChatGPT',
   askChatGptTitle:
@@ -215,6 +222,14 @@ export interface PasteStrings {
   closeButton: string;
   /** title/aria-label of the topbar trigger button. */
   buttonTitle: string;
+  /**
+   * The brief-copy button (D100): hands the active group's agent brief —
+   * the document the topbar brief button copies (§3 item 15) — from inside
+   * the dialog. Its title carries the privacy note (D59), like the
+   * topbar entry's.
+   */
+  copyBriefButton: string;
+  copyBriefTitle: string;
   /** Inline success result; skipped items are mentioned only when > 0. */
   resultOk: (imported: number, skipped: number) => string;
   /**
@@ -234,6 +249,9 @@ export const PASTE: PasteStrings = {
   insertButton: 'Add',
   closeButton: 'Close',
   buttonTitle: 'Add suggestions — paste the JSON from your agent',
+  copyBriefButton: 'Export',
+  copyBriefTitle:
+    'Export — copies the group context + swipe state to the clipboard for your agent; ' + SHARING_NOTE,
   resultOk: (imported, skipped) =>
     'Added: ' + imported + (skipped > 0 ? ', skipped: ' + skipped : ''),
   errors: {

@@ -220,7 +220,12 @@ swipes and the WebGL stage must behave identically (§8).
     textarea for the next paste of a batch; errors keep the text for
     fixing and map the §6 item 4 codes to English strings. While an
     import is queued/running the dialog locks its close — a second
-    concurrent import cannot be started from the UI.
+    concurrent import cannot be started from the UI. The action row also
+    carries an **Export** button (D100): one click hands the active
+    group's brief — the same document the topbar brief button copies
+    (item 15) — to the clipboard, so the user can share the group context
+    without leaving the fill flow. It stands down without an active key
+    (the topbar entry's key gate) and locks while an import is running.
 15. **Brief button (the read-back entry)**: next to the paste entry (D65)
     the topbar carries the brief button (§6 item 5) — one click copies the
     active group's Agenten-Brief to the clipboard. Its glyph is the share
@@ -666,3 +671,14 @@ channel).
   three variants (`new-group` / `liked` / `suggested`) as a pure
   function; the variant choice lives in the caller (the data service's
   `jumpToChatGpt`).
+- **D100 — The fill dialog carries the brief copy (user instructions).**
+  The Add-suggestions modal also offers the group's agent brief: an
+  "Export" button in the action row hands the same self-contained document
+  the topbar brief button copies (§3 item 15) to the clipboard — reuse of
+  the data service's copy, no second composition, one toast confirms. It
+  stands down without an active key (the topbar entry's key gate; no UI
+  path opens the modal without a key, so the gate is defensive parity) and
+  locks while an import is running, like its row neighbours. Both frames
+  carry it: the brief describes the ACTIVE group in either frame — in the
+  create-group frame the new group does not exist yet, so there is nothing
+  of its own to hand over.

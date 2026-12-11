@@ -16,6 +16,12 @@
  * successful import reveals the imported pool live (key switch, D61) and
  * reports inline — the dialog stays open for the next paste of a batch.
  *
+ * The action row also carries the brief copy (D100): an "Export" button
+ * hands the active group's agent brief — the same document the topbar brief
+ * button copies (§3 item 15) — to the clipboard, so the user can share the
+ * group context without leaving the fill flow. It stands down without an
+ * active key (the topbar entry's key gate) and locks while an import runs.
+ *
  * Accessibility (repo convention like mode-select/zoom): a real dialog
  * (role/aria-modal, focus lands in the textarea, Tab cycles inside),
  * Escape closes, and the shell behind turns inert (app.component). While
@@ -73,6 +79,18 @@ type PasteResult =
           role="status"
         >{{ resultText() }}</p>
         <div class="paste-actions">
+          <!-- The brief copy (D100) — reuse of the data service's copyBrief. -->
+          @if (data.currentKey()) {
+            <button
+              class="paste-copy"
+              type="button"
+              data-copy-brief
+              [title]="paste.copyBriefTitle"
+              [attr.aria-label]="paste.copyBriefTitle"
+              [disabled]="pending()"
+              (click)="data.copyBrief()"
+            >{{ paste.copyBriefButton }}</button>
+          }
           <button
             class="paste-close"
             type="button"

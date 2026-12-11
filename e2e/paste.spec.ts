@@ -2,15 +2,25 @@
  * E2E tests — the paste modal (contract 4, REQUIREMENTS §6 item 4; R7
  * D86/D89): the topbar fill entry's dialog semantics, the live import
  * flow (inline result, append + dedup, key switch — no reload, D61),
- * the error reporting per error code, the frozen-clock busy gate (K2.5)
- * and the picker's «new group» entry (D80c).
+ * the error reporting per error code, the frozen-clock busy gate (K2.5),
+ * the picker's «new group» entry (D80c) and the brief copy button (D100).
  *
  * No locale pinning: R7 (D89) made the app English-only — the modal
  * strings come from one static table, whatever the browser language.
+ *
+ * The clipboard assertions follow copy.spec/brief.spec: Chromium reads
+ * the real clipboard (granted), WebKit captures the app's writeText via
+ * the hook (helpers).
  */
 
-import { test, expect, Page } from '@playwright/test';
-import { openApp, readSection } from './helpers';
+import { test, expect, Page, BrowserContext } from '@playwright/test';
+import {
+  openApp,
+  readSection,
+  readClipboard,
+  grantClipboard,
+  installClipboardHook,
+} from './helpers';
 
 /** A contract-4 payload as an agent would produce it (new key by default). */
 function payload(overrides: Record<string, unknown> = {}): string {
@@ -55,7 +65,10 @@ test.describe('Paste modal', () => {
     await expect(page.locator('.app-content')).toHaveAttribute('inert', '');
 
     // Focus trap: with an empty textarea the insert button is disabled, so
-    // the cycle is textarea → close → textarea (Tab never escapes).
+    // the cycle is textarea → copy-brief → close → textarea (Tab never
+    // escapes). The brief copy (D100) joins the cycle as a focusable.
+    await page.keyboard.press('Tab');
+    await expect.poll(activeClass(page)).toContain('paste-copy');
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-close');
     await page.keyboard.press('Tab');
@@ -303,5 +316,48 @@ test.describe('Paste modal', () => {
     await expect
       .poll(() => page.evaluate(() => document.activeElement?.classList.contains('picker-btn')))
       .toBe(true);
+  });
+
+  test('the Export button hands the agent brief from inside the dialog (D100)', async ({
+    page,
+    context,
+  }) => {
+    await grantClipboard(context);
+    // WebKit has no clipboard-read permission — capture the app's writes.
+    if (test.info().project.name === 'webkit') await installClipboardHook(page);
+    await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives + note
+
+    await page.locator('[data-paste]').click();
+    const copyBtn = page.locator('[data-copy-brief]');
+    await expect(copyBtn).toBeVisible();
+    await expect(copyBtn).toHaveText('Export');
+    // The title carries the privacy note (D59), like the topbar entry's.
+    await expect(copyBtn).toHaveAttribute('title', /sharing it actively/);
+
+    await copyBtn.click();
+    // The toast confirms — the data service owns the feedback (same string
+    // as the topbar brief button); it rides over the modal (z-index 70).
+    await expect(page.locator('.toast.show')).toContainText('Copied for your agent');
+
+    const brief = JSON.parse(await readClipboard(page));
+    // The same contract-4 document the topbar brief copies — no second
+    // composition (D100 reuse); brief.spec pins the full shape, so here the
+    // key fields prove the LIVE group's context rode along.
+    expect(brief.contract).toBe(4);
+    expect(brief.key).toBe('movie-nights');
+    expect(brief.groupContext).toBe('Movie night with Leo'); // the fixture note
+  });
+
+  test('the create-group frame carries the brief copy button too (D100)', async ({ page }) => {
+    await openApp(page); // two fixture groups → the picker renders
+    await page.locator('.picker-btn').click();
+    await page.locator('.picker-menu-new').click();
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
+    await expect(page.locator('.paste-title')).toHaveText('Create a new group');
+
+    // The active group's brief is still copyable from this frame — the gate
+    // is the active key (the topbar entry's key gate); the new group does
+    // not exist yet, so there is nothing of its own to hand over.
+    await expect(page.locator('[data-copy-brief]')).toBeVisible();
   });
 });

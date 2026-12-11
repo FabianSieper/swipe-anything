@@ -1889,6 +1889,27 @@ swipe-stage {
   gap: 0.6rem;
 }
 
+/* The brief copy (D100): the glass ghost twin of the insert pill — same
+   shape/type/padding, glass surface instead of ink (like the Ask-ChatGPT
+   twins, D98). It rides on the LEFT of the row (margin-right: auto) so the
+   primary actions stay grouped on the right. */
+.paste-copy {
+  margin-right: auto;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.55rem 1.5rem;
+  transition: background 0.18s var(--ease);
+}
+
+.paste-copy:hover:not([disabled]) {
+  background: rgba(255, 255, 255, 0.78);
+}
+
 .paste-close {
   width: 38px;
   height: 38px;
@@ -1923,7 +1944,8 @@ swipe-stage {
 }
 
 .paste-insert[disabled],
-.paste-close[disabled] {
+.paste-close[disabled],
+.paste-copy[disabled] {
   opacity: 0.45;
   cursor: default;
 }
