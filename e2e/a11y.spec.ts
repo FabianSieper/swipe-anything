@@ -173,24 +173,34 @@ test.describe('Focus containment & landmarks (R7)', () => {
     await expect(page.locator('.app-content')).toHaveAttribute('inert', '');
 
     // Focus trap — empty text: the insert button is disabled, so the
-    // cycle is textarea → copy-brief → close → textarea (the brief copy
-    // joins the trap as a focusable, D100).
+    // forward cycle is textarea → ask-chatgpt → close → textarea (the
+    // Ask-ChatGPT anchor joins the trap as a focusable, D101).
     await page.keyboard.press('Tab');
-    await expect.poll(activeClass(page)).toContain('paste-copy');
+    await expect.poll(activeClass(page)).toContain('paste-ask');
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-close');
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-input');
 
-    // With text the insert button joins the cycle: copy-brief → close →
-    // insert → back.
+    // Shift+Tab walks the cycle backwards: textarea → close → ask →
+    // textarea. The close button sits first in DOM, so Shift+Tab from the
+    // textarea lands straight on it (D101).
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(activeClass(page)).toContain('paste-close');
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(activeClass(page)).toContain('paste-ask');
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(activeClass(page)).toContain('paste-input');
+
+    // With text the insert button joins the cycle: ask → insert → close →
+    // back.
     await page.keyboard.type('x');
     await page.keyboard.press('Tab');
-    await expect.poll(activeClass(page)).toContain('paste-copy');
-    await page.keyboard.press('Tab');
-    await expect.poll(activeClass(page)).toContain('paste-close');
+    await expect.poll(activeClass(page)).toContain('paste-ask');
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-insert');
+    await page.keyboard.press('Tab');
+    await expect.poll(activeClass(page)).toContain('paste-close');
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-input');
 

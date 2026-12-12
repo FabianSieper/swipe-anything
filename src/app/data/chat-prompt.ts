@@ -21,14 +21,17 @@ import { AGENT_INSTRUCTIONS } from './agent-instructions';
 import { genericMode } from '../core';
 import type { SwipeItem } from '../core/model/item';
 
-/** The three prompt shapes: fresh group, liked list, swiped list. */
-export type ChatPromptVariant = 'new-group' | 'liked' | 'suggested';
+/**
+ * The four prompt shapes: fresh group, liked list, swiped list, and the
+ * active group's context (the fill dialog's append frame, D101).
+ */
+export type ChatPromptVariant = 'new-group' | 'liked' | 'suggested' | 'group';
 
 /** What the composer reads — one active key's state (never another key's). */
 export interface ChatPromptState {
   /** The active group key. */
   key: string;
-  /** The active group's items for the panel variants; unused for new-group. */
+  /** The active group's items for the context variants; unused for new-group. */
   items: SwipeItem[];
 }
 
@@ -43,16 +46,32 @@ const NEW_GROUP_ASK =
 const CONTEXT_HEADING = '## Context from the app';
 const LIKED_HEADING = "The user's liked items:";
 const SWIPED_HEADING = "The user's swiped items:";
+const GROUP_HEADING = "The group's items:";
+
+/**
+ * The heading each context variant puts above the item list — a Record,
+ * so a fifth variant is a compile error until it names its heading.
+ */
+const CONTEXT_HEADINGS: Record<Exclude<ChatPromptVariant, 'new-group'>, string> = {
+  liked: LIKED_HEADING,
+  suggested: SWIPED_HEADING,
+  group: GROUP_HEADING,
+};
 
 /**
  * Composes the clipboard prompt for a jump to ChatGPT.
  *
- * - `new-group` (start card, D99): the guide + the fresh-group ask. No
- *   item section (P4) — the start card only shows when nothing exists yet,
- *   so there is nothing to append; `state` is not read.
+ * - `new-group` (start card, D99; fill dialog's create-group frame, D101):
+ *   the guide + the fresh-group ask. No item section (P4) — nothing exists
+ *   to append; `state` is not read.
  * - `liked` / `suggested` (panel foot): the guide + the active key + the
  *   panel's D91 names (one bare name per line), under a heading naming the
- *   panel. The group note never rides along (P3 — brief-only).
+ *   panel.
+ * - `group` (fill dialog's append frame, D101): the guide + the active key +
+ *   the group's current items, under the group heading — the active group's
+ *   context, so the agent can propose more for THIS group.
+ *
+ * The group note never rides along (P3 — brief-only).
  */
 export function composeChatPrompt(
   variant: ChatPromptVariant,
@@ -62,10 +81,10 @@ export function composeChatPrompt(
     return AGENT_INSTRUCTIONS + '\n\n' + NEW_GROUP_ASK;
   }
 
-  // Panel variants always carry the active key's state — the service hands
+  // Context variants always carry the active key's state — the service hands
   // exactly one key's data (P2); the fallback keeps the type honest.
   const { key, items } = state ?? { key: '', items: [] };
-  const heading = variant === 'liked' ? LIKED_HEADING : SWIPED_HEADING;
+  const heading = CONTEXT_HEADINGS[variant];
   const names = genericMode.formatCopyText(items);
 
   return [

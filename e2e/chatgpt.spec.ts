@@ -1,6 +1,6 @@
 /**
- * E2E tests — the "Ask ChatGPT" jump (D98/D99; REQUIREMENTS.md §2 item 5,
- * §3 items 9 & 17).
+ * E2E tests — the "Ask ChatGPT" jump (D98/D99/D101; REQUIREMENTS.md §2
+ * item 5, §3 items 9 & 17).
  *
  * The jump is clipboard-first: the click copies a composed prompt and lets
  * the anchor's native navigation open chatgpt.com in a new tab. No ?q= — the
@@ -14,7 +14,7 @@
  * assertions can never false-positive on the guide's own examples.
  */
 
-import { test, expect, Page, BrowserContext, Locator } from '@playwright/test';
+import { test, expect, Page, BrowserContext } from '@playwright/test';
 import { StagePage } from './pages/stage.page';
 import { PanelPage } from './pages/panel.page';
 import {
@@ -24,6 +24,7 @@ import {
   installClipboardHook,
   injectPool,
   waitForStartScreen,
+  clickJump,
 } from './helpers';
 
 /** Clipboard plumbing shared by the tests that READ the clipboard. */
@@ -31,19 +32,6 @@ async function clipboardReady(page: Page, context: BrowserContext): Promise<void
   await grantClipboard(context);
   // WebKit has no clipboard-read permission — capture the app's writes.
   if (test.info().project.name === 'webkit') await installClipboardHook(page);
-}
-
-/**
- * Clicks a jump anchor and settles the popup it opens: chatgpt.com is
- * intercepted so CI never touches the network, and the popup is closed right
- * after. Callers assert on the toast/clipboard, not on the popup itself.
- */
-async function clickJump(page: Page, context: BrowserContext, anchor: Locator): Promise<void> {
-  await context.route(/chatgpt\.com/, (route) => route.abort());
-  const popup = context.waitForEvent('page');
-  await anchor.click();
-  const opened = await popup;
-  await opened.close().catch(() => {});
 }
 
 /** Like the top fixture card so a panel list is non-empty (a jump needs items). */
@@ -55,7 +43,7 @@ async function likeOneFixture(page: Page): Promise<void> {
 }
 
 test.describe('Ask ChatGPT — link shape (pin 1)', () => {
-  test('all three anchors open bare chatgpt.com in a new tab with noopener', async ({ page }) => {
+  test('every anchor opens bare chatgpt.com in a new tab with noopener', async ({ page }) => {
     // Start-card anchor — first visit, no data.
     await page.goto('/');
     await waitForStartScreen(page);
@@ -80,6 +68,22 @@ test.describe('Ask ChatGPT — link shape (pin 1)', () => {
     await expect(panel.askChatGptButton).toHaveAttribute('href', 'https://chatgpt.com/');
     await expect(panel.askChatGptButton).toHaveAttribute('target', '_blank');
     await expect(panel.askChatGptButton).toHaveAttribute('rel', /noopener/);
+
+    // Dialog anchors (D101): the topbar entry's append frame and the
+    // picker's «new group» entry's create-group frame — same anchor shape.
+    await page.locator('[data-paste]').click();
+    const appendAnchor = page.locator('.paste-card [data-chatgpt="group"]');
+    await expect(appendAnchor).toHaveAttribute('href', 'https://chatgpt.com/');
+    await expect(appendAnchor).toHaveAttribute('target', '_blank');
+    await expect(appendAnchor).toHaveAttribute('rel', /noopener/);
+    await page.keyboard.press('Escape');
+
+    await page.locator('.picker-btn').click();
+    await page.locator('.picker-menu-new').click();
+    const createAnchor = page.locator('.paste-card [data-chatgpt="new-group"]');
+    await expect(createAnchor).toHaveAttribute('href', 'https://chatgpt.com/');
+    await expect(createAnchor).toHaveAttribute('target', '_blank');
+    await expect(createAnchor).toHaveAttribute('rel', /noopener/);
   });
 });
 

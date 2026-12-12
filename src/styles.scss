@@ -1889,28 +1889,13 @@ swipe-stage {
   gap: 0.6rem;
 }
 
-/* The brief copy (D100): the glass ghost twin of the insert pill — same
-   shape/type/padding, glass surface instead of ink (like the Ask-ChatGPT
-   twins, D98). It rides on the LEFT of the row (margin-right: auto) so the
-   primary actions stay grouped on the right. */
-.paste-copy {
-  margin-right: auto;
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.5);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  font-size: 0.9rem;
-  font-weight: 600;
-  padding: 0.55rem 1.5rem;
-  transition: background 0.18s var(--ease);
-}
-
-.paste-copy:hover:not([disabled]) {
-  background: rgba(255, 255, 255, 0.78);
-}
-
+/* The brief copy (D100) is gone (reversed by D101) — the action row carries
+   the Ask-ChatGPT jump and the insert pill; the close button sits at the
+   card's top-right corner (D101), like the zoom overlay's exit. */
 .paste-close {
+  position: absolute;
+  top: 1rem;
+  right: 1.1rem;
   width: 38px;
   height: 38px;
   border: 1px solid var(--glass-border);
@@ -1921,6 +1906,41 @@ swipe-stage {
   align-items: center;
   justify-content: center;
   transition: background 0.2s var(--ease);
+}
+
+/* The "Ask ChatGPT" jump (D98/D101): the ghost twin of the insert pill —
+   glass surface like the panel foot's anchor. It rides on the LEFT of the
+   row (margin-right: auto) so the primary actions stay grouped on the
+   right. Stands down (aria-disabled + click block) without an active key
+   or with an empty pool — parity with the panel foots. */
+.paste-ask {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.55rem 1.5rem;
+  text-decoration: none;
+  transition: background 0.18s var(--ease);
+}
+
+.paste-ask:hover {
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.paste-ask[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.paste-ask[aria-disabled='true']:hover {
+  background: rgba(255, 255, 255, 0.5);
 }
 
 .paste-close:hover:not([disabled]) {
@@ -1944,8 +1964,7 @@ swipe-stage {
 }
 
 .paste-insert[disabled],
-.paste-close[disabled],
-.paste-copy[disabled] {
+.paste-close[disabled] {
   opacity: 0.45;
   cursor: default;
 }

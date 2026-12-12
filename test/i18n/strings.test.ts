@@ -183,10 +183,10 @@ describe('how-to card and storage gate', () => {
 describe('paste-modal strings', () => {
   it('carries the shared strings plus both frames (open + create-group)', () => {
     expect(Object.keys(PASTE).sort()).toEqual([
+      'askChatGptButton',
+      'askChatGptTitle',
       'buttonTitle',
       'closeButton',
-      'copyBriefButton',
-      'copyBriefTitle',
       'errors',
       'hint',
       'insertButton',
@@ -199,9 +199,12 @@ describe('paste-modal strings', () => {
     expectFilledStrings(PASTE);
   });
 
-  it('the brief copy button carries the privacy note (D59)', () => {
-    // Same active-sharing framing as the topbar brief button's title.
-    expect(PASTE.copyBriefTitle).toContain('sharing it actively');
+  it('the Ask-ChatGPT anchor carries the D98 label and title', () => {
+    // Same label/title as the start card's and the panel foots' anchors —
+    // the brief copy (D100) left the dialog with D101, the jump came in.
+    expect(PASTE.askChatGptButton).toBe('Ask ChatGPT');
+    expect(PASTE.askChatGptTitle).toContain('copies the prompt');
+    expect(PASTE.askChatGptTitle).toContain('chatgpt.com');
   });
 
   it('the placeholder tells the user to paste (D92 — not a shape to fill in)', () => {

@@ -18,7 +18,7 @@
  * layering is gone.
  */
 
-import { Page, BrowserContext, expect } from '@playwright/test';
+import { Page, BrowserContext, expect, Locator } from '@playwright/test';
 
 /** The app database name (mirror of DB_NAME in src/app/data/db.ts). */
 const DB_NAME = 'swipe-anything';
@@ -359,4 +359,21 @@ export async function dragCard(page: Page, dx: number): Promise<void> {
     await page.mouse.move(cx + (dx * i) / steps, cy, { steps: 2 });
   }
   await page.mouse.up();
+}
+/**
+ * Clicks an Ask-ChatGPT jump anchor (D98/D101) and settles the popup it
+ * opens: chatgpt.com is intercepted so CI never touches the network, and
+ * the popup is closed right after. Callers assert on the toast/clipboard,
+ * not on the popup itself.
+ */
+export async function clickJump(
+  page: Page,
+  context: BrowserContext,
+  anchor: Locator,
+): Promise<void> {
+  await context.route(/chatgpt\.com/, (route) => route.abort());
+  const popup = context.waitForEvent('page');
+  await anchor.click();
+  const opened = await popup;
+  await opened.close().catch(() => {});
 }

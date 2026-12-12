@@ -3,7 +3,8 @@
  * D86/D89): the topbar fill entry's dialog semantics, the live import
  * flow (inline result, append + dedup, key switch — no reload, D61),
  * the error reporting per error code, the frozen-clock busy gate (K2.5),
- * the picker's «new group» entry (D80c) and the brief copy button (D100).
+ * the picker's «new group» entry (D80c) and the dialog's dismissal +
+ * Ask-ChatGPT jump (D101).
  *
  * No locale pinning: R7 (D89) made the app English-only — the modal
  * strings come from one static table, whatever the browser language.
@@ -13,13 +14,15 @@
  * the hook (helpers).
  */
 
-import { test, expect, Page, BrowserContext } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
+import { StagePage } from './pages/stage.page';
 import {
   openApp,
   readSection,
   readClipboard,
   grantClipboard,
   installClipboardHook,
+  clickJump,
 } from './helpers';
 
 /** A contract-4 payload as an agent would produce it (new key by default). */
@@ -65,10 +68,12 @@ test.describe('Paste modal', () => {
     await expect(page.locator('.app-content')).toHaveAttribute('inert', '');
 
     // Focus trap: with an empty textarea the insert button is disabled, so
-    // the cycle is textarea → copy-brief → close → textarea (Tab never
-    // escapes). The brief copy (D100) joins the cycle as a focusable.
+    // the cycle is textarea → ask-chatgpt → close → textarea (Tab never
+    // escapes). The Ask-ChatGPT anchor (D101) joins the cycle as a
+    // focusable; the close button sits first in DOM, so Shift+Tab from the
+    // textarea wraps straight to it.
     await page.keyboard.press('Tab');
-    await expect.poll(activeClass(page)).toContain('paste-copy');
+    await expect.poll(activeClass(page)).toContain('paste-ask');
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-close');
     await page.keyboard.press('Tab');
@@ -318,7 +323,40 @@ test.describe('Paste modal', () => {
       .toBe(true);
   });
 
-  test('the Export button hands the agent brief from inside the dialog (D100)', async ({
+  test('the close button sits at the card\'s top-right corner and closes the dialog (D101)', async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.locator('[data-paste]').click();
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
+
+    // The visible exit sits at the card's top-right corner (D101 — like the
+    // zoom overlay's exit), not in the action row: near the top edge and
+    // near the right edge of the card.
+    const card = await page.locator('.paste-card').boundingBox();
+    const close = await page.locator('.paste-close').boundingBox();
+    expect(card).not.toBeNull();
+    expect(close).not.toBeNull();
+    expect(close!.y - card!.y).toBeLessThan(24);
+    expect(card!.x + card!.width - (close!.x + close!.width)).toBeLessThan(24);
+
+    await page.locator('.paste-close').click();
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
+  });
+
+  test('a backdrop click closes the dialog (D101)', async ({ page }) => {
+    await openApp(page);
+    await page.locator('[data-paste]').click();
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
+
+    // The backdrop fills the screen under the card; a click away from the
+    // card (top-left corner) lands on it and closes the dialog — the card
+    // itself sits above it, so its own clicks never reach the backdrop.
+    await page.locator('.paste-backdrop').click({ position: { x: 4, y: 4 } });
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
+  });
+
+  test('the append frame\'s Ask-ChatGPT jump carries the active group\'s context (D101)', async ({
     page,
     context,
   }) => {
@@ -328,36 +366,85 @@ test.describe('Paste modal', () => {
     await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives + note
 
     await page.locator('[data-paste]').click();
-    const copyBtn = page.locator('[data-copy-brief]');
-    await expect(copyBtn).toBeVisible();
-    await expect(copyBtn).toHaveText('Export');
-    // The title carries the privacy note (D59), like the topbar entry's.
-    await expect(copyBtn).toHaveAttribute('title', /sharing it actively/);
+    const anchor = page.locator('.paste-card [data-chatgpt="group"]');
+    // The jump's shape pins (D98): bare chatgpt.com, new tab, noopener. The
+    // append jump is live here — the active key exists with a non-empty pool.
+    await expect(anchor).toHaveAttribute('href', 'https://chatgpt.com/');
+    await expect(anchor).toHaveAttribute('target', '_blank');
+    await expect(anchor).toHaveAttribute('rel', /noopener/);
+    await expect(anchor).not.toHaveAttribute('aria-disabled', 'true');
 
-    await copyBtn.click();
-    // The toast confirms — the data service owns the feedback (same string
-    // as the topbar brief button); it rides over the modal (z-index 70).
-    await expect(page.locator('.toast.show')).toContainText('Copied for your agent');
+    await clickJump(page, context, anchor);
 
-    const brief = JSON.parse(await readClipboard(page));
-    // The same contract-4 document the topbar brief copies — no second
-    // composition (D100 reuse); brief.spec pins the full shape, so here the
-    // key fields prove the LIVE group's context rode along.
-    expect(brief.contract).toBe(4);
-    expect(brief.key).toBe('movie-nights');
-    expect(brief.groupContext).toBe('Movie night with Leo'); // the fixture note
+    await expect(page.locator('.toast.show')).toHaveText('Prompt copied — paste it into ChatGPT');
+    const clipboardText = await readClipboard(page);
+    // The guide rides byte for byte (P1) ...
+    expect(clipboardText.startsWith('# swipe-anything — agent guide')).toBe(true);
+    // ... the active key + the group's current items ride under the group
+    // heading (D101) — the agent can propose more for THIS group.
+    expect(clipboardText).toContain('Group key: movie-nights');
+    expect(clipboardText).toContain("The group's items:");
+    expect(clipboardText).toContain('Interstellar');
+    expect(clipboardText).toContain('Whiplash');
+    expect(clipboardText).toContain('Past Lives');
+    // The group note stays brief-only (P3) — it never surfaces here.
+    expect(clipboardText).not.toContain('Movie night with Leo');
   });
 
-  test('the create-group frame carries the brief copy button too (D100)', async ({ page }) => {
+  test('the create-group frame\'s Ask-ChatGPT jump carries the fresh-group prompt (D101)', async ({
+    page,
+    context,
+  }) => {
+    await grantClipboard(context);
+    if (test.info().project.name === 'webkit') await installClipboardHook(page);
     await openApp(page); // two fixture groups → the picker renders
     await page.locator('.picker-btn').click();
     await page.locator('.picker-menu-new').click();
     await expect(page.locator('.paste-modal')).toHaveClass(/open/);
     await expect(page.locator('.paste-title')).toHaveText('Create a new group');
 
-    // The active group's brief is still copyable from this frame — the gate
-    // is the active key (the topbar entry's key gate); the new group does
-    // not exist yet, so there is nothing of its own to hand over.
-    await expect(page.locator('[data-copy-brief]')).toBeVisible();
+    const anchor = page.locator('.paste-card [data-chatgpt="new-group"]');
+    // Always live: nothing of the new group exists to ride along.
+    await expect(anchor).not.toHaveAttribute('aria-disabled', 'true');
+
+    await clickJump(page, context, anchor);
+
+    await expect(page.locator('.toast.show')).toHaveText('Prompt copied — paste it into ChatGPT');
+    const clipboardText = await readClipboard(page);
+    // The fresh-group framing (D99) is present ...
+    expect(clipboardText).toContain('I want to create a new group');
+    // ... and there is NO item section (P4): the append frame's context
+    // heading and key never bleed into the create-group frame's prompt.
+    expect(clipboardText).not.toContain('## Context from the app');
+    expect(clipboardText).not.toContain('Group key:');
+  });
+
+  test('the append jump stands down while the pool is empty (D101)', async ({ page, context }) => {
+    await openApp(page);
+    // Keep CI hermetic even if the click were (wrongly) not blocked.
+    await context.route(/chatgpt\.com/, (route) => route.abort());
+
+    // Empty the current pool: like all three fixture items. The session
+    // exhausts → the stage's «All done» refill entry opens the append frame.
+    const stage = new StagePage(page);
+    await stage.like();
+    await expect(stage.likeButton).toBeEnabled(); // the fly-off settled
+    await stage.like();
+    await expect(stage.likeButton).toBeEnabled();
+    await stage.like();
+    await expect(page.locator('.empty')).toBeVisible();
+
+    await page.locator('.empty-add').click();
+    const anchor = page.locator('.paste-card [data-chatgpt="group"]');
+    // No items left to steer from — the jump stands down (aria-disabled +
+    // the click block are the stand-ins; an anchor has no disabled state).
+    await expect(anchor).toHaveAttribute('aria-disabled', 'true');
+
+    // dispatchEvent bypasses Playwright's actionability wait (aria-disabled
+    // reads as "disabled") and fires the handler directly — the same pattern
+    // chatgpt.spec's empty-list pin uses. The click is blocked: no toast,
+    // no navigation.
+    await anchor.dispatchEvent('click');
+    await expect(page.locator('.toast.show')).toHaveCount(0);
   });
 });

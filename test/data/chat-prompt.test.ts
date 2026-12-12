@@ -1,5 +1,5 @@
 /**
- * chat-prompt.ts — the "Ask ChatGPT" prompt composer (D98/D99).
+ * chat-prompt.ts — the "Ask ChatGPT" prompt composer (D98/D99, D101).
  *
  * Pure composition, no DOM/clipboard: the prompt rules P1–P4 defined in
  * REQUIREMENTS.md (D98 record). The guide rides byte for byte (P1 — the
@@ -93,6 +93,26 @@ describe('composeChatPrompt — the panel variants (P2)', () => {
       items: [item('Wolldecke'), item('Birds of Paradise')],
     });
     expect(prompt).toContain('Wolldecke\nBirds of Paradise');
+  });
+});
+
+describe('composeChatPrompt — the group variant (D101)', () => {
+  it('names the active key under a context heading and the group heading', () => {
+    const prompt = composeChatPrompt('group', { key: 'movie-nights', items: [item('Dune')] });
+    expect(prompt).toContain('## Context from the app');
+    expect(prompt).toContain('Group key: movie-nights');
+    expect(prompt).toContain("The group's items:");
+    // The panel headings never bleed in.
+    expect(prompt).not.toContain("The user's liked items:");
+    expect(prompt).not.toContain("The user's swiped items:");
+  });
+
+  it('lists the group items in the D91 format', () => {
+    const prompt = composeChatPrompt('group', {
+      key: 'k',
+      items: [item('Dune'), item('Arrival')],
+    });
+    expect(prompt).toContain("The group's items:\nDune\nArrival");
   });
 });
 

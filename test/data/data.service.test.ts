@@ -2062,4 +2062,19 @@ describe('DataService — Ask ChatGPT jump guards (D98/D99)', () => {
     expect(prompt.startsWith(AGENT_INSTRUCTIONS)).toBe(true);
     expect(prompt).toContain('I want to create a new group');
   });
+
+  it('the append-frame jump hands the active group\'s current items (D101)', async () => {
+    const clipboard = stubClipboard();
+    const service = createService();
+    await service.load(); // KEY_A is the stored group
+    await service.jumpToChatGpt('group');
+    const prompt = clipboard.text();
+    expect(prompt.startsWith(AGENT_INSTRUCTIONS)).toBe(true);
+    expect(prompt).toContain('Group key: ' + KEY_A);
+    expect(prompt).toContain("The group's items:");
+    expect(prompt).toContain('Puzzle');
+    expect(prompt).toContain('Flowers');
+    // P3: the group note stays brief-only — it never rides along.
+    expect(prompt).not.toContain('80th birthday');
+  });
 });

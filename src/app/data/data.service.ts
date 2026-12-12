@@ -199,6 +199,21 @@ function candidateKeys(
   return out;
 }
 
+/**
+ * The active-group list each context variant steers from (D101) — the
+ * append frame hands the group's current pool, the panel variants their own
+ * list. A Record, so a fifth variant is a compile error until it names its
+ * list.
+ */
+const JUMP_LISTS: Record<
+  Exclude<ChatPromptVariant, 'new-group'>,
+  (s: AppState) => SwipeItem[]
+> = {
+  group: (s) => s.currentCards,
+  liked: (s) => s.liked,
+  suggested: (s) => s.suggested,
+};
+
 @Injectable({ providedIn: 'root' })
 export class DataService implements OnDestroy {
   private readonly ui = inject(UiService);
@@ -1172,9 +1187,10 @@ export class DataService implements OnDestroy {
    * failure (the tab is already open).
    *
    * Active group only (P2): the composer is handed ONE key's state. The
-   * `new-group` variant (start card) carries no key/items — nothing exists
-   * yet. The panel variants need the active key and a non-empty list (the
-   * anchor is disabled when empty; these guards are belt-and-braces).
+   * `new-group` variant (start card, D99; the fill dialog's create-group
+   * frame, D101) carries no key/items — nothing exists yet. The context
+   * variants need the active key and a non-empty list (the anchor stands
+   * down when empty; these guards are belt-and-braces).
    */
   async jumpToChatGpt(variant: ChatPromptVariant): Promise<void> {
     if (variant === 'new-group') {
@@ -1186,8 +1202,10 @@ export class DataService implements OnDestroy {
     const key = this.currentKey();
     if (!key) return; // no active group → nothing to steer from
     const s = this._state(); // click-time snapshot
-    const items = variant === 'liked' ? s.liked : s.suggested;
-    if (!items.length) return; // empty list — anchor disabled; defensive
+    // The fill dialog's append frame hands the group's current pool (D101);
+    // the panel variants hand their own list. All three are active-scoped.
+    const items = JUMP_LISTS[variant](s);
+    if (!items.length) return; // empty list — anchor stood down; defensive
     // P2: exactly one key's state — the composer never sees another group.
     await this.copyPrompt(composeChatPrompt(variant, { key, items }));
   }

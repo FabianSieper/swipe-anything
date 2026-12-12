@@ -16,16 +16,20 @@
  * successful import reveals the imported pool live (key switch, D61) and
  * reports inline — the dialog stays open for the next paste of a batch.
  *
- * The action row also carries the brief copy (D100): an "Export" button
- * hands the active group's agent brief — the same document the topbar brief
- * button copies (§3 item 15) — to the clipboard, so the user can share the
- * group context without leaving the fill flow. It stands down without an
- * active key (the topbar entry's key gate) and locks while an import runs.
+ * The dialog also carries the "Ask ChatGPT" jump (D98/D101): an anchor in
+ * the action row copies a composed prompt and lets its native navigation
+ * open chatgpt.com in a new tab — the create-group frame emits the
+ * fresh-group prompt (D99), the append frame the active group's context
+ * (key + its items). The brief copy (D100) is gone from the dialog
+ * (reversed by D101): the brief stays a pure topbar copy. The dialog
+ * closes on Escape, on a backdrop click, and via the close button that
+ * sits at the card's top-right corner (D101).
  *
  * Accessibility (repo convention like mode-select/zoom): a real dialog
  * (role/aria-modal, focus lands in the textarea, Tab cycles inside),
- * Escape closes, and the shell behind turns inert (app.component). While
- * an import is queued/running the dialog locks its close: the queue
+ * Escape and a backdrop click close, and the shell behind turns inert
+ * (app.component). While an import is queued/running the dialog locks
+ * its close: the queue
  * serialises imports anyway, but holding the dialog until the outcome
  * lands also means a second concurrent import cannot be started from the
  * UI — the concurrent-import wrinkle of REQUIREMENTS §6 item 4 stays
@@ -54,7 +58,10 @@ type PasteResult =
   imports: [CommonModule, IconComponent],
   template: `
     <div class="paste-modal" [class.open]="ui.pasteModalOpen()">
-      <div class="paste-backdrop"></div>
+      <!-- The backdrop closes the dialog on click (D101), like the zoom
+           overlay's — the card sits above it, so clicks on the card never
+           reach here. close() keeps the import lock. -->
+      <div class="paste-backdrop" (click)="close()"></div>
       <div
         class="paste-card"
         #dialog
@@ -62,6 +69,15 @@ type PasteResult =
         aria-modal="true"
         aria-labelledby="paste-modal-title"
       >
+        <!-- The visible exit (D101): top-right corner, first in DOM so a
+             Shift+Tab from the textarea wraps straight to it. -->
+        <button
+          class="paste-close"
+          type="button"
+          [attr.aria-label]="paste.closeButton"
+          [disabled]="pending()"
+          (click)="close()"
+        ><swipe-icon name="x" [size]="17" /></button>
         <h2 class="paste-title" id="paste-modal-title">{{ frame().title }}</h2>
         <p class="paste-hint">{{ frame().hint }}</p>
         <textarea
@@ -79,25 +95,26 @@ type PasteResult =
           role="status"
         >{{ resultText() }}</p>
         <div class="paste-actions">
-          <!-- The brief copy (D100) — reuse of the data service's copyBrief. -->
-          @if (data.currentKey()) {
-            <button
-              class="paste-copy"
-              type="button"
-              data-copy-brief
-              [title]="paste.copyBriefTitle"
-              [attr.aria-label]="paste.copyBriefTitle"
-              [disabled]="pending()"
-              (click)="data.copyBrief()"
-            >{{ paste.copyBriefButton }}</button>
-          }
-          <button
-            class="paste-close"
-            type="button"
-            [attr.aria-label]="paste.closeButton"
-            [disabled]="pending()"
-            (click)="close()"
-          ><swipe-icon name="x" [size]="17" /></button>
+          <!-- "Ask ChatGPT" jump (D98/D101): clipboard-first — the click
+               copies the frame's prompt and lets the anchor's native
+               navigation open chatgpt.com in a new tab (no preventDefault).
+               The append frame stands down without an active key or with an
+               empty pool (parity with the panel foots, D98); the
+               create-group frame is always live. It does NOT lock while an
+               import runs — the jump never touches the import pipeline. -->
+          <a
+            class="paste-ask"
+            href="https://chatgpt.com/"
+            target="_blank"
+            rel="noopener"
+            [attr.data-chatgpt]="frame().chatVariant"
+            [attr.aria-disabled]="frame().chatDisabled ? 'true' : null"
+            [title]="paste.askChatGptTitle"
+            [attr.aria-label]="paste.askChatGptTitle"
+            (click)="onAskClick($event)"
+          >
+            <swipe-icon name="chat" [size]="15" /> {{ paste.askChatGptButton }}
+          </a>
           <button
             class="paste-insert"
             type="button"
@@ -126,18 +143,29 @@ export class PasteModalComponent {
   /**
    * The frame follows the trigger (D80c/D81): the topbar entry appends to
    * the active group, the picker's «new group» entry creates one. Heading,
-   * explanation and the close-time focus target gather here, so the frame
-   * knowledge lives in one place — placeholder, buttons, outcome and
-   * errors stay the shared strings.
+   * explanation, the close-time focus target and the ChatGPT jump's shape
+   * gather here, so the frame knowledge lives in one place — placeholder,
+   * buttons, outcome and errors stay the shared strings.
    */
   readonly frame = computed(() => {
     const create = this.ui.pasteFrame() === 'create-group';
+    const chatVariant: 'new-group' | 'group' = create ? 'new-group' : 'group';
     return {
       title: create ? this.paste.newGroupTitle : this.paste.title,
       hint: create ? this.paste.newGroupHint : this.paste.hint,
       // The trigger gets the focus back on close: the picker chip when the
       // entry opened the dialog, the topbar paste button otherwise.
       focusSelector: create ? '.topbar .picker-btn' : '.topbar [data-paste]',
+      // The ChatGPT jump (D101): the create-group frame emits the
+      // fresh-group prompt (D99's ask, no item section); the append frame
+      // emits the active group's context (key + its items). The annotation
+      // keeps the literals from widening to string.
+      chatVariant,
+      // The append jump stands down without an active key or with an empty
+      // pool — parity with the panel foots (D98); the create-group frame is
+      // always live (nothing of the new group exists to ride along).
+      chatDisabled:
+        !create && (!this.data.currentKey() || this.data.currentCards().length === 0),
     };
   });
 
@@ -162,6 +190,22 @@ export class PasteModalComponent {
 
   onInput(event: Event): void {
     this.text.set((event.target as HTMLTextAreaElement | null)?.value ?? '');
+  }
+
+  /**
+   * "Ask ChatGPT" jump (D98/D101): copies the frame's prompt and lets the
+   * anchor's native navigation open chatgpt.com. While the append jump
+   * stands down (no active key / empty pool) the click is blocked
+   * (preventDefault — an Enter-activated link fires a click too), mirroring
+   * the panel foots' empty-list pattern: an anchor has no disabled
+   * attribute, so aria-disabled + the click block are the stand-ins.
+   */
+  onAskClick(event: MouseEvent): void {
+    if (this.frame().chatDisabled) {
+      event.preventDefault();
+      return;
+    }
+    void this.data.jumpToChatGpt(this.frame().chatVariant); // native navigation opens the tab
   }
 
   /**
@@ -194,7 +238,7 @@ export class PasteModalComponent {
     const dialog = this.dialogRef?.nativeElement;
     if (!dialog) return;
     const focusables = Array.from(
-      dialog.querySelectorAll<HTMLElement>('textarea, button:not([disabled])'),
+      dialog.querySelectorAll<HTMLElement>('textarea, button:not([disabled]), a[href]'),
     );
     if (!focusables.length) return;
     event.preventDefault();

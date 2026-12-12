@@ -20,6 +20,15 @@ import type { DeleteOp } from '../data/delete';
 const SHARING_NOTE = 'you are sharing it actively';
 
 /**
+ * The Ask-ChatGPT anchor label and title (D98/D101) — the three
+ * placements (start card, panel foots, fill dialog) share ONE source, so
+ * the label cannot drift between them.
+ */
+const ASK_CHATGPT_BUTTON = 'Ask ChatGPT';
+const ASK_CHATGPT_TITLE =
+  'Ask ChatGPT — copies the prompt and opens chatgpt.com in a new tab';
+
+/**
  * The app string table. Function entries produce dynamic messages (counts,
  * names, error texts).
  */
@@ -114,9 +123,8 @@ export const STRINGS: AppStrings = {
   briefTitle:
     'Share with your agent — copies the group context + swipe state to the clipboard; ' + SHARING_NOTE,
   briefCopied: 'Copied for your agent — the group context + swipe state are in the clipboard',
-  askChatGptButton: 'Ask ChatGPT',
-  askChatGptTitle:
-    'Ask ChatGPT — copies the prompt and opens chatgpt.com in a new tab',
+  askChatGptButton: ASK_CHATGPT_BUTTON,
+  askChatGptTitle: ASK_CHATGPT_TITLE,
   jumpCopied: 'Prompt copied — paste it into ChatGPT',
   undoNothing: 'Nothing to undo',
   undoToast: (n) => 'Undo: ' + n,
@@ -173,9 +181,8 @@ export const HOWTO: HowToStrings = {
   copyInstructionsButton: 'Copy instructions',
   instructionsCopied: 'Instructions copied — hand them to any AI assistant',
   copyFailed: 'Copy failed — please copy manually',
-  askChatGptButton: 'Ask ChatGPT',
-  askChatGptTitle:
-    'Ask ChatGPT — copies the prompt and opens chatgpt.com in a new tab',
+  askChatGptButton: ASK_CHATGPT_BUTTON,
+  askChatGptTitle: ASK_CHATGPT_TITLE,
 };
 
 /* ── Storage-gate card ───────────────────────────────────────── */
@@ -223,13 +230,13 @@ export interface PasteStrings {
   /** title/aria-label of the topbar trigger button. */
   buttonTitle: string;
   /**
-   * The brief-copy button (D100): hands the active group's agent brief —
-   * the document the topbar brief button copies (§3 item 15) — from inside
-   * the dialog. Its title carries the privacy note (D59), like the
-   * topbar entry's.
+   * The "Ask ChatGPT" jump anchor (D101): the fill dialog's twin of the
+   * start card's and the panel foots' jumps (D98). The create-group frame
+   * emits the fresh-group prompt (D99); the append frame emits the active
+   * group's context (D101). Same label/title as the other anchors.
    */
-  copyBriefButton: string;
-  copyBriefTitle: string;
+  askChatGptButton: string;
+  askChatGptTitle: string;
   /** Inline success result; skipped items are mentioned only when > 0. */
   resultOk: (imported: number, skipped: number) => string;
   /**
@@ -249,9 +256,8 @@ export const PASTE: PasteStrings = {
   insertButton: 'Add',
   closeButton: 'Close',
   buttonTitle: 'Add suggestions — paste the JSON from your agent',
-  copyBriefButton: 'Export',
-  copyBriefTitle:
-    'Export — copies the group context + swipe state to the clipboard for your agent; ' + SHARING_NOTE,
+  askChatGptButton: ASK_CHATGPT_BUTTON,
+  askChatGptTitle: ASK_CHATGPT_TITLE,
   resultOk: (imported, skipped) =>
     'Added: ' + imported + (skipped > 0 ? ', skipped: ' + skipped : ''),
   errors: {

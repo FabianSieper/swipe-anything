@@ -211,7 +211,8 @@ swipes and the WebGL stage must behave identically (§8).
     card does NOT open this modal — it fills inline (§2 item 5, R2b-3);
     the modal is the in-app top-bar entry once a group exists. Modal
     conventions like the start screen/zoom: `role=dialog` + `aria-modal`,
-    focus lands in the textarea, Tab cycles inside, Escape closes — focus
+    focus lands in the textarea, Tab cycles inside, Escape or a backdrop
+    click closes — focus
     returns to the trigger (the topbar paste button, or the picker chip
     when the entry opened the dialog) — the shell behind turns inert,
     global shortcuts stand down (§2 item 4). Strings are the single
@@ -220,12 +221,14 @@ swipes and the WebGL stage must behave identically (§8).
     textarea for the next paste of a batch; errors keep the text for
     fixing and map the §6 item 4 codes to English strings. While an
     import is queued/running the dialog locks its close — a second
-    concurrent import cannot be started from the UI. The action row also
-    carries an **Export** button (D100): one click hands the active
-    group's brief — the same document the topbar brief button copies
-    (item 15) — to the clipboard, so the user can share the group context
-    without leaving the fill flow. It stands down without an active key
-    (the topbar entry's key gate) and locks while an import is running.
+    concurrent import cannot be started from the UI. The action row
+    carries the **Ask ChatGPT** jump (D98/D101) — per frame: the
+    create-group frame emits the fresh-group prompt (D99), the append
+    frame the active group's context; it stands down without an active
+    key or with an empty pool (parity with the panel foots). The Export
+    button (D100) is gone — the brief stays a pure topbar copy
+    (item 15). The visible close button sits at the card's top-right
+    corner (D101), like the zoom overlay's exit.
 15. **Brief button (the read-back entry)**: next to the paste entry (D65)
     the topbar carries the brief button (§6 item 5) — one click copies the
     active group's Agenten-Brief to the clipboard. Its glyph is the share
@@ -669,9 +672,10 @@ channel).
   shows when nothing exists yet, so there is nothing to append). The
   panel foots never emit the new-group variant. The composer exposes the
   three variants (`new-group` / `liked` / `suggested`) as a pure
-  function; the variant choice lives in the caller (the data service's
-  `jumpToChatGpt`).
-- **D100 — The fill dialog carries the brief copy (user instructions).**
+  function — a fourth (`group`) joined with D101; the variant choice
+  lives in the caller (the data service's `jumpToChatGpt`).
+- **D100 — The fill dialog carries the brief copy (user instructions —
+  superseded by D101: the Export button is gone).**
   The Add-suggestions modal also offers the group's agent brief: an
   "Export" button in the action row hands the same self-contained document
   the topbar brief button copies (§3 item 15) to the clipboard — reuse of
@@ -682,3 +686,25 @@ channel).
   carry it: the brief describes the ACTIVE group in either frame — in the
   create-group frame the new group does not exist yet, so there is nothing
   of its own to hand over.
+- **D101 — The fill dialog gets the jump and a corner close (user
+  instructions).** The Add-suggestions modal (item 14) is reworked.
+  **(a) D100 is reversed on the user's call** — the Export button is gone
+  from the dialog; the brief stays a pure topbar copy (item 15), and the
+  modal's `PASTE` strings lose `copyBriefButton`/`copyBriefTitle`.
+  **(b) The dialog carries the Ask ChatGPT jump** (D98) in its action row,
+  per frame: the create-group frame emits the fresh-group prompt (D99 —
+  guide + ask, no item section, always live); the append frame emits the
+  active group's context. The composer gains a fourth variant, `group`:
+  guide + active group key + the group's CURRENT items under the group
+  heading ("The group's items:") — the append frame's steering context, so
+  the agent can propose more for THIS group. P1–P4 hold unchanged: P2
+  scopes to one key's state, P3 keeps the group note brief-only. The
+  append jump stands down without an active key or with an empty pool
+  (aria-disabled + click block — parity with the panel foots, D98); the
+  jump does not lock while an import runs — it never touches the import
+  pipeline. Same label/title as the other anchors ("Ask ChatGPT").
+  **(c) Dismissal:** Escape AND a backdrop click close the dialog (the
+  backdrop fills the screen under the card; the card sits above it). The
+  visible close button moves to the card's top-right corner (like the zoom
+  overlay's exit) and is first in DOM, so Shift+Tab from the textarea wraps
+  straight to it; the focus trap gains the anchor as a focusable.
