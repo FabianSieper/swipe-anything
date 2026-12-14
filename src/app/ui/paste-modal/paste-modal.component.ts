@@ -48,7 +48,7 @@ import { PASTE } from '../../i18n/strings';
 
 /** The inline outcome: success counts, or a mapped error text. */
 type PasteResult =
-  | { kind: 'ok'; imported: number; skipped: number }
+  | { kind: 'ok'; imported: number; skipped: number; swipedAdded: number }
   | { kind: 'error'; message: string }
   | null;
 
@@ -172,7 +172,9 @@ export class PasteModalComponent {
   readonly resultText = computed(() => {
     const r = this.result();
     if (!r) return '';
-    return r.kind === 'ok' ? this.paste.resultOk(r.imported, r.skipped) : r.message;
+    return r.kind === 'ok'
+      ? this.paste.resultOk(r.imported, r.skipped, r.swipedAdded)
+      : r.message;
   });
 
   constructor(public readonly data: DataService, public readonly ui: UiService) {
@@ -286,7 +288,12 @@ export class PasteModalComponent {
 
   private showOutcome(outcome: PasteImportOutcome): void {
     if (outcome.ok) {
-      this.result.set({ kind: 'ok', imported: outcome.imported, skipped: outcome.skipped });
+      this.result.set({
+        kind: 'ok',
+        imported: outcome.imported,
+        skipped: outcome.skipped,
+        swipedAdded: outcome.swipedAdded,
+      });
       // A batch is several pastes: clear the textarea for the next payload.
       this.text.set('');
       // The dialog stays open for the next paste — the inline result

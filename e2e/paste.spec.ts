@@ -187,6 +187,31 @@ test.describe('Paste modal', () => {
     await expect(page.locator('.progress-label')).toHaveText('0 / 4 items');
   });
 
+  test('re-importing a swiped item names it in the result (D46 honesty)', async ({ page }) => {
+    await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives
+
+    // Swipe the top card (Interstellar) out of the pool.
+    await page.keyboard.press('ArrowRight');
+    const stage = new StagePage(page);
+    await expect(stage.progressLabel).toHaveText('1 / 3 items', { timeout: 5_000 });
+    // Wait out the fly-off so the import isn't refused by the busy gate.
+    await expect(stage.undoButton).toBeEnabled({ timeout: 5_000 });
+
+    await page.locator('[data-paste]').click();
+    await page.locator('.paste-input').fill(
+      payload({
+        key: 'movie-nights',
+        items: [{ name: 'Interstellar' }], // the item just swiped
+      }),
+    );
+    await page.locator('.paste-insert').click();
+    // The item lands in current[key] but stays out of the session (D46) —
+    // the result names it instead of claiming a visible add.
+    await expect(page.locator('.paste-result')).toHaveText(
+      'Added: 1 — 1 already swiped, staying out of the current pool'
+    );
+  });
+
   test('a payload with a new key switches the view to the imported group', async ({ page }) => {
     await openApp(page);
     await expect(page.locator('.picker-btn .picker-btn-name')).toHaveText('movie-nights');

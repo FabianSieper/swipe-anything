@@ -226,13 +226,18 @@ describe('paste-modal strings', () => {
     }
   });
 
-  it('resultOk mentions skipped items only when there are any', () => {
-    expect(PASTE.resultOk(3, 0).toLowerCase()).toContain('3');
-    expect(PASTE.resultOk(3, 0).toLowerCase()).not.toContain('skip');
-    const withSkips = PASTE.resultOk(3, 2).toLowerCase();
+  it('resultOk mentions skipped and already-swiped items only when there are any', () => {
+    const plain = PASTE.resultOk(3, 0, 0).toLowerCase();
+    expect(plain).toContain('3');
+    expect(plain).not.toContain('skip');
+    expect(plain).not.toContain('already swiped');
+    const withSkips = PASTE.resultOk(3, 2, 0).toLowerCase();
     expect(withSkips).toContain('3');
     expect(withSkips).toContain('2');
     expect(withSkips).toContain('skip');
+    const withSwiped = PASTE.resultOk(3, 0, 1).toLowerCase();
+    expect(withSwiped).toContain('1 already swiped');
+    expect(withSwiped).toContain('staying out of the current pool');
   });
 });
 

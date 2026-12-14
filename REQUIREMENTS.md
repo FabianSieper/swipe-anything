@@ -217,8 +217,10 @@ swipes and the WebGL stage must behave identically (§8).
     when the entry opened the dialog) — the shell behind turns inert,
     global shortcuts stand down (§2 item 4). Strings are the single
     English table (D89). The outcome reports inline in a persistent
-    `role=status` live region: success "Added: N[, skipped: M]" clears the
-    textarea for the next paste of a batch; errors keep the text for
+    `role=status` live region: success "Added: N[, skipped: M]", gaining
+    " — N already swiped, staying out of the current pool" when the
+    payload re-sends swiped items (§6 item 4), clears the textarea for
+    the next paste of a batch; errors keep the text for
     fixing and map the §6 item 4 codes to English strings. While an
     import is queued/running the dialog locks its close — a second
     concurrent import cannot be started from the UI. The action row
@@ -434,8 +436,10 @@ swipes and the WebGL stage must behave identically (§8).
    items array → per-item normalization. Items follow the D86 model (§4.2;
    `name` required); bad items drop and count as "skipped". Merge appends
    to `current[key]`, dedup by item identity (`id`, name fallback — D86)
-   against `current[key]` only — suggested/liked untouched — first wins
-   in-payload too, existing order preserved; empty `items` registers no
+   against `current[key]` only — suggested/liked untouched (a re-sent
+   swiped item lands in `current[key]` but stays out of the session,
+   and the result names it) — first wins in-payload too, existing
+   order preserved; empty `items` registers no
    key and no ghost `groupContext` entry (M1). `groupContext` (D75) is an
    optional group note: absent preserves the stored value, present
    overwrites it; it lives in the `groupContext` section (§4.1) and the

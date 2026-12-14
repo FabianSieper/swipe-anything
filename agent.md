@@ -119,10 +119,11 @@ The brief carries `contract: 4`, the group's `key` and `groupContext`
 
 You track exclusions yourself from these lists: exclude everything the
 brief lists. Re-sending an `unswiped` item is pointless (the app dedups
-it), and re-sending a `swiped` item revives an item the user already
-decided. `liked` and `disliked` tell you what the user enjoys and what
-to avoid — steer new suggestions accordingly. When the state does not
-matter (a plain first fill), you can skip the brief.
+it), and re-sending a `swiped` item does NOT revive it — the app keeps
+swiped items out of the pool and the import result names them. `liked`
+and `disliked` tell you what the user enjoys and what to avoid — steer
+new suggestions accordingly. When the state does not matter (a plain
+first fill), you can skip the brief.
 
 ## Images — caveats
 

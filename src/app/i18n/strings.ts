@@ -237,8 +237,12 @@ export interface PasteStrings {
    */
   askChatGptButton: string;
   askChatGptTitle: string;
-  /** Inline success result; skipped items are mentioned only when > 0. */
-  resultOk: (imported: number, skipped: number) => string;
+  /**
+   * Inline success result; skipped items are mentioned only when > 0, and
+   * re-imported already-swiped items (D46: they land in current[key] but
+   * stay out of the session) are named only when > 0.
+   */
+  resultOk: (imported: number, skipped: number, swipedAdded: number) => string;
   /**
    * Error texts per locale-neutral code (REQUIREMENTS §6 item 4). Keyed by
    * the code union: a new code without a translation breaks the build.
@@ -248,7 +252,7 @@ export interface PasteStrings {
 
 export const PASTE: PasteStrings = {
   title: 'Add suggestions',
-  hint: 'Paste the JSON your agent gave you — your items are appended and your swipes are kept. The payload can carry an optional one-line note about the group (it replaces the old note; without one, the note stays).',
+  hint: 'Paste the JSON your agent gave you — your items are appended and your swipes are kept. A payload carrying a different group key switches the app to that group. The payload can carry an optional one-line note about the group (it replaces the old note; without one, the note stays).',
   newGroupTitle: 'Create a new group',
   newGroupHint:
     'Paste the JSON for a new group — the key in the payload creates the group. It can carry an optional one-line note; the group joins the picker beside your existing ones.',
@@ -258,8 +262,12 @@ export const PASTE: PasteStrings = {
   buttonTitle: 'Add suggestions — paste the JSON from your agent',
   askChatGptButton: ASK_CHATGPT_BUTTON,
   askChatGptTitle: ASK_CHATGPT_TITLE,
-  resultOk: (imported, skipped) =>
-    'Added: ' + imported + (skipped > 0 ? ', skipped: ' + skipped : ''),
+  resultOk: (imported, skipped, swipedAdded) =>
+    'Added: ' + imported +
+    (skipped > 0 ? ', skipped: ' + skipped : '') +
+    (swipedAdded > 0
+      ? ' — ' + swipedAdded + ' already swiped, staying out of the current pool'
+      : ''),
   errors: {
     // Reachable causes are a swipe fly-off or a load still settling — not
     // necessarily another import (the modal's own close lock makes the

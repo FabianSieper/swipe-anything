@@ -29,27 +29,34 @@ import { IconComponent } from '../icons/icon.component';
         (click)="close()"
       ><swipe-icon name="x" [size]="17" /></button>
       <div class="zoom-card" (click)="$event.stopPropagation()">
-        @if (image(); as img) {
-          @if (imageFailed(img)) {
-            <div class="art-fallback">🃏</div>
+        <!-- The stage's composition: an art area that owns the image /
+             fallback, and the text BELOW it. The fallback used to cover the
+             whole card (inset 0 over the name) — review finding. -->
+        <div class="zoom-art">
+          @if (image(); as img) {
+            @if (imageFailed(img)) {
+              <div class="art-fallback">🃏</div>
+            } @else {
+              <img
+                class="zoom-img"
+                [src]="img"
+                [alt]="name()"
+                draggable="false"
+                referrerpolicy="no-referrer"
+                (error)="markImageFailed(img)"
+              />
+            }
           } @else {
-            <img
-              class="zoom-img"
-              [src]="img"
-              [alt]="name()"
-              draggable="false"
-              referrerpolicy="no-referrer"
-              (error)="markImageFailed(img)"
-            />
+            <div class="art-fallback">🃏</div>
           }
-        } @else {
-          <div class="art-fallback">🃏</div>
-        }
-        <h2 class="zoom-name">{{ name() }}</h2>
-        <p class="zoom-desc" [hidden]="!desc()">{{ desc() }}</p>
-        @if (price(); as p) {
-          <p class="zoom-price">{{ p }}</p>
-        }
+        </div>
+        <div class="zoom-text">
+          <h2 class="zoom-name">{{ name() }}</h2>
+          <p class="zoom-desc" [hidden]="!desc()">{{ desc() }}</p>
+          @if (price(); as p) {
+            <p class="zoom-price">{{ p }}</p>
+          }
+        </div>
       </div>
     </div>
   `,

@@ -107,6 +107,9 @@ export type PasteImportOutcome =
       imported: number;
       /** Items dropped: unusable, payload-internal dupes, existing-key dupes, overflow. */
       skipped: number;
+      /** Imported items that were already swiped: they land in current[key]
+       *  but stay out of the session (D46), so the result can name them. */
+      swipedAdded: number;
       key: string;
       /** True when the view switched to the imported key. */
       contextSwitched: boolean;
@@ -834,8 +837,9 @@ export class DataService implements OnDestroy {
       // key, while the WRITE path below stays gated on plan.registration
       // (M1: an empty import never CREATES a key).
       const currentId = sectionId(SECTION.current);
+      const suggestedId = sectionId(SECTION.suggested);
       const contextId = sectionId(SECTION.groupContext);
-      const readIds = [currentId, contextId];
+      const readIds = [currentId, suggestedId, contextId];
       for (const reg of genericAdapter.importRegistration(plan.key)) {
         const id = sectionId(reg.section);
         if (readIds.indexOf(id) === -1) readIds.push(id);
@@ -851,6 +855,24 @@ export class DataService implements OnDestroy {
       // Append-only merge; dedup against current[key] ONLY (D46).
       const { merged, skipped } = mergeImportedItems(existing, plan.items, importDedupKey);
       const imported = merged.length - existing.length;
+
+      // D46 honesty: swiped identities never re-enter the session, so a
+      // re-import of swiped items lands in current[key] yet stays invisible.
+      // Count them here so the result message can name them. The block list
+      // comes from IDB — the source the session (and a key-switch reload)
+      // builds from; the in-memory suggestedMap is stale after swipes.
+      const suggestedRecord = snapshot.get(suggestedId) ?? {};
+      const suggestedList = Object.hasOwn(suggestedRecord, plan.key)
+        ? (suggestedRecord[plan.key] as SwipeItem[])
+        : [];
+      const swipedIdentities = new Set(
+        (Array.isArray(suggestedList) ? suggestedList : []).map((item) =>
+          itemIdentity(item)
+        )
+      );
+      const swipedAdded = merged
+        .slice(existing.length)
+        .filter((item) => swipedIdentities.has(itemIdentity(item))).length;
 
       // Build the commit: current list (when items were added) + key
       // registration (only containers missing the key — a section write
@@ -896,6 +918,7 @@ export class DataService implements OnDestroy {
           ok: true,
           imported: 0,
           skipped: plan.skipped + skipped,
+          swipedAdded: 0,
           key: plan.key,
           contextSwitched: false,
         };
@@ -919,6 +942,7 @@ export class DataService implements OnDestroy {
           ok: true,
           imported,
           skipped: plan.skipped + skipped,
+          swipedAdded,
           key: plan.key,
           contextSwitched: false,
         };
@@ -938,6 +962,7 @@ export class DataService implements OnDestroy {
         ok: true,
         imported,
         skipped: plan.skipped + skipped,
+        swipedAdded,
         key: plan.key,
         contextSwitched,
       };

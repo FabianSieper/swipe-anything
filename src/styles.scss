@@ -1323,6 +1323,13 @@ swipe-stage {
   padding: 1rem 1.4rem 1.4rem;
 }
 
+/* The Close button hugs its label so the Copy button keeps the rest of the
+   row — its longer label ("Copy swiped list") used to wrap onto two lines
+   at the panel width (review finding). */
+.panel-foot .btn.ghost {
+  flex: none;
+}
+
 /* The "Ask ChatGPT" jump row (D98): a full-width ghost row ABOVE the
    [Copy | Close] pair — the foot wraps to two rows (flex: 1 0 100% takes its
    own line). Glass surface like .btn.ghost; the anchor opens chatgpt.com
@@ -1490,11 +1497,27 @@ swipe-stage {
   box-shadow: 0 40px 90px rgba(52, 46, 40, 0.3);
   display: flex;
   flex-direction: column;
+  /* The card clips the art area to its rounded corners (the art is a
+     region now, not a full-cover layer over the text). */
+  overflow: hidden;
+}
+
+/* The art area owns the image / 🃏 fallback; the text block sits below it
+   (the stage's composition — the old full-cover fallback painted over the
+   name, review finding). */
+.zoom-art {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.zoom-text {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.8rem;
-  padding: 1.5rem;
-  overflow: visible;
+  gap: 0.5rem;
+  padding: 1.1rem 1.5rem 1.4rem;
+  text-align: center;
 }
 
 .zoom-img {
@@ -1503,7 +1526,6 @@ swipe-stage {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 24px;
 }
 
 .zoom-name {

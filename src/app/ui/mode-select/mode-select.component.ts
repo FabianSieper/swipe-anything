@@ -21,7 +21,7 @@ import { AGENT_INSTRUCTIONS } from '../../data/agent-instructions';
 
 /** The inline start-card outcome (mirrors the paste modal's inline result). */
 type InlineResult =
-  | { kind: 'ok'; imported: number; skipped: number }
+  | { kind: 'ok'; imported: number; skipped: number; swipedAdded: number }
   | { kind: 'error'; message: string }
   | null;
 
@@ -141,7 +141,9 @@ export class ModeSelectComponent implements AfterViewInit {
   readonly inlineResultText = computed(() => {
     const r = this.inlineResult();
     if (!r) return '';
-    return r.kind === 'ok' ? this.paste.resultOk(r.imported, r.skipped) : r.message;
+    return r.kind === 'ok'
+      ? this.paste.resultOk(r.imported, r.skipped, r.swipedAdded)
+      : r.message;
   });
 
   constructor(public readonly data: DataService, public readonly ui: UiService) {
@@ -256,7 +258,12 @@ export class ModeSelectComponent implements AfterViewInit {
         if (active instanceof HTMLElement) active.blur();
         return;
       }
-      this.inlineResult.set({ kind: 'ok', imported: outcome.imported, skipped: outcome.skipped });
+      this.inlineResult.set({
+        kind: 'ok',
+        imported: outcome.imported,
+        skipped: outcome.skipped,
+        swipedAdded: outcome.swipedAdded,
+      });
     } else {
       // Keep the pasted text — the user may want to fix the payload.
       this.inlineResult.set({ kind: 'error', message: this.paste.errors[outcome.error] });
