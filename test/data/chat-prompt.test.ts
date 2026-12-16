@@ -1,5 +1,5 @@
 /**
- * chat-prompt.ts — the "Ask ChatGPT" prompt composer (D98/D99, D101).
+ * chat-prompt.ts — the "Ask ChatGPT" prompt composer (D98/D99, D101, D102).
  *
  * Pure composition, no DOM/clipboard: the prompt rules P1–P4 defined in
  * REQUIREMENTS.md (D98 record). The guide rides byte for byte (P1 — the
@@ -137,6 +137,66 @@ describe('composeChatPrompt — scoping and the note (P2, P3)', () => {
     const prompt = composeChatPrompt('liked', { key: 'k', items: [item('Wolldecke')] });
     expect(prompt.slice(AGENT_INSTRUCTIONS.length)).toBe(
       "\n\n## Context from the app\nGroup key: k\nThe user's liked items:\nWolldecke",
+    );
+  });
+});
+
+describe('composeChatPrompt — the drained variant (D102)', () => {
+  it('the drained prompt starts with the guide, byte for byte', () => {
+    const prompt = composeChatPrompt('drained', {
+      key: 'k',
+      items: [item('Dune')],
+      liked: [item('Dune')],
+    });
+    expect(prompt.startsWith(AGENT_INSTRUCTIONS)).toBe(true);
+  });
+
+  it('names the key, the exhaustion note and the swiped list (D91 format)', () => {
+    const prompt = composeChatPrompt('drained', {
+      key: 'movie-nights',
+      items: [item('Dune'), item('Arrival')],
+      liked: [item('Dune')],
+    });
+    expect(prompt).toContain('Group key: movie-nights');
+    expect(prompt).toContain(
+      'The group has been swiped through completely — its pool is empty.',
+    );
+    expect(prompt).toContain("The user's swiped items:\nDune\nArrival");
+    // The group heading never rides in — drained names its own sections.
+    expect(prompt).not.toContain("The group's items:");
+  });
+
+  it('carries the liked section and the orientation hint (liked non-empty)', () => {
+    const prompt = composeChatPrompt('drained', {
+      key: 'k',
+      items: [item('Dune')],
+      liked: [item('Dune')],
+    });
+    expect(prompt).toContain("The user's liked items:\nDune");
+    expect(prompt).toContain('orient future suggestions toward them');
+  });
+
+  it('omits the liked section and the hint when the liked list is empty', () => {
+    const prompt = composeChatPrompt('drained', {
+      key: 'k',
+      items: [item('Dune')],
+      liked: [],
+    });
+    expect(prompt).not.toContain("The user's liked items:");
+    expect(prompt).not.toContain('orient future suggestions');
+  });
+
+  it('never carries the group note — the drained tail is exactly the composition (P3)', () => {
+    const prompt = composeChatPrompt('drained', {
+      key: 'k',
+      items: [item('Dune')],
+      liked: [item('Dune')],
+    });
+    expect(prompt.slice(AGENT_INSTRUCTIONS.length)).toBe(
+      '\n\n## Context from the app\nGroup key: k\n' +
+        'The group has been swiped through completely — its pool is empty.\n' +
+        "The user's swiped items:\nDune\n\nThe user's liked items:\nDune\n" +
+        'The liked items are the strongest signal: orient future suggestions toward them.',
     );
   });
 });

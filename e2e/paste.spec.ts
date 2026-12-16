@@ -444,10 +444,13 @@ test.describe('Paste modal', () => {
     expect(clipboardText).not.toContain('Group key:');
   });
 
-  test('the append jump stands down while the pool is empty (D101)', async ({ page, context }) => {
-    await openApp(page);
-    // Keep CI hermetic even if the click were (wrongly) not blocked.
-    await context.route(/chatgpt\.com/, (route) => route.abort());
+  test('the append jump adapts when the pool is empty — drained (D102)', async ({
+    page,
+    context,
+  }) => {
+    await grantClipboard(context);
+    if (test.info().project.name === 'webkit') await installClipboardHook(page);
+    await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives + note
 
     // Empty the current pool: like all three fixture items. The session
     // exhausts → the stage's «All done» refill entry opens the append frame.
@@ -460,16 +463,32 @@ test.describe('Paste modal', () => {
     await expect(page.locator('.empty')).toBeVisible();
 
     await page.locator('.empty-add').click();
-    const anchor = page.locator('.paste-card [data-chatgpt="group"]');
-    // No items left to steer from — the jump stands down (aria-disabled +
-    // the click block are the stand-ins; an anchor has no disabled state).
-    await expect(anchor).toHaveAttribute('aria-disabled', 'true');
+    const anchor = page.locator('.paste-card [data-chatgpt="drained"]');
+    // The append jump never stands down (D102) — it adapts: the exhausted
+    // pool emits the drained prompt. The anchor is always live; the
+    // aria-disabled stand-in is gone entirely.
+    await expect(anchor).not.toHaveAttribute('aria-disabled');
 
-    // dispatchEvent bypasses Playwright's actionability wait (aria-disabled
-    // reads as "disabled") and fires the handler directly — the same pattern
-    // chatgpt.spec's empty-list pin uses. The click is blocked: no toast,
-    // no navigation.
-    await anchor.dispatchEvent('click');
-    await expect(page.locator('.toast.show')).toHaveCount(0);
+    await clickJump(page, context, anchor);
+
+    await expect(page.locator('.toast.show')).toHaveText('Prompt copied — paste it into ChatGPT');
+    const clipboardText = await readClipboard(page);
+    // The guide rides byte for byte (P1) ...
+    expect(clipboardText.startsWith('# swipe-anything — agent guide')).toBe(true);
+    // ... the active key + the exhaustion note ride along, then the swiped
+    // list (what the agent must not repeat) and the liked subset with the
+    // orientation hint (D102).
+    expect(clipboardText).toContain('Group key: movie-nights');
+    expect(clipboardText).toContain('The group has been swiped through completely');
+    expect(clipboardText).toContain("The user's swiped items:");
+    expect(clipboardText).toContain('Interstellar');
+    expect(clipboardText).toContain('Whiplash');
+    expect(clipboardText).toContain('Past Lives');
+    expect(clipboardText).toContain("The user's liked items:");
+    expect(clipboardText).toContain('orient future suggestions toward them');
+    // The group heading never rides in — drained names its own sections.
+    expect(clipboardText).not.toContain("The group's items:");
+    // The group note stays brief-only (P3) — it never surfaces here.
+    expect(clipboardText).not.toContain('Movie night with Leo');
   });
 });

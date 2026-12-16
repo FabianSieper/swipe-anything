@@ -22,17 +22,27 @@ import { genericMode } from '../core';
 import type { SwipeItem } from '../core/model/item';
 
 /**
- * The four prompt shapes: fresh group, liked list, swiped list, and the
- * active group's context (the fill dialog's append frame, D101).
+ * The five prompt shapes: fresh group, liked list, swiped list, the active
+ * group's context (the fill dialog's append frame, D101), and the drained
+ * group (the append frame with an exhausted pool, D102).
  */
-export type ChatPromptVariant = 'new-group' | 'liked' | 'suggested' | 'group';
+export type ChatPromptVariant = 'new-group' | 'liked' | 'suggested' | 'group' | 'drained';
 
 /** What the composer reads — one active key's state (never another key's). */
 export interface ChatPromptState {
   /** The active group key. */
   key: string;
-  /** The active group's items for the context variants; unused for new-group. */
+  /**
+   * The active group's items: the single list the liked/suggested/group
+   * variants steer from; for `drained` (D102), the group's swiped items.
+   * Unused for new-group.
+   */
   items: SwipeItem[];
+  /**
+   * `drained` only (D102): the group's liked subset — the orientation
+   * signal. The composer omits the liked section when it is empty.
+   */
+  liked?: SwipeItem[];
 }
 
 /**
@@ -48,11 +58,20 @@ const LIKED_HEADING = "The user's liked items:";
 const SWIPED_HEADING = "The user's swiped items:";
 const GROUP_HEADING = "The group's items:";
 
+/** `drained` only (D102): names the exhaustion — why this prompt differs. */
+const DRAINED_NOTE = 'The group has been swiped through completely — its pool is empty.';
+
+/** `drained` only (D102): steers future suggestions at the liked signal. */
+const ORIENTATION_HINT =
+  'The liked items are the strongest signal: orient future suggestions toward them.';
+
 /**
- * The heading each context variant puts above the item list — a Record,
- * so a fifth variant is a compile error until it names its heading.
+ * The heading each SINGLE-LIST context variant puts above its item list —
+ * a Record, so a fifth single-list variant is a compile error until it
+ * names its heading. `drained` carries TWO lists (swiped + liked) and is
+ * composed by its own branch instead.
  */
-const CONTEXT_HEADINGS: Record<Exclude<ChatPromptVariant, 'new-group'>, string> = {
+const CONTEXT_HEADINGS: Record<Exclude<ChatPromptVariant, 'new-group' | 'drained'>, string> = {
   liked: LIKED_HEADING,
   suggested: SWIPED_HEADING,
   group: GROUP_HEADING,
@@ -61,15 +80,21 @@ const CONTEXT_HEADINGS: Record<Exclude<ChatPromptVariant, 'new-group'>, string> 
 /**
  * Composes the clipboard prompt for a jump to ChatGPT.
  *
- * - `new-group` (start card, D99; fill dialog's create-group frame, D101):
- *   the guide + the fresh-group ask. No item section (P4) — nothing exists
- *   to append; `state` is not read.
+ * - `new-group` (start card, D99; fill dialog's create-group frame, D101;
+ *   the append frame without an active group, D102): the guide + the
+ *   fresh-group ask. No item section (P4) — nothing exists to append;
+ *   `state` is not read.
  * - `liked` / `suggested` (panel foot): the guide + the active key + the
  *   panel's D91 names (one bare name per line), under a heading naming the
  *   panel.
  * - `group` (fill dialog's append frame, D101): the guide + the active key +
  *   the group's current items, under the group heading — the active group's
  *   context, so the agent can propose more for THIS group.
+ * - `drained` (fill dialog's append frame with an exhausted pool, D102):
+ *   the guide + the active key + the exhaustion note + the group's swiped
+ *   items (what the agent must not repeat) + the liked subset with the
+ *   orientation hint. The liked section and the hint appear only when the
+ *   liked list is non-empty.
  *
  * The group note never rides along (P3 — brief-only).
  */
@@ -84,8 +109,29 @@ export function composeChatPrompt(
   // Context variants always carry the active key's state — the service hands
   // exactly one key's data (P2); the fallback keeps the type honest.
   const { key, items } = state ?? { key: '', items: [] };
-  const heading = CONTEXT_HEADINGS[variant];
   const names = genericMode.formatCopyText(items);
+
+  if (variant === 'drained') {
+    // D102: the exhausted group — everything it produced rides along: the
+    // swiped list (the block-list the agent must not repeat), the liked
+    // subset (the orientation signal) and the hint tying the two together.
+    const liked = state?.liked ?? [];
+    const sections = [
+      AGENT_INSTRUCTIONS,
+      '',
+      CONTEXT_HEADING,
+      'Group key: ' + key,
+      DRAINED_NOTE,
+      SWIPED_HEADING,
+      names,
+    ];
+    if (liked.length > 0) {
+      sections.push('', LIKED_HEADING, genericMode.formatCopyText(liked), ORIENTATION_HINT);
+    }
+    return sections.join('\n');
+  }
+
+  const heading = CONTEXT_HEADINGS[variant];
 
   return [
     AGENT_INSTRUCTIONS,

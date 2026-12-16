@@ -1930,11 +1930,11 @@ swipe-stage {
   transition: background 0.2s var(--ease);
 }
 
-/* The "Ask ChatGPT" jump (D98/D101): the ghost twin of the insert pill —
-   glass surface like the panel foot's anchor. It rides on the LEFT of the
-   row (margin-right: auto) so the primary actions stay grouped on the
-   right. Stands down (aria-disabled + click block) without an active key
-   or with an empty pool — parity with the panel foots. */
+/* The "Ask ChatGPT" jump (D98/D101/D102): the ghost twin of the insert
+   pill — glass surface like the panel foot's anchor. It rides on the LEFT
+   of the row (margin-right: auto) so the primary actions stay grouped on
+   the right. Always live (D102) — the anchor's variant adapts to the app's
+   state (fresh-group / drained / group); it never stands down. */
 .paste-ask {
   margin-right: auto;
   display: inline-flex;
@@ -1954,15 +1954,6 @@ swipe-stage {
 
 .paste-ask:hover {
   background: rgba(255, 255, 255, 0.78);
-}
-
-.paste-ask[aria-disabled='true'] {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.paste-ask[aria-disabled='true']:hover {
-  background: rgba(255, 255, 255, 0.5);
 }
 
 .paste-close:hover:not([disabled]) {

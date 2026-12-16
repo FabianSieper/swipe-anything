@@ -203,13 +203,14 @@ function candidateKeys(
 }
 
 /**
- * The active-group list each context variant steers from (D101) — the
- * append frame hands the group's current pool, the panel variants their own
- * list. A Record, so a fifth variant is a compile error until it names its
- * list.
+ * The active-group list each SINGLE-LIST context variant steers from
+ * (D101) — the append frame hands the group's current pool, the panel
+ * variants their own list. A Record, so a fifth single-list variant is a
+ * compile error until it names its list. `drained` (D102) steers from TWO
+ * lists (swiped + liked) and is read directly in `jumpToChatGpt`.
  */
 const JUMP_LISTS: Record<
-  Exclude<ChatPromptVariant, 'new-group'>,
+  Exclude<ChatPromptVariant, 'new-group' | 'drained'>,
   (s: AppState) => SwipeItem[]
 > = {
   group: (s) => s.currentCards,
@@ -1204,18 +1205,21 @@ export class DataService implements OnDestroy {
   }
 
   /**
-   * "Ask ChatGPT" jump (D98/D99): composes the prompt for the variant and
-   * copies it to the clipboard. The anchor's native navigation opens the
-   * tab — the component does NOT preventDefault, so this method only writes
-   * the clipboard and toasts. The clipboard write starts synchronously
+   * "Ask ChatGPT" jump (D98/D99/D102): composes the prompt for the variant
+   * and copies it to the clipboard. The anchor's native navigation opens
+   * the tab — the component does NOT preventDefault, so this method only
+   * writes the clipboard and toasts. The clipboard write starts synchronously
    * (transient activation is fresh); the toast degrades honestly on
    * failure (the tab is already open).
    *
    * Active group only (P2): the composer is handed ONE key's state. The
    * `new-group` variant (start card, D99; the fill dialog's create-group
-   * frame, D101) carries no key/items — nothing exists yet. The context
-   * variants need the active key and a non-empty list (the anchor stands
-   * down when empty; these guards are belt-and-braces).
+   * frame, D101; the append frame without an active group, D102) carries no
+   * key/items — nothing exists yet. The context variants need the active
+   * key and a non-empty list (the panel anchors stand down when empty;
+   * these guards are belt-and-braces). The `drained` variant (D102) needs
+   * the active key and the group's swiped list; the liked subset rides
+   * along as the orientation signal.
    */
   async jumpToChatGpt(variant: ChatPromptVariant): Promise<void> {
     if (variant === 'new-group') {
@@ -1227,8 +1231,19 @@ export class DataService implements OnDestroy {
     const key = this.currentKey();
     if (!key) return; // no active group → nothing to steer from
     const s = this._state(); // click-time snapshot
+    if (variant === 'drained') {
+      // D102: the exhausted group — the swiped list is the steering payload,
+      // the liked subset drives the orientation hint. The append frame only
+      // emits drained with an exhausted pool (its swiped list is non-empty
+      // by construction); this guard is belt-and-braces like the ones below.
+      if (!s.suggested.length) return;
+      await this.copyPrompt(
+        composeChatPrompt('drained', { key, items: s.suggested, liked: s.liked }),
+      );
+      return;
+    }
     // The fill dialog's append frame hands the group's current pool (D101);
-    // the panel variants hand their own list. All three are active-scoped.
+    // the panel variants hand their own list. All are active-scoped.
     const items = JUMP_LISTS[variant](s);
     if (!items.length) return; // empty list — anchor stood down; defensive
     // P2: exactly one key's state — the composer never sees another group.

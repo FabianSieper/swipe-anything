@@ -16,14 +16,17 @@
  * successful import reveals the imported pool live (key switch, D61) and
  * reports inline — the dialog stays open for the next paste of a batch.
  *
- * The dialog also carries the "Ask ChatGPT" jump (D98/D101): an anchor in
- * the action row copies a composed prompt and lets its native navigation
+ * The dialog also carries the "Ask ChatGPT" jump (D98/D101/D102): an anchor
+ * in the action row copies a composed prompt and lets its native navigation
  * open chatgpt.com in a new tab — the create-group frame emits the
- * fresh-group prompt (D99), the append frame the active group's context
- * (key + its items). The brief copy (D100) is gone from the dialog
- * (reversed by D101): the brief stays a pure topbar copy. The dialog
- * closes on Escape, on a backdrop click, and via the close button that
- * sits at the card's top-right corner (D101).
+ * fresh-group prompt (D99); the append frame never stands down, it adapts
+ * (D102): without an active group it emits the fresh-group ask, an exhausted
+ * pool emits the drained prompt (the group's swiped + liked items plus the
+ * orientation hint), otherwise the active group's context (key + its items).
+ * The brief copy (D100) is gone from the dialog (reversed by D101): the
+ * brief stays a pure topbar copy. The dialog closes on Escape, on a backdrop
+ * click, and via the close button that sits at the card's top-right corner
+ * (D101).
  *
  * Accessibility (repo convention like mode-select/zoom): a real dialog
  * (role/aria-modal, focus lands in the textarea, Tab cycles inside),
@@ -42,6 +45,7 @@
 import { Component, ElementRef, HostListener, ViewChild, computed, effect, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService, PasteImportOutcome } from '../../data/data.service';
+import type { ChatPromptVariant } from '../../data/chat-prompt';
 import { UiService } from '../ui.service';
 import { IconComponent } from '../icons/icon.component';
 import { PASTE } from '../../i18n/strings';
@@ -95,23 +99,22 @@ type PasteResult =
           role="status"
         >{{ resultText() }}</p>
         <div class="paste-actions">
-          <!-- "Ask ChatGPT" jump (D98/D101): clipboard-first — the click
-               copies the frame's prompt and lets the anchor's native
+          <!-- "Ask ChatGPT" jump (D98/D101/D102): clipboard-first — the
+               click copies the frame's prompt and lets the anchor's native
                navigation open chatgpt.com in a new tab (no preventDefault).
-               The append frame stands down without an active key or with an
-               empty pool (parity with the panel foots, D98); the
-               create-group frame is always live. It does NOT lock while an
-               import runs — the jump never touches the import pipeline. -->
+               The append jump never stands down — it adapts (D102): the
+               variant above carries fresh-group / drained / group per the
+               frame's state. It does NOT lock while an import runs — the
+               jump never touches the import pipeline. -->
           <a
             class="paste-ask"
             href="https://chatgpt.com/"
             target="_blank"
             rel="noopener"
             [attr.data-chatgpt]="frame().chatVariant"
-            [attr.aria-disabled]="frame().chatDisabled ? 'true' : null"
             [title]="paste.askChatGptTitle"
             [attr.aria-label]="paste.askChatGptTitle"
-            (click)="onAskClick($event)"
+            (click)="onAskClick()"
           >
             <swipe-icon name="chat" [size]="15" /> {{ paste.askChatGptButton }}
           </a>
@@ -146,26 +149,28 @@ export class PasteModalComponent {
    * explanation, the close-time focus target and the ChatGPT jump's shape
    * gather here, so the frame knowledge lives in one place — placeholder,
    * buttons, outcome and errors stay the shared strings.
+   *
+   * The jump's variant (D102): the create-group frame always emits the
+   * fresh-group prompt (D99); the append frame never stands down — no
+   * active group → the fresh-group ask (the user supplies the context by
+   * hand), an exhausted pool → the drained prompt (the group's swiped +
+   * liked items ride along, with the orientation hint), otherwise the
+   * group's current context (D101). The annotation keeps the literals from
+   * widening to string.
    */
   readonly frame = computed(() => {
     const create = this.ui.pasteFrame() === 'create-group';
-    const chatVariant: 'new-group' | 'group' = create ? 'new-group' : 'group';
+    const chatVariant: ChatPromptVariant =
+      create || !this.data.currentKey() ? 'new-group'
+      : this.data.currentCards().length === 0 ? 'drained'
+      : 'group';
     return {
       title: create ? this.paste.newGroupTitle : this.paste.title,
       hint: create ? this.paste.newGroupHint : this.paste.hint,
       // The trigger gets the focus back on close: the picker chip when the
       // entry opened the dialog, the topbar paste button otherwise.
       focusSelector: create ? '.topbar .picker-btn' : '.topbar [data-paste]',
-      // The ChatGPT jump (D101): the create-group frame emits the
-      // fresh-group prompt (D99's ask, no item section); the append frame
-      // emits the active group's context (key + its items). The annotation
-      // keeps the literals from widening to string.
       chatVariant,
-      // The append jump stands down without an active key or with an empty
-      // pool — parity with the panel foots (D98); the create-group frame is
-      // always live (nothing of the new group exists to ride along).
-      chatDisabled:
-        !create && (!this.data.currentKey() || this.data.currentCards().length === 0),
     };
   });
 
@@ -195,18 +200,12 @@ export class PasteModalComponent {
   }
 
   /**
-   * "Ask ChatGPT" jump (D98/D101): copies the frame's prompt and lets the
-   * anchor's native navigation open chatgpt.com. While the append jump
-   * stands down (no active key / empty pool) the click is blocked
-   * (preventDefault — an Enter-activated link fires a click too), mirroring
-   * the panel foots' empty-list pattern: an anchor has no disabled
-   * attribute, so aria-disabled + the click block are the stand-ins.
+   * "Ask ChatGPT" jump (D98/D101/D102): copies the frame's prompt and lets
+   * the anchor's native navigation open chatgpt.com. The jump never stands
+   * down — the frame's variant adapts to the app's state (D102), so there
+   * is no click block.
    */
-  onAskClick(event: MouseEvent): void {
-    if (this.frame().chatDisabled) {
-      event.preventDefault();
-      return;
-    }
+  onAskClick(): void {
     void this.data.jumpToChatGpt(this.frame().chatVariant); // native navigation opens the tab
   }
 

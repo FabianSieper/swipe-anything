@@ -2078,3 +2078,86 @@ describe('DataService — Ask ChatGPT jump guards (D98/D99)', () => {
     expect(prompt).not.toContain('80th birthday');
   });
 });
+
+/* ── The drained jump (D102) ───────────────────────────────────── */
+
+describe('DataService — the drained jump (D102)', () => {
+  beforeEach(async () => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    useFakeWindowStorage();
+    await resetDatabase();
+    // KEY_A is fully swiped: empty pool, swiped + liked lists carry items —
+    // the drained state. KEY_B stays data-free in BOTH maps, so KEY_A is the
+    // only picker candidate and the stored group wins (candidateKeys counts
+    // filled current/suggested lists only).
+    await seedGroups({
+      current: { [KEY_A]: [], [KEY_B]: [] },
+      suggested: { [KEY_A]: [PUZZLE], [KEY_B]: [] },
+      liked: { [KEY_A]: [FLOWERS], [KEY_B]: [] },
+    });
+    setStoredGroup(KEY_A);
+  });
+
+  afterEach(() => {
+    dropFakeWindowStorage();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** Stubs the async clipboard; `text()` returns the single copied text. */
+  function stubClipboard(): { text: () => string } {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    return {
+      text: () => {
+        expect(writeText).toHaveBeenCalledTimes(1);
+        return writeText.mock.calls[0][0] as string;
+      },
+    };
+  }
+
+  it('the drained jump hands the swiped list and the liked subset (D102)', async () => {
+    const clipboard = stubClipboard();
+    const service = createService();
+    await service.load(); // KEY_A is the stored group
+    await service.jumpToChatGpt('drained');
+    const prompt = clipboard.text();
+    expect(prompt.startsWith(AGENT_INSTRUCTIONS)).toBe(true);
+    expect(prompt).toContain('Group key: ' + KEY_A);
+    expect(prompt).toContain('The group has been swiped through completely');
+    expect(prompt).toContain("The user's swiped items:\nPuzzle");
+    expect(prompt).toContain("The user's liked items:\nFlowers");
+    expect(prompt).toContain('orient future suggestions toward them');
+    // The group heading never rides in — drained names its own sections.
+    expect(prompt).not.toContain("The group's items:");
+    // P3: the group note stays brief-only — it never rides along.
+    expect(prompt).not.toContain('80th birthday');
+  });
+
+  it('the drained jump stands down when the swiped list is empty (defensive)', async () => {
+    // KEY_A carries nothing at all — KEY_B's filled pool wins the fallback,
+    // and KEY_B's swiped list is empty: the belt-and-braces guard fires.
+    await seedGroups({
+      current: { [KEY_A]: [], [KEY_B]: [MOVIE] },
+      suggested: { [KEY_A]: [], [KEY_B]: [] },
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const service = createService();
+    await service.load();
+    await service.jumpToChatGpt('drained');
+    expect(writeText).not.toHaveBeenCalled();
+    expect(service.toasts()).toHaveLength(0); // stands down — no toast either
+  });
+
+  it('the drained jump stands down without an active group', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    // No load() — activeKey stays null (defensive; the append frame only
+    // emits drained once a group exists — without one it emits new-group).
+    const service = createService();
+    await service.jumpToChatGpt('drained');
+    expect(writeText).not.toHaveBeenCalled();
+    expect(service.toasts()).toHaveLength(0);
+  });
+});

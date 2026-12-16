@@ -224,11 +224,13 @@ swipes and the WebGL stage must behave identically (§8).
     fixing and map the §6 item 4 codes to English strings. While an
     import is queued/running the dialog locks its close — a second
     concurrent import cannot be started from the UI. The action row
-    carries the **Ask ChatGPT** jump (D98/D101) — per frame: the
-    create-group frame emits the fresh-group prompt (D99), the append
-    frame the active group's context; it stands down without an active
-    key or with an empty pool (parity with the panel foots). The Export
-    button (D100) is gone — the brief stays a pure topbar copy
+    carries the **Ask ChatGPT** jump (D98/D101/D102) — per frame: the
+    create-group frame emits the fresh-group prompt (D99); the append
+    frame never stands down — without an active group it emits the
+    fresh-group ask, an exhausted pool emits the drained prompt (the
+    group's swiped + liked items plus the orientation hint), otherwise
+    the active group's context (D101). The Export button (D100) is gone —
+    the brief stays a pure topbar copy
     (item 15). The visible close button sits at the card's top-right
     corner (D101), like the zoom overlay's exit.
 15. **Brief button (the read-back entry)**: next to the paste entry (D65)
@@ -704,7 +706,8 @@ channel).
   the agent can propose more for THIS group. P1–P4 hold unchanged: P2
   scopes to one key's state, P3 keeps the group note brief-only. The
   append jump stands down without an active key or with an empty pool
-  (aria-disabled + click block — parity with the panel foots, D98); the
+  (aria-disabled + click block — parity with the panel foots, D98;
+  superseded by D102: the append jump adapts instead); the
   jump does not lock while an import runs — it never touches the import
   pipeline. Same label/title as the other anchors ("Ask ChatGPT").
   **(c) Dismissal:** Escape AND a backdrop click close the dialog (the
@@ -712,3 +715,23 @@ channel).
   visible close button moves to the card's top-right corner (like the zoom
   overlay's exit) and is first in DOM, so Shift+Tab from the textarea wraps
   straight to it; the focus trap gains the anchor as a focusable.
+- **D102 — The append jump adapts, never stands down (user
+  instructions).** D101's stand-down rule on the fill dialog's append
+  frame (aria-disabled + click block without an active key or with an
+  empty pool) is reversed: the append jump is always live and its variant
+  adapts to the frame's state. **(a)** No active group → the fresh-group
+  prompt (D99's ask — the user supplies the context by hand). **(b)**
+  Active group with an exhausted pool → the drained prompt: the composer
+  gains a fifth variant, `drained` — guide + active key + the exhaustion
+  note + the group's SWIPED items (the block-list the agent must not
+  repeat) + the liked subset under the liked heading, followed by the
+  orientation hint (the liked items are the strongest signal — orient
+  future suggestions toward them). The liked section and the hint appear
+  only when the liked list is non-empty. **(c)** Active group with items
+  → the group prompt, unchanged (D101). P1–P4 hold unchanged (P2: the
+  drained prompt still carries ONE key's state; P3: the note stays
+  brief-only). The panel foots keep their own empty-list rule — their
+  lists are the panels', not the user's answer to the agent. The dialog's
+  `PASTE` strings are unchanged (same label/title); the dead
+  aria-disabled CSS on the jump is removed. The jump still does not lock
+  while an import runs — it never touches the import pipeline.
