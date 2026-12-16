@@ -224,16 +224,23 @@ swipes and the WebGL stage must behave identically (§8).
     fixing and map the §6 item 4 codes to English strings. While an
     import is queued/running the dialog locks its close — a second
     concurrent import cannot be started from the UI. The action row
-    carries the **Ask ChatGPT** jump (D98/D101/D102/D103) — per frame: the
+    carries the **Ask ChatGPT** jump (D98/D101/D102; delayed navigation
+    D104) — per frame: the
     create-group frame emits the fresh-group prompt (D99); the append
     frame never stands down — without an active group it emits the
     fresh-group ask, an exhausted pool emits the drained prompt (the
     group's swiped + liked items plus the orientation hint), otherwise
-    the active group's context (D101). After a successful jump the anchor
-    flips into its **sticky confirmation** (D103 — "Prompt copied — switch
-    to ChatGPT and paste") until the dialog closes: the tab switch steals
-    the user's eye and the fleeting toast is easy to skim over; a failed
-    copy leaves the idle anchor. The Export button (D100) is gone —
+    the active group's context (D101). On a successful jump the dialog
+    **delays the tab switch behind the toast's progress bar** (D104): the
+    toast carries the hand-off copy ("Prompt copied — paste into ChatGPT
+    and tell it what you'd like to swipe") and its fill bar runs for
+    ~2 s (JUMP_DELAY_MS) before the tab opens — the switch is perceived,
+    not skimmed over. A re-click during the delay is ignored (one click
+    produces one tab); a pending jump outlives the dialog close (the
+    intent was the jump, not the dialog). A failed copy navigates
+    nowhere — the toast degrades honestly instead. The panel foots and
+    the start card stay one-click native (their anchors carry no bar).
+    The Export button (D100) is gone —
     the brief stays a pure topbar copy
     (item 15). The visible close button sits at the card's top-right
     corner (D101), like the zoom overlay's exit.
@@ -500,14 +507,19 @@ swipes and the WebGL stage must behave identically (§8).
 - **Unit (Vitest)**: `test/core`, `test/data`, `test/i18n` — pool, session
   machine, generic bookkeeping, copy formats, generic adapter/storage, the
   paste contract, the ChatGPT prompt composer (D98/D99 — guide identity,
-  the three variants, active-group scope), the delete core, the string
+  the three variants, active-group scope), the delayed jump's
+  progress-bar flag and its delay/toast-lifetime coupling pin (D104),
+  the delete core, the string
   tables, the storage gate's
   failure matrix (probe throw, open reject/hang/sync-throw, warm
   connection).
 - **E2E (Playwright)**: swipe flows, start-screen gating (how-to +
   auto-dismiss), zoom, panels, copy, the Ask-ChatGPT jump (D98/D99 — link
   shape, start prompt, active-group privacy, clipboard-failure degrade,
-  empty-list stand-down, keyboard Enter, the five-pill topbar guard;
+  empty-list stand-down, keyboard Enter, the five-pill topbar guard), the
+  delayed navigation + progress bar (D104 — the bar during the delay, the
+  ~2 s popup, the re-click guard, the close-mid-delay jump, the
+  popup-block fallback);
   chatgpt.com is aborted per route, the suite stays hermetic),
   picker/group switching, delete
   operations, empty state, the storage-gate card (shadowed storage, both
@@ -667,9 +679,11 @@ channel).
   stays a pure copy: no sixth topbar pill (§3 item 17 guards the count).
   The label is "Ask ChatGPT"; the copy-instructions label stays
   assistant-agnostic (step 2 assumes ANY assistant). Success toast:
-  "Prompt copied — paste it into ChatGPT"; a clipboard failure degrades
-  honestly ("Copy failed — please copy manually") and the tab still
-  opens. The composer is pure composition in `src/app/data/chat-prompt.ts`
+  "Prompt copied — paste it into ChatGPT" (superseded by D104: "Prompt
+  copied — paste into ChatGPT and tell it what you'd like to swipe");
+  a clipboard failure degrades honestly ("Copy failed — please copy
+  manually") — the panel anchors still open their tab natively, while the
+  fill dialog's delayed navigation never fires (D104). The composer is pure composition in `src/app/data/chat-prompt.ts`
   (data layer, next to `brief.ts`; `core/` never imports from `data/`),
   and the agent-facing framing texts live there as constants —
   deliberately out of `strings.ts` (D89's table is the user-visible
@@ -742,7 +756,9 @@ channel).
 
 ## D103 — the fill dialog's jump confirms itself (sticky confirmation)
 
-**Date:** 2026-12-16 · **Status:** live
+**Date:** 2026-12-16 · **Status:** superseded by D104 (reversed in full —
+the perceived hand-off moved from the anchor to the toast's progress bar
++ the delayed navigation)
 
 After a jump click the tab switches to ChatGPT and the user's eye leaves
 the page — the fleeting toast (`jumpCopied`, 2400 ms) is the ONLY cue
@@ -762,3 +778,62 @@ goes stale inside a dialog lifetime because the other copy paths sit
 behind the inert shell. `jumpToChatGpt`/`copyPrompt` now return whether
 the prompt landed in the clipboard; only the fill dialog consumes that
 signal.
+
+## D104 — the delayed jump: the hand-off is perceived, not skimmed over
+
+**Date:** 2026-12-16 · **Status:** live
+
+**D103 is reversed in full (user instructions).** The sticky confirmation
+is gone — no `askConfirmed` string, no check glyph, no `.confirmed`
+style, no confirmation signal; the fill dialog's anchor is a plain idle
+"Ask ChatGPT" anchor again. The reversal exists because the confirmation
+marked the anchor AFTER the eye had already left for the tab. D104 moves
+the perception into the moment of the switch itself.
+
+**The dialog jump is delayed and the toast fills while it waits.** On a
+successful jump the dialog's anchor no longer navigates natively: the
+click copies (as before), the success toast appears carrying a **progress
+bar** (`Toast.progressMs`, threaded through `showToast`/`copyPrompt`/
+`jumpToChatGpt` and set ONLY on copy success), the bar fills over
+`JUMP_DELAY_MS` (2000 ms — exported next to `TOAST_MS` in the data
+service), and only then the tab opens (`window.open`, with a same-tab
+`location.href` fallback when the popup is blocked). The toast copy is
+retargeted to the hand-off instruction: `jumpCopied` = "Prompt copied —
+paste into ChatGPT and tell it what you'd like to swipe" — one string,
+shown by ALL jump toasts (panel and start-card included; their anchors
+navigate natively at once and carry no bar). `TOAST_MS` (2400) stays
+above the delay so the toast outlives the hand-off; a unit test pins
+`JUMP_DELAY_MS < TOAST_MS` so the coupling cannot rot.
+
+**Failure degrades honestly.** A refused clipboard means NO navigation in
+the dialog — the plain `copyFailed` toast shows instead (no bar over a
+tab that never opens); the boolean returns gate the delayed navigation.
+The panel anchors still open their tab natively even on failure — their
+native default action is independent of the copy result.
+
+**The dialog's `window.open` drops `noopener` on purpose.** Both engines
+return `null` even on success with `noopener`, so the return value cannot
+distinguish a block from a success; without it the return (WindowProxy |
+null) makes the fallback check unambiguous. The anchors' `rel="noopener"`
+stays for the modifier-click passthrough.
+
+**Re-click guard (one click, one tab).** A re-click while the jump is
+pending is fully ignored — the native anchor default is suppressed too
+(`preventDefault`), or the re-click would open its own tab. The pending
+flag resets when the copy resolves, so a dialog reopen during a pending
+jump still yields one tab.
+
+**Close during the delay still jumps.** The paste modal is not `@if`-gated
+(only `[class.open]`), so the timer fires after an Escape/backdrop close
+too: the intent was the jump, not the dialog. Pinned in e2e.
+
+**Modifier clicks pass through natively.** ctrl/cmd/shift clicks leave the
+native navigation alone — their own tab opens at once — and carry the
+plain copy without `progressMs` (no delay, no bar). The pending guard
+sits ahead of the modifier check: a modifier RE-click during a running
+jump is swallowed like every other re-click (one click, one tab).
+Anchored in the component's doc comment.
+
+**Reduced motion:** the bar's animation compresses under
+`prefers-reduced-motion` (decorative); the timer stays at 2 s — the
+perception budget is the timer, not the animation.

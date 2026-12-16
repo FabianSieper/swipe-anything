@@ -137,7 +137,14 @@ export const SWIPE_MS = 340;
 /**
  * Toast lifetime (ms) — long enough to read, short enough to stay calm.
  */
-const TOAST_MS = 2400;
+export const TOAST_MS = 2400;
+
+/**
+ * The fill dialog's jump delay (ms, D104): the toast's progress bar fills
+ * over exactly this span, and the ChatGPT tab opens when it finishes. Must
+ * stay below TOAST_MS so the toast outlives the jump — a unit test pins it.
+ */
+export const JUMP_DELAY_MS = 2000;
 
 /**
  * A toast entry — the list is replaced (not appended), so `@for … track id`
@@ -146,6 +153,13 @@ const TOAST_MS = 2400;
 export interface Toast {
   message: string;
   id: number;
+  /**
+   * Progress-bar fill time (ms, D104) — only the fill dialog's jump toast
+   * carries it. The UI renders a decorative bar that fills over exactly
+   * this span, visualising the delay until the ChatGPT tab opens; the
+   * inline animation duration IS this value, so bar and timer never drift.
+   */
+  progressMs?: number;
 }
 
 /** The picker meta stub cap (plan step 11: first ~60 chars + ellipsis). */
@@ -1205,14 +1219,17 @@ export class DataService implements OnDestroy {
   }
 
   /**
-   * "Ask ChatGPT" jump (D98/D99/D102/D103): composes the prompt for the
-   * variant and copies it to the clipboard. The anchor's native navigation
-   * opens the tab — the component does NOT preventDefault, so this method
-   * only writes the clipboard and toasts. The clipboard write starts
-   * synchronously (transient activation is fresh); the toast degrades
-   * honestly on failure (the tab is already open). Reports whether the
-   * prompt landed in the clipboard (D103): the fill dialog's anchor flips
-   * to its sticky confirmation only on a true result.
+   * "Ask ChatGPT" jump (D98/D99/D102/D104): composes the prompt for the
+   * variant and copies it to the clipboard. Navigation is the CALLER's:
+   * the panel/start anchors navigate natively, the fill dialog delays the
+   * tab switch behind its toast's progress bar and opens the tab itself
+   * (D104) — this method only writes the clipboard and toasts. The
+   * clipboard write starts synchronously (transient activation is fresh);
+   * the toast degrades honestly on failure. Reports whether the prompt
+   * landed in the clipboard (the delayed navigation consumes the boolean
+   * only on the failure branch). `progressMs` (D104) marks the success
+   * toast with the fill dialog's progress-bar span — the dialog passes
+   * JUMP_DELAY_MS, the panel/start jumps pass nothing.
    *
    * Active group only (P2): the composer is handed ONE key's state. The
    * `new-group` variant (start card, D99; the fill dialog's create-group
@@ -1223,11 +1240,11 @@ export class DataService implements OnDestroy {
    * the active key and the group's swiped list; the liked subset rides
    * along as the orientation signal.
    */
-  async jumpToChatGpt(variant: ChatPromptVariant): Promise<boolean> {
+  async jumpToChatGpt(variant: ChatPromptVariant, progressMs?: number): Promise<boolean> {
     if (variant === 'new-group') {
       // D99: nothing exists yet — the composer reads no state for this
       // variant, so there is no key or list to read or guard.
-      return await this.copyPrompt(composeChatPrompt(variant));
+      return await this.copyPrompt(composeChatPrompt(variant), progressMs);
     }
     const key = this.currentKey();
     if (!key) return false; // no active group → nothing to steer from
@@ -1240,6 +1257,7 @@ export class DataService implements OnDestroy {
       if (!s.suggested.length) return false;
       return await this.copyPrompt(
         composeChatPrompt('drained', { key, items: s.suggested, liked: s.liked }),
+        progressMs,
       );
     }
     // The fill dialog's append frame hands the group's current pool (D101);
@@ -1247,17 +1265,17 @@ export class DataService implements OnDestroy {
     const items = JUMP_LISTS[variant](s);
     if (!items.length) return false; // empty list — anchor stood down; defensive
     // P2: exactly one key's state — the composer never sees another group.
-    return await this.copyPrompt(composeChatPrompt(variant, { key, items }));
+    return await this.copyPrompt(composeChatPrompt(variant, { key, items }), progressMs);
   }
 
   /**
-   * Copies the composed prompt and toasts — the tab is already opening.
-   * Reports whether the prompt landed in the clipboard (D103): the fill
-   * dialog's anchor flips to its sticky confirmation only on success.
+   * Copies the composed prompt and toasts. The progressMs flag (D104) rides
+   * along ONLY on a successful copy — the failure toast is the plain
+   * degradation (no bar over a navigation that follows anyway).
    */
-  private async copyPrompt(prompt: string): Promise<boolean> {
+  private async copyPrompt(prompt: string, progressMs?: number): Promise<boolean> {
     const ok = await writeClipboard(prompt);
-    this.showToast(ok ? STRINGS.jumpCopied : STRINGS.copyFailed);
+    this.showToast(ok ? STRINGS.jumpCopied : STRINGS.copyFailed, ok ? progressMs : undefined);
     return ok;
   }
 
@@ -1270,12 +1288,12 @@ export class DataService implements OnDestroy {
     return writeClipboard(text);
   }
 
-  showToast(message: string): void {
+  showToast(message: string, progressMs?: number): void {
     this._toastCounter += 1;
     const id = this._toastCounter;
     // Replace the single toast slot with a fresh entry (new id → the UI
     // re-creates the node and replays the enter animation).
-    this._toasts.set([{ message, id }]);
+    this._toasts.set([{ message, id, progressMs }]);
     if (this._toastTimer) clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => {
       this._toastTimer = null;

@@ -361,10 +361,14 @@ export async function dragCard(page: Page, dx: number): Promise<void> {
   await page.mouse.up();
 }
 /**
- * Clicks an Ask-ChatGPT jump anchor (D98/D101) and settles the popup it
- * opens: chatgpt.com is intercepted so CI never touches the network, and
- * the popup is closed right after. Callers assert on the toast/clipboard,
- * not on the popup itself.
+ * Clicks an Ask-ChatGPT jump anchor (D98/D101/D104) and lets the popup it
+ * opens run free: chatgpt.com is intercepted so CI never touches the
+ * network. The popup is deliberately NOT awaited and NOT closed — the D104
+ * dialog jump fires ~2 s after the click, and Playwright-WebKit crashes the
+ * opener page when a popup opened via window.open without `noopener` is
+ * closed while the caller still asserts on it (crash is close-triggered,
+ * not open-triggered). Callers assert on the toast/clipboard, not on the
+ * popup itself; the popup rides out with the context teardown.
  */
 export async function clickJump(
   page: Page,
@@ -372,8 +376,6 @@ export async function clickJump(
   anchor: Locator,
 ): Promise<void> {
   await context.route(/chatgpt\.com/, (route) => route.abort());
-  const popup = context.waitForEvent('page');
+  void context.waitForEvent('page').catch(() => {});
   await anchor.click();
-  const opened = await popup;
-  await opened.close().catch(() => {});
 }

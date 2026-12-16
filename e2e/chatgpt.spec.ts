@@ -42,6 +42,9 @@ async function likeOneFixture(page: Page): Promise<void> {
   await expect(stage.likeButton).toBeEnabled(); // the fly-off settled
 }
 
+/** The jump-success toast copy (D104 — one string, pinned everywhere). */
+const JUMP_TOAST = 'Prompt copied — paste into ChatGPT and tell it what you\'d like to swipe';
+
 test.describe('Ask ChatGPT — link shape (pin 1)', () => {
   test('every anchor opens bare chatgpt.com in a new tab with noopener', async ({ page }) => {
     // Start-card anchor — first visit, no data.
@@ -100,7 +103,7 @@ test.describe('Ask ChatGPT — start card (pin 2)', () => {
 
     // The success toast proves the write resolved (WebKit: the hook records
     // before the promise settles — the toast confirms).
-    await expect(page.locator('.toast.show')).toHaveText('Prompt copied — paste it into ChatGPT');
+    await expect(page.locator('.toast.show')).toHaveText(JUMP_TOAST);
 
     const clipboardText = await readClipboard(page);
     // The guide rides byte for byte (P1) — it is the prompt's head.
@@ -147,7 +150,7 @@ test.describe('Ask ChatGPT — privacy (pin 3, P2)', () => {
     const panel = new PanelPage(page);
     await panel.openLiked();
     await clickJump(page, context, panel.askChatGptButton);
-    await expect(page.locator('.toast.show')).toHaveText('Prompt copied — paste it into ChatGPT');
+    await expect(page.locator('.toast.show')).toHaveText(JUMP_TOAST);
 
     const clipboardText = await readClipboard(page);
     // The active key + its liked item ride along ...
@@ -238,7 +241,7 @@ test.describe('Ask ChatGPT — keyboard (pin 6)', () => {
     const opened = await popup;
     await opened.close().catch(() => {});
 
-    await expect(page.locator('.toast.show')).toHaveText('Prompt copied — paste it into ChatGPT');
+    await expect(page.locator('.toast.show')).toHaveText(JUMP_TOAST);
     const clipboardText = await readClipboard(page);
     expect(clipboardText).toContain('Interstellar');
   });

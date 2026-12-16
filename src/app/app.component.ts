@@ -74,7 +74,21 @@ import { isTwinSurface } from './ui/ring-surfaces';
       <swipe-data-modal />
 
       @for (t of toasts(); track t.id) {
-        <div class="toast show" role="status">{{ t.message }}</div>
+        <div class="toast show" role="status">
+          {{ t.message }}
+          @if (t.progressMs) {
+            <!-- D104: the jump toast's progress bar fills over t.progressMs so
+                 the user perceives the hand-off before the tab opens. The
+                 inline duration carries the value — one source, no CSS drift.
+                 Decorative: aria-hidden; reduced-motion compresses the fill,
+                 the timer still waits (the tab opens on schedule). -->
+            <span
+              class="toast-progress"
+              aria-hidden="true"
+              [style.animation-duration.ms]="t.progressMs"
+            ></span>
+          }
+        </div>
       }
 
       @if (error(); as e) {

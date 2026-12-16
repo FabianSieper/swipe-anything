@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Injector, runInInjectionContext } from '@angular/core';
-import { DataService, SWIPE_MS } from '../../src/app/data/data.service';
+import { DataService, JUMP_DELAY_MS, SWIPE_MS, TOAST_MS } from '../../src/app/data/data.service';
 import { UiService } from '../../src/app/ui/ui.service';
 import { getStoredGroup, setStoredGroup } from '../../src/app/data/storage';
 import { STRINGS } from '../../src/app/i18n/strings';
@@ -2037,7 +2037,8 @@ describe('DataService — Ask ChatGPT jump guards (D98/D99)', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     const service = createService();
     await service.load();
-    // D103: the guard reports false — the fill dialog's anchor stays idle.
+    // D104: the guard reports false — the fill dialog's delayed jump would
+    // navigate nowhere (the component consumes the boolean).
     expect(await service.jumpToChatGpt('liked')).toBe(false);
     expect(writeText).not.toHaveBeenCalled();
     expect(service.toasts()).toHaveLength(0); // stands down — no toast either
@@ -2058,7 +2059,8 @@ describe('DataService — Ask ChatGPT jump guards (D98/D99)', () => {
     const clipboard = stubClipboard();
     // No load() either — the start-card jump works before anything exists.
     const service = createService();
-    // D103: a landed prompt reports true — the anchor's confirmation flips on.
+    // D104: a landed prompt reports true — the fill dialog opens the tab
+    // after its delay (the boolean gates the navigation).
     expect(await service.jumpToChatGpt('new-group')).toBe(true);
     const prompt = clipboard.text();
     expect(prompt.startsWith(AGENT_INSTRUCTIONS)).toBe(true);
@@ -2069,7 +2071,7 @@ describe('DataService — Ask ChatGPT jump guards (D98/D99)', () => {
     const clipboard = stubClipboard();
     const service = createService();
     await service.load(); // KEY_A is the stored group
-    expect(await service.jumpToChatGpt('group')).toBe(true); // D103
+    expect(await service.jumpToChatGpt('group')).toBe(true); // D104
     const prompt = clipboard.text();
     expect(prompt.startsWith(AGENT_INSTRUCTIONS)).toBe(true);
     expect(prompt).toContain('Group key: ' + KEY_A);
@@ -2122,7 +2124,7 @@ describe('DataService — the drained jump (D102)', () => {
     const clipboard = stubClipboard();
     const service = createService();
     await service.load(); // KEY_A is the stored group
-    expect(await service.jumpToChatGpt('drained')).toBe(true); // D103
+    expect(await service.jumpToChatGpt('drained')).toBe(true); // D104
     const prompt = clipboard.text();
     expect(prompt.startsWith(AGENT_INSTRUCTIONS)).toBe(true);
     expect(prompt).toContain('Group key: ' + KEY_A);
@@ -2147,7 +2149,7 @@ describe('DataService — the drained jump (D102)', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     const service = createService();
     await service.load();
-    expect(await service.jumpToChatGpt('drained')).toBe(false); // D103 guard
+    expect(await service.jumpToChatGpt('drained')).toBe(false); // D104 guard
     expect(writeText).not.toHaveBeenCalled();
     expect(service.toasts()).toHaveLength(0); // stands down — no toast either
   });
@@ -2158,15 +2160,15 @@ describe('DataService — the drained jump (D102)', () => {
     // No load() — activeKey stays null (defensive; the append frame only
     // emits drained once a group exists — without one it emits new-group).
     const service = createService();
-    expect(await service.jumpToChatGpt('drained')).toBe(false); // D103 guard
+    expect(await service.jumpToChatGpt('drained')).toBe(false); // D104 guard
     expect(writeText).not.toHaveBeenCalled();
     expect(service.toasts()).toHaveLength(0);
   });
 
-  it('reports the copy failure when the clipboard refuses (D103)', async () => {
-    // Both clipboard paths fail: the tab is already open (the component's
-    // native navigation) — the jump reports false, so the fill dialog's
-    // anchor keeps its idle shape while the toast degrades honestly.
+  it('reports the copy failure when the clipboard refuses (D104)', async () => {
+    // Both clipboard paths fail: the jump reports false, so the fill dialog's
+    // delayed navigation never fires — the toast degrades honestly instead
+    // (no progress bar over a tab that never opens).
     vi.stubGlobal('navigator', {
       clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
     });
@@ -2179,5 +2181,73 @@ describe('DataService — the drained jump (D102)', () => {
     await service.load();
     expect(await service.jumpToChatGpt('drained')).toBe(false);
     expect(service.toasts().at(-1)?.message).toBe(STRINGS.copyFailed);
+  });
+});
+
+/* ── The delayed jump's progress-bar flag (D104) ──────────────────── */
+
+describe("DataService — the delayed jump's progress bar (D104)", () => {
+  beforeEach(async () => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    useFakeWindowStorage();
+    await resetDatabase();
+    await seedGroups();
+    setStoredGroup(KEY_A);
+  });
+
+  afterEach(() => {
+    dropFakeWindowStorage();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('the delayed copy marks its success toast with the progress span', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const service = createService();
+    await service.load(); // KEY_A is the stored group
+
+    // The fill dialog passes JUMP_DELAY_MS — the toast carries the bar's
+    // span so the hand-off is perceived before the tab opens.
+    expect(await service.jumpToChatGpt('group', JUMP_DELAY_MS)).toBe(true);
+    const toast = service.toasts().at(-1);
+    expect(toast?.message).toBe(STRINGS.jumpCopied);
+    expect(toast?.progressMs).toBe(JUMP_DELAY_MS);
+  });
+
+  it('the failure toast stays plain — no bar over a tab that never opens', async () => {
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+    vi.stubGlobal('document', {
+      createElement: () => ({ value: '', select: vi.fn() }),
+      body: { appendChild: vi.fn(), removeChild: vi.fn() },
+      execCommand: vi.fn().mockReturnValue(false),
+    });
+    const service = createService();
+    await service.load();
+
+    // The flag rides ONLY on success — the degradation is the plain toast.
+    expect(await service.jumpToChatGpt('group', JUMP_DELAY_MS)).toBe(false);
+    const toast = service.toasts().at(-1);
+    expect(toast?.message).toBe(STRINGS.copyFailed);
+    expect(toast?.progressMs).toBeUndefined();
+  });
+
+  it('the panel jumps carry no progress span — they navigate natively', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const service = createService();
+    await service.load();
+
+    // No flag: the anchor's native navigation opens the tab at once.
+    expect(await service.jumpToChatGpt('group')).toBe(true);
+    expect(service.toasts().at(-1)?.progressMs).toBeUndefined();
+  });
+
+  it('the jump delay stays below the toast lifetime — the toast outlives the hand-off', () => {
+    // Coupling pin: a delay past TOAST_MS would let the toast vanish BEFORE
+    // the tab opens — the progress bar's story would end mid-sentence.
+    expect(JUMP_DELAY_MS).toBeLessThan(TOAST_MS);
   });
 });

@@ -1760,6 +1760,7 @@ swipe-stage {
   font-size: 0.85rem;
   box-shadow: 0 16px 40px rgba(42, 38, 36, 0.3);
   animation: toast-in 0.3s var(--ease);
+  overflow: hidden; /* clips the progress bar to the pill (D104) */
 }
 
 @keyframes toast-in {
@@ -1770,6 +1771,31 @@ swipe-stage {
   to {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
+  }
+}
+
+/* The jump toast's progress bar (D104): fills across the toast's bottom edge
+   over the inline animation-duration (the toast's progressMs) so the hand-off
+   is perceived before the tab opens. Decorative — aria-hidden in the markup;
+   reduced-motion compresses the fill to 0.01 ms while the timer still waits. */
+.toast-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.85);
+  transform-origin: left;
+  transform: scaleX(0);
+  animation: toast-progress linear forwards;
+}
+
+@keyframes toast-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
   }
 }
 
@@ -1954,19 +1980,6 @@ swipe-stage {
 
 .paste-ask:hover {
   background: rgba(255, 255, 255, 0.78);
-}
-
-/* The sticky confirmation (D103): after a successful jump the anchor names
-   what the clipboard holds and what to do next — accent-tinted so it reads
-   as "done", clearly distinct from the idle ghost pill. */
-.paste-ask.confirmed {
-  background: var(--tint);
-  border-color: var(--accent);
-  color: var(--accent-deep);
-}
-
-.paste-ask.confirmed:hover {
-  background: var(--tint);
 }
 
 .paste-close:hover:not([disabled]) {
