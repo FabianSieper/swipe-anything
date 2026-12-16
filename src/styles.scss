@@ -1956,6 +1956,19 @@ swipe-stage {
   background: rgba(255, 255, 255, 0.78);
 }
 
+/* The sticky confirmation (D103): after a successful jump the anchor names
+   what the clipboard holds and what to do next — accent-tinted so it reads
+   as "done", clearly distinct from the idle ghost pill. */
+.paste-ask.confirmed {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: var(--accent-deep);
+}
+
+.paste-ask.confirmed:hover {
+  background: var(--tint);
+}
+
 .paste-close:hover:not([disabled]) {
   background: var(--tint);
 }

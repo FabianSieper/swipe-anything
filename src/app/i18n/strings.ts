@@ -66,6 +66,12 @@ export interface AppStrings {
   askChatGptButton: string;
   /** title/aria-label of the jump anchor — action first, then consequence. */
   askChatGptTitle: string;
+  /**
+   * The sticky confirmation the anchor flips into after a successful jump
+   * (D103): names what the clipboard holds and what to do next, and holds
+   * until the dialog closes — the fleeting toast cannot be skimmed over.
+   */
+  askConfirmed: string;
   /** Toast after the jump prompt copy succeeded. */
   jumpCopied: string;
   undoNothing: string;
@@ -125,6 +131,7 @@ export const STRINGS: AppStrings = {
   briefCopied: 'Copied for your agent — the group context + swipe state are in the clipboard',
   askChatGptButton: ASK_CHATGPT_BUTTON,
   askChatGptTitle: ASK_CHATGPT_TITLE,
+  askConfirmed: 'Prompt copied — switch to ChatGPT and paste',
   jumpCopied: 'Prompt copied — paste it into ChatGPT',
   undoNothing: 'Nothing to undo',
   undoToast: (n) => 'Undo: ' + n,
@@ -171,6 +178,12 @@ export interface HowToStrings {
   askChatGptButton: string;
   /** title/aria-label of the jump anchor — action first, then consequence. */
   askChatGptTitle: string;
+  /**
+   * The sticky confirmation the anchor flips into after a successful jump
+   * (D103): names what the clipboard holds and what to do next, and holds
+   * until the dialog closes — the fleeting toast cannot be skimmed over.
+   */
+  askConfirmed: string;
 }
 
 export const HOWTO: HowToStrings = {
@@ -183,6 +196,7 @@ export const HOWTO: HowToStrings = {
   copyFailed: 'Copy failed — please copy manually',
   askChatGptButton: ASK_CHATGPT_BUTTON,
   askChatGptTitle: ASK_CHATGPT_TITLE,
+  askConfirmed: 'Prompt copied — switch to ChatGPT and paste',
 };
 
 /* ── Storage-gate card ───────────────────────────────────────── */
@@ -238,6 +252,12 @@ export interface PasteStrings {
   askChatGptButton: string;
   askChatGptTitle: string;
   /**
+   * The sticky confirmation the anchor flips into after a successful jump
+   * (D103): names what the clipboard holds and what to do next, and holds
+   * until the dialog closes — the fleeting toast cannot be skimmed over.
+   */
+  askConfirmed: string;
+  /**
    * Inline success result; skipped items are mentioned only when > 0, and
    * re-imported already-swiped items (D46: they land in current[key] but
    * stay out of the session) are named only when > 0.
@@ -262,6 +282,7 @@ export const PASTE: PasteStrings = {
   buttonTitle: 'Add suggestions — paste the JSON from your agent',
   askChatGptButton: ASK_CHATGPT_BUTTON,
   askChatGptTitle: ASK_CHATGPT_TITLE,
+  askConfirmed: 'Prompt copied — switch to ChatGPT and paste',
   resultOk: (imported, skipped, swipedAdded) =>
     'Added: ' + imported +
     (skipped > 0 ? ', skipped: ' + skipped : '') +

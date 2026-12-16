@@ -1205,12 +1205,14 @@ export class DataService implements OnDestroy {
   }
 
   /**
-   * "Ask ChatGPT" jump (D98/D99/D102): composes the prompt for the variant
-   * and copies it to the clipboard. The anchor's native navigation opens
-   * the tab — the component does NOT preventDefault, so this method only
-   * writes the clipboard and toasts. The clipboard write starts synchronously
-   * (transient activation is fresh); the toast degrades honestly on
-   * failure (the tab is already open).
+   * "Ask ChatGPT" jump (D98/D99/D102/D103): composes the prompt for the
+   * variant and copies it to the clipboard. The anchor's native navigation
+   * opens the tab — the component does NOT preventDefault, so this method
+   * only writes the clipboard and toasts. The clipboard write starts
+   * synchronously (transient activation is fresh); the toast degrades
+   * honestly on failure (the tab is already open). Reports whether the
+   * prompt landed in the clipboard (D103): the fill dialog's anchor flips
+   * to its sticky confirmation only on a true result.
    *
    * Active group only (P2): the composer is handed ONE key's state. The
    * `new-group` variant (start card, D99; the fill dialog's create-group
@@ -1221,39 +1223,42 @@ export class DataService implements OnDestroy {
    * the active key and the group's swiped list; the liked subset rides
    * along as the orientation signal.
    */
-  async jumpToChatGpt(variant: ChatPromptVariant): Promise<void> {
+  async jumpToChatGpt(variant: ChatPromptVariant): Promise<boolean> {
     if (variant === 'new-group') {
       // D99: nothing exists yet — the composer reads no state for this
       // variant, so there is no key or list to read or guard.
-      await this.copyPrompt(composeChatPrompt(variant));
-      return;
+      return await this.copyPrompt(composeChatPrompt(variant));
     }
     const key = this.currentKey();
-    if (!key) return; // no active group → nothing to steer from
+    if (!key) return false; // no active group → nothing to steer from
     const s = this._state(); // click-time snapshot
     if (variant === 'drained') {
       // D102: the exhausted group — the swiped list is the steering payload,
       // the liked subset drives the orientation hint. The append frame only
       // emits drained with an exhausted pool (its swiped list is non-empty
       // by construction); this guard is belt-and-braces like the ones below.
-      if (!s.suggested.length) return;
-      await this.copyPrompt(
+      if (!s.suggested.length) return false;
+      return await this.copyPrompt(
         composeChatPrompt('drained', { key, items: s.suggested, liked: s.liked }),
       );
-      return;
     }
     // The fill dialog's append frame hands the group's current pool (D101);
     // the panel variants hand their own list. All are active-scoped.
     const items = JUMP_LISTS[variant](s);
-    if (!items.length) return; // empty list — anchor stood down; defensive
+    if (!items.length) return false; // empty list — anchor stood down; defensive
     // P2: exactly one key's state — the composer never sees another group.
-    await this.copyPrompt(composeChatPrompt(variant, { key, items }));
+    return await this.copyPrompt(composeChatPrompt(variant, { key, items }));
   }
 
-  /** Copies the composed prompt and toasts — the tab is already opening. */
-  private async copyPrompt(prompt: string): Promise<void> {
+  /**
+   * Copies the composed prompt and toasts — the tab is already opening.
+   * Reports whether the prompt landed in the clipboard (D103): the fill
+   * dialog's anchor flips to its sticky confirmation only on success.
+   */
+  private async copyPrompt(prompt: string): Promise<boolean> {
     const ok = await writeClipboard(prompt);
     this.showToast(ok ? STRINGS.jumpCopied : STRINGS.copyFailed);
+    return ok;
   }
 
   /**

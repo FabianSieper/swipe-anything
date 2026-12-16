@@ -224,12 +224,16 @@ swipes and the WebGL stage must behave identically (§8).
     fixing and map the §6 item 4 codes to English strings. While an
     import is queued/running the dialog locks its close — a second
     concurrent import cannot be started from the UI. The action row
-    carries the **Ask ChatGPT** jump (D98/D101/D102) — per frame: the
+    carries the **Ask ChatGPT** jump (D98/D101/D102/D103) — per frame: the
     create-group frame emits the fresh-group prompt (D99); the append
     frame never stands down — without an active group it emits the
     fresh-group ask, an exhausted pool emits the drained prompt (the
     group's swiped + liked items plus the orientation hint), otherwise
-    the active group's context (D101). The Export button (D100) is gone —
+    the active group's context (D101). After a successful jump the anchor
+    flips into its **sticky confirmation** (D103 — "Prompt copied — switch
+    to ChatGPT and paste") until the dialog closes: the tab switch steals
+    the user's eye and the fleeting toast is easy to skim over; a failed
+    copy leaves the idle anchor. The Export button (D100) is gone —
     the brief stays a pure topbar copy
     (item 15). The visible close button sits at the card's top-right
     corner (D101), like the zoom overlay's exit.
@@ -735,3 +739,26 @@ channel).
   `PASTE` strings are unchanged (same label/title); the dead
   aria-disabled CSS on the jump is removed. The jump still does not lock
   while an import runs — it never touches the import pipeline.
+
+## D103 — the fill dialog's jump confirms itself (sticky confirmation)
+
+**Date:** 2026-12-16 · **Status:** live
+
+After a jump click the tab switches to ChatGPT and the user's eye leaves
+the page — the fleeting toast (`jumpCopied`, 2400 ms) is the ONLY cue
+that a prompt now sits in the clipboard, and it can be skimmed over. The
+fill dialog's Ask ChatGPT anchor therefore flips itself into a **sticky
+confirmation** after a successful jump (D103): it keeps the check glyph
+(`STRINGS.askConfirmed` — "Prompt copied — switch to ChatGPT and paste",
+the single English string table) with an accent-tinted confirmed style
+until the dialog closes. The anchor stays a working anchor: clicking it
+again re-copies and refreshes the confirmation; screen readers get a
+conditional label ("Copy the prompt again — it is in the clipboard"); the
+confirmation resets whenever the dialog reopens. Scope guards: **no**
+panel-foot confirmation (their empty-list rule is a separate decision),
+**no** tab-title marker, **no** clear-on-copy — a failed copy (clipboard
+refuses, Pin 4) leaves the anchor untouched, and the confirmation never
+goes stale inside a dialog lifetime because the other copy paths sit
+behind the inert shell. `jumpToChatGpt`/`copyPrompt` now return whether
+the prompt landed in the clipboard; only the fill dialog consumes that
+signal.

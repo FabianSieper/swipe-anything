@@ -99,24 +99,32 @@ type PasteResult =
           role="status"
         >{{ resultText() }}</p>
         <div class="paste-actions">
-          <!-- "Ask ChatGPT" jump (D98/D101/D102): clipboard-first — the
-               click copies the frame's prompt and lets the anchor's native
-               navigation open chatgpt.com in a new tab (no preventDefault).
-               The append jump never stands down — it adapts (D102): the
-               variant above carries fresh-group / drained / group per the
-               frame's state. It does NOT lock while an import runs — the
-               jump never touches the import pipeline. -->
+          <!-- "Ask ChatGPT" jump (D98/D101/D102/D103): clipboard-first —
+               the click copies the frame's prompt and lets the anchor's
+               native navigation open chatgpt.com in a new tab (no
+               preventDefault). The append jump never stands down — it
+               adapts (D102): the variant above carries fresh-group /
+               drained / group per the frame's state. It does NOT lock
+               while an import runs — the jump never touches the import
+               pipeline. After a successful copy the anchor flips into its
+               sticky confirmation (D103): the tab switch steals the user's
+               eye, and the 2400 ms toast is the only other cue. -->
           <a
             class="paste-ask"
+            [class.confirmed]="jumpConfirmed()"
             href="https://chatgpt.com/"
             target="_blank"
             rel="noopener"
             [attr.data-chatgpt]="frame().chatVariant"
-            [title]="paste.askChatGptTitle"
-            [attr.aria-label]="paste.askChatGptTitle"
+            [title]="jumpConfirmed() ? paste.askConfirmed : paste.askChatGptTitle"
+            [attr.aria-label]="jumpConfirmed() ? paste.askConfirmed : paste.askChatGptTitle"
             (click)="onAskClick()"
           >
-            <swipe-icon name="chat" [size]="15" /> {{ paste.askChatGptButton }}
+            @if (jumpConfirmed()) {
+              <swipe-icon name="check" [size]="15" /> {{ paste.askConfirmed }}
+            } @else {
+              <swipe-icon name="chat" [size]="15" /> {{ paste.askChatGptButton }}
+            }
           </a>
           <button
             class="paste-insert"
@@ -139,6 +147,10 @@ export class PasteModalComponent {
   /** True while an import is queued/running — locks input + close. */
   readonly pending = signal(false);
   readonly result = signal<PasteResult>(null);
+  /** True once a jump landed its prompt in the clipboard (D103) — the anchor
+   *  holds its confirmation until the dialog closes; a failed copy keeps it
+   *  false (the toast carries the honest degradation). */
+  readonly jumpConfirmed = signal(false);
 
   /** The one English string table (D89). */
   readonly paste = PASTE;
@@ -190,6 +202,7 @@ export class PasteModalComponent {
       if (this.ui.pasteModalOpen()) {
         this.text.set('');
         this.result.set(null);
+        this.jumpConfirmed.set(false);
         queueMicrotask(() => this.inputRef?.nativeElement.focus());
       }
     });
@@ -206,7 +219,12 @@ export class PasteModalComponent {
    * is no click block.
    */
   onAskClick(): void {
-    void this.data.jumpToChatGpt(this.frame().chatVariant); // native navigation opens the tab
+    // Native navigation opens the tab; the returned boolean (D103) decides
+    // whether the anchor flips into its sticky confirmation — a failed copy
+    // leaves the idle anchor, the toast carries the degradation.
+    void this.data.jumpToChatGpt(this.frame().chatVariant).then((copied) => {
+      this.jumpConfirmed.set(copied);
+    });
   }
 
   /**

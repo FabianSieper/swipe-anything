@@ -96,6 +96,7 @@ describe('STRINGS — the app table', () => {
     'briefCopied',
     'askChatGptButton',
     'askChatGptTitle',
+    'askConfirmed',
     'jumpCopied',
     'undoNothing',
     'undoToast',
@@ -163,6 +164,7 @@ describe('how-to card and storage gate', () => {
     expect(Object.keys(HOWTO).sort()).toEqual([
       'askChatGptButton',
       'askChatGptTitle',
+      'askConfirmed',
       'copyFailed',
       'copyInstructionsButton',
       'instructionsCopied',
@@ -185,6 +187,7 @@ describe('paste-modal strings', () => {
     expect(Object.keys(PASTE).sort()).toEqual([
       'askChatGptButton',
       'askChatGptTitle',
+      'askConfirmed',
       'buttonTitle',
       'closeButton',
       'errors',

@@ -2037,7 +2037,8 @@ describe('DataService — Ask ChatGPT jump guards (D98/D99)', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     const service = createService();
     await service.load();
-    await service.jumpToChatGpt('liked');
+    // D103: the guard reports false — the fill dialog's anchor stays idle.
+    expect(await service.jumpToChatGpt('liked')).toBe(false);
     expect(writeText).not.toHaveBeenCalled();
     expect(service.toasts()).toHaveLength(0); // stands down — no toast either
   });
@@ -2048,7 +2049,7 @@ describe('DataService — Ask ChatGPT jump guards (D98/D99)', () => {
     // No load() — activeKey stays null (defensive; the app loads a key
     // before any panel anchor exists).
     const service = createService();
-    await service.jumpToChatGpt('liked');
+    expect(await service.jumpToChatGpt('liked')).toBe(false);
     expect(writeText).not.toHaveBeenCalled();
     expect(service.toasts()).toHaveLength(0);
   });
@@ -2057,7 +2058,8 @@ describe('DataService — Ask ChatGPT jump guards (D98/D99)', () => {
     const clipboard = stubClipboard();
     // No load() either — the start-card jump works before anything exists.
     const service = createService();
-    await service.jumpToChatGpt('new-group');
+    // D103: a landed prompt reports true — the anchor's confirmation flips on.
+    expect(await service.jumpToChatGpt('new-group')).toBe(true);
     const prompt = clipboard.text();
     expect(prompt.startsWith(AGENT_INSTRUCTIONS)).toBe(true);
     expect(prompt).toContain('I want to create a new group');
@@ -2067,7 +2069,7 @@ describe('DataService — Ask ChatGPT jump guards (D98/D99)', () => {
     const clipboard = stubClipboard();
     const service = createService();
     await service.load(); // KEY_A is the stored group
-    await service.jumpToChatGpt('group');
+    expect(await service.jumpToChatGpt('group')).toBe(true); // D103
     const prompt = clipboard.text();
     expect(prompt.startsWith(AGENT_INSTRUCTIONS)).toBe(true);
     expect(prompt).toContain('Group key: ' + KEY_A);
@@ -2120,7 +2122,7 @@ describe('DataService — the drained jump (D102)', () => {
     const clipboard = stubClipboard();
     const service = createService();
     await service.load(); // KEY_A is the stored group
-    await service.jumpToChatGpt('drained');
+    expect(await service.jumpToChatGpt('drained')).toBe(true); // D103
     const prompt = clipboard.text();
     expect(prompt.startsWith(AGENT_INSTRUCTIONS)).toBe(true);
     expect(prompt).toContain('Group key: ' + KEY_A);
@@ -2145,7 +2147,7 @@ describe('DataService — the drained jump (D102)', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     const service = createService();
     await service.load();
-    await service.jumpToChatGpt('drained');
+    expect(await service.jumpToChatGpt('drained')).toBe(false); // D103 guard
     expect(writeText).not.toHaveBeenCalled();
     expect(service.toasts()).toHaveLength(0); // stands down — no toast either
   });
@@ -2156,8 +2158,26 @@ describe('DataService — the drained jump (D102)', () => {
     // No load() — activeKey stays null (defensive; the append frame only
     // emits drained once a group exists — without one it emits new-group).
     const service = createService();
-    await service.jumpToChatGpt('drained');
+    expect(await service.jumpToChatGpt('drained')).toBe(false); // D103 guard
     expect(writeText).not.toHaveBeenCalled();
     expect(service.toasts()).toHaveLength(0);
+  });
+
+  it('reports the copy failure when the clipboard refuses (D103)', async () => {
+    // Both clipboard paths fail: the tab is already open (the component's
+    // native navigation) — the jump reports false, so the fill dialog's
+    // anchor keeps its idle shape while the toast degrades honestly.
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+    vi.stubGlobal('document', {
+      createElement: () => ({ value: '', select: vi.fn() }),
+      body: { appendChild: vi.fn(), removeChild: vi.fn() },
+      execCommand: vi.fn().mockReturnValue(false),
+    });
+    const service = createService();
+    await service.load();
+    expect(await service.jumpToChatGpt('drained')).toBe(false);
+    expect(service.toasts().at(-1)?.message).toBe(STRINGS.copyFailed);
   });
 });

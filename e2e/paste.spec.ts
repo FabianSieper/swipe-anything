@@ -3,8 +3,8 @@
  * D86/D89): the topbar fill entry's dialog semantics, the live import
  * flow (inline result, append + dedup, key switch — no reload, D61),
  * the error reporting per error code, the frozen-clock busy gate (K2.5),
- * the picker's «new group» entry (D80c) and the dialog's dismissal +
- * Ask-ChatGPT jump (D101).
+ * the picker's «new group» entry (D80c), the dialog's dismissal +
+ * Ask-ChatGPT jump (D101) and the anchor's sticky confirmation (D103).
  *
  * No locale pinning: R7 (D89) made the app English-only — the modal
  * strings come from one static table, whatever the browser language.
@@ -401,6 +401,14 @@ test.describe('Paste modal', () => {
 
     await clickJump(page, context, anchor);
 
+    // The sticky confirmation (D103): after the jump the anchor flips into
+    // its own confirmation — the toast is the fleeting cue, the anchor is
+    // the one that survives the tab switch. The data-chatgpt variant pin
+    // rides on the same anchor and must survive the swap.
+    await expect(anchor).toHaveClass(/confirmed/);
+    await expect(anchor).toContainText('Prompt copied — switch to ChatGPT and paste');
+    await expect(anchor).toHaveAttribute('data-chatgpt', 'group');
+
     await expect(page.locator('.toast.show')).toHaveText('Prompt copied — paste it into ChatGPT');
     const clipboardText = await readClipboard(page);
     // The guide rides byte for byte (P1) ...
@@ -490,5 +498,42 @@ test.describe('Paste modal', () => {
     expect(clipboardText).not.toContain("The group's items:");
     // The group note stays brief-only (P3) — it never surfaces here.
     expect(clipboardText).not.toContain('Movie night with Leo');
+  });
+
+  test('the sticky confirmation holds until the dialog closes (D103)', async ({
+    page,
+    context,
+  }) => {
+    await grantClipboard(context);
+    if (test.info().project.name === 'webkit') await installClipboardHook(page);
+    await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives
+
+    // Drain the pool by liking everything — then the append frame is
+    // reachable again via the drained anchor (the drained frame's prompt is
+    // still a successful copy: the confirmation flips on there too).
+    const stage = new StagePage(page);
+    await stage.like();
+    await expect(stage.likeButton).toBeEnabled();
+    await stage.like();
+    await expect(stage.likeButton).toBeEnabled();
+    await stage.like();
+
+    await page.locator('[data-paste]').click();
+    const anchor = page.locator('.paste-card [data-chatgpt="drained"]');
+    await expect(anchor).toHaveClass(/paste-ask/);
+
+    await clickJump(page, context, anchor);
+    await expect(anchor).toHaveClass(/confirmed/);
+    await expect(anchor).toContainText('Prompt copied — switch to ChatGPT and paste');
+
+    // The confirmation stays while the dialog is open (no timer clears it);
+    // closing resets it — a reopened dialog starts idle again.
+    await expect(anchor).toHaveClass(/confirmed/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
+
+    await page.locator('[data-paste]').click();
+    await expect(page.locator('.paste-card [data-chatgpt="drained"]')).not.toHaveClass(/confirmed/);
+    await expect(page.locator('.paste-card [data-chatgpt="drained"]')).toContainText('Ask ChatGPT');
   });
 });
