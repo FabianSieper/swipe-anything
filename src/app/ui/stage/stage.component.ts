@@ -2,8 +2,9 @@
  * Stage — the card stack at the centre of the app.
  *
  * Owns the swipe interaction: drag/tilt physics, the fly-off animation, the
- * like/nope badges and the action buttons. All data + persistence is
- * delegated to the DataService.
+ * like/nope badges and the action buttons — and the end-of-pool refill
+ * moment: once the empty state settles, the fill dialog opens itself (D105).
+ * All data + persistence is delegated to the DataService.
  *
  * Swipe choreography: the outgoing card is snapshotted into an `outgoing`
  * element that flies off in the decided direction, while the top card
@@ -66,10 +67,11 @@ interface CardFace {
             <div class="empty-summary">{{ emptySummary() }}</div>
           }
           <p>{{ strings().emptyHint }}</p>
-          <!-- The refill entry (D92): the fill path made one
-               click instead of a scavenger hunt for the topbar icon.
-               Not a restart (N13) — it opens the paste dialog's append
-               frame (REQUIREMENTS §3 item 6). -->
+          <!-- The refill entry (D92): kept as a manual re-entry — the
+               empty state opens this dialog on its own once it settles
+               (D105), so this click is optional. Not a restart (N13) —
+               it opens the paste dialog's append frame (REQUIREMENTS
+               §3 item 6). -->
           <button class="empty-add" type="button" (click)="ui.openPasteModal('append')">
             {{ strings().emptyAddButton }}
           </button>
@@ -246,6 +248,10 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private drag: { startX: number; startY: number; startT: number; dx: number } | null = null;
   private flyTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The pending end-of-pool auto-open timer (D105); null when idle. */
+  private emptyFillTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Edge tracking for the auto-open effect (D105): the previous wanted value. */
+  private emptyFillWanted = false;
 
   constructor(
     public readonly data: DataService,
@@ -256,6 +262,34 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     // its own frozen snapshot while the old one flies off.
     effect(() => {
       this.displayed.set(this.data.currentCard());
+    });
+
+    // End-of-pool auto-open (D105): the empty state IS the refill moment —
+    // once it settles, the fill dialog opens itself and the "Add more"
+    // click becomes optional. The window is one fly-off (FLY_MS) so the
+    // summary ("X liked · Y rejected") is readable before the modal lands,
+    // and every guard is re-checked at fire time: the busy gate holds
+    // through the last fly-off (a paste inside it would hit K2.5), and
+    // either modal may already be open. The data dialog counts as cover —
+    // closing it re-arms the open (a delete-drain detour ends back at the
+    // empty state); the paste dialog does NOT re-arm: closing it without
+    // adding must not pop it back up.
+    effect(() => {
+      const wanted =
+        this.showEmpty() && this.ui.modeSelectDismissed() && !this.ui.dataModalOpen();
+      if (wanted === this.emptyFillWanted) return;
+      this.emptyFillWanted = wanted;
+      if (this.emptyFillTimer) {
+        clearTimeout(this.emptyFillTimer);
+        this.emptyFillTimer = null;
+      }
+      if (!wanted) return;
+      this.emptyFillTimer = setTimeout(() => {
+        this.emptyFillTimer = null;
+        // Guards again at fire time (the summary window above).
+        if (!this.showEmpty() || this.ui.pasteModalOpen() || this.ui.dataModalOpen()) return;
+        this.ui.openPasteModal('append');
+      }, FLY_MS);
     });
   }
 
@@ -280,6 +314,7 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     window.removeEventListener('pointercancel', this.onWindowPointerCancel);
     document.removeEventListener('pointerleave', this.onWindowPointerLeave);
     if (this.flyTimer) clearTimeout(this.flyTimer);
+    if (this.emptyFillTimer) clearTimeout(this.emptyFillTimer);
   }
 
   /* ── swipe ──────────────────────────────────────────────────── */

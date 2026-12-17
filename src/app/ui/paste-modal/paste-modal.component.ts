@@ -14,7 +14,9 @@
  * it fills inline with the same contract (REQUIREMENTS §2 item 5,
  * R2b-3); this modal is the in-app fill path once a group exists. A
  * successful import reveals the imported pool live (key switch, D61) and
- * reports inline — the dialog stays open for the next paste of a batch.
+ * closes the dialog at once (D106): the revealed cards are the feedback.
+ * A no-op (nothing new) or an error keeps the dialog open with the inline
+ * result.
  *
  * The dialog also carries the "Ask ChatGPT" jump (D98/D101/D102/D104): an
  * anchor in the action row copies a composed prompt and DELAYS the tab
@@ -95,6 +97,7 @@ type PasteResult =
           [placeholder]="paste.placeholder"
           [value]="text()"
           (input)="onInput($event)"
+          (paste)="onPaste($event)"
         ></textarea>
         <p
           class="paste-result"
@@ -217,6 +220,29 @@ export class PasteModalComponent {
 
   onInput(event: Event): void {
     this.text.set((event.target as HTMLTextAreaElement | null)?.value ?? '');
+  }
+
+  /**
+   * Auto-import on paste (D106): the fill flow is copy-from-agent → paste,
+   * and the insert button should not sit between the two. Only a
+   * text-carrying paste triggers anything: `getData('text')` returns '' for
+   * non-text clipboards (e.g. an image), and seeding '' would clear typed
+   * content through the [value] binding without any insertion to re-sync
+   * it. The paste event fires BEFORE the textarea receives the new text —
+   * seeding `text` from the clipboard right away (the (input) handler
+   * re-syncs the same value after the default insertion) also keeps
+   * synthetic paste events working without a default insertion. Submitting
+   * in a macrotask lets that sync land first; the pending guard makes a
+   * double-fire harmless. Validation is the import's own contract-4 check:
+   * an invalid paste reports inline and keeps the dialog, exactly like the
+   * button flow — the insert button stays for typed input and retries.
+   * (The start card's inline fill uses the same pattern, mode-select.)
+   */
+  onPaste(event: ClipboardEvent): void {
+    const text = event.clipboardData?.getData('text');
+    if (!text) return;
+    this.text.set(text);
+    setTimeout(() => void this.submit(), 0);
   }
 
   /**
@@ -354,18 +380,26 @@ export class PasteModalComponent {
 
   private showOutcome(outcome: PasteImportOutcome): void {
     if (outcome.ok) {
+      if (outcome.imported > 0) {
+        this.text.set('');
+        // The reveal IS the feedback (D106): the import landed — close the
+        // dialog at once, the freshly revealed cards are the confirmation
+        // (REQUIREMENTS §6 item 4). The queueMicrotask runs after submit()'s
+        // finally has released the pending lock — close() would otherwise
+        // bounce off it; close()'s focus handback lands on the trigger that
+        // opened the dialog.
+        queueMicrotask(() => this.close());
+        return;
+      }
+      // No-op (nothing new): no reveal to show — the dialog stays open and
+      // reports the counts inline (REQUIREMENTS §6 item 4).
       this.result.set({
         kind: 'ok',
         imported: outcome.imported,
         skipped: outcome.skipped,
         swipedAdded: outcome.swipedAdded,
       });
-      // A batch is several pastes: clear the textarea for the next payload.
       this.text.set('');
-      // The dialog stays open for the next paste — the inline result
-      // above is the feedback (REQUIREMENTS §6 item 4). The start card
-      // fills inline and dismisses itself (R2b-3); this modal no longer
-      // sits over the start screen.
     } else {
       // Keep the pasted text — the user may want to fix the payload.
       this.result.set({ kind: 'error', message: this.paste.errors[outcome.error] });

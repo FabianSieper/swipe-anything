@@ -139,8 +139,11 @@ swipes and the WebGL stage must behave identically (§8).
    R2c). The state carries exactly one button — the **refill entry**
    ("Add more — paste JSON") opening the paste dialog's append frame:
    the fill path made one click instead of a hunt for the topbar icon.
-   There is still **no restart button** (N13): nothing in the empty
-   state wipes or resets.
+   The dialog ALSO opens BY ITSELF (D105): once the empty state is up
+   and one fly-off (FLY_MS) has settled, the append frame appears
+   without a click — the button stays as the manual path, and a manual
+   Escape close does NOT re-arm the auto-open. There is still **no
+   restart button** (N13): nothing in the empty state wipes or resets.
 7. **Zoom**: `Space` (or the card) opens the zoom overlay with the full
    item text plus the item's price when set (D86 — where the old
    Scryfall price sat, N13); a broken image URL degrades to the 🃏
@@ -216,13 +219,17 @@ swipes and the WebGL stage must behave identically (§8).
     returns to the trigger (the topbar paste button, or the picker chip
     when the entry opened the dialog) — the shell behind turns inert,
     global shortcuts stand down (§2 item 4). Strings are the single
-    English table (D89). The outcome reports inline in a persistent
-    `role=status` live region: success "Added: N[, skipped: M]", gaining
-    " — N already swiped, staying out of the current pool" when the
-    payload re-sends swiped items (§6 item 4), clears the textarea for
-    the next paste of a batch; errors keep the text for
-    fixing and map the §6 item 4 codes to English strings. While an
-    import is queued/running the dialog locks its close — a second
+    English table (D89). A SUCCESSFUL import auto-closes the dialog
+    (D106): the cards appearing on the stack are the feedback — no
+    result line, no batch dwell (the batch-era "clears the textarea for
+    the next paste" convention dies with it, §6 item 4). The dialog stays
+    open only where the user must fix or retry, and the outcome reports
+    inline in a persistent `role=status` live region: no-ops and errors —
+    "Added: N[, skipped: M]" gains " — N already swiped, staying out of
+    the current pool" when the payload re-sends swiped items (§6 item
+    4); errors keep the text for fixing and map the §6 item 4 codes to
+    English strings. The drained state opens the dialog by itself (D105,
+    §3 item 6). While an import is queued/running the dialog locks its close — a second
     concurrent import cannot be started from the UI. The action row
     carries the **Ask ChatGPT** jump (D98/D101/D102; delayed navigation
     D104) — per frame: the
@@ -465,8 +472,11 @@ swipes and the WebGL stage must behave identically (§8).
    switches to the imported key. Swipes/undo stand down while an import is
    queued/running and an import is refused (`busy`) during a fly-off or
    load, sequencing the read-modify-write cycles (D40); a group switch
-   mid-import stands the reveal down (the commit still lands in IDB). Two
-   concurrent imports serialize on the queue; the second's key guard
+   mid-import stands the reveal down (the commit still lands in IDB). A
+   successful import closes the paste dialog instantly (D106, §3 item
+   14) — the revealed cards are the feedback; the dialog stays open only
+   for the no-op/error paths. Two concurrent imports serialize on the
+   queue; the second's key guard
    cannot tell "user switched" from "first import revealed" (both leave
    the key ≠ the enqueue-time one), so it commits without pulling its
    merge into the active view — items surface on the next load/switch.
@@ -522,8 +532,10 @@ swipes and the WebGL stage must behave identically (§8).
   popup-block fallback);
   chatgpt.com is aborted per route, the suite stays hermetic),
   picker/group switching, delete
-  operations, empty state, the storage-gate card (shadowed storage, both
-  engines), the stage lifecycle (canvas renders in both engines, or a
+  operations, empty state (the drained state's self-opening refill
+  dialog, D105; the success auto-close, D106), the storage-gate card
+  (shadowed storage, both engines), the stage lifecycle (canvas renders
+  in both engines, or a
   WebGL failure is flagged explicitly via `html[data-scene="unavailable"]`)
   — against `serve.mjs` + built app. App-facing specs run against the
   **browser-local IndexedDB**: every test gets a fresh context (fresh
@@ -837,3 +849,55 @@ Anchored in the component's doc comment.
 **Reduced motion:** the bar's animation compresses under
 `prefers-reduced-motion` (decorative); the timer stays at 2 s — the
 perception budget is the timer, not the animation.
+
+## D105 — the drained state opens the fill dialog by itself
+
+**Date:** 2026-12-16 · **Status:** live
+
+After the last fly-off settles, the "All done" state asks for a paste —
+and the only path forward was one more click on "Add more — paste
+JSON". D105 removes that redundant step: once the empty state is up, the
+paste dialog opens BY ITSELF in the append frame — the empty state IS
+the refill moment, and the summary ("X liked · Y rejected") stays
+readable first because the open lands one fly-off (FLY_MS) later.
+
+**Mechanics (stage component).** The stage tracks the `wanted`
+condition — `showEmpty() && modeSelectDismissed() && !dataModalOpen()` —
+on an edge (false → true) and schedules one `openPasteModal('append')`
+after FLY_MS; the fire time re-checks `showEmpty() && !pasteModalOpen()
+&& !dataModalOpen()`, so a later open wins any race and a pending timer
+never pops over an already-open dialog. `ngOnDestroy` clears the pending
+timer.
+
+**Scope guards.** A wipe-all reopens the mode select (dismissed =
+false) → no auto-open; a delete that keeps the data dialog open re-arms
+the open when it closes (the data dialog counts as cover). The paste
+dialog does NOT re-arm: closing it without adding must not pop it back
+up (no false → true edge). The empty state's button stays as the manual
+path (D92 parity); the start screen never fires it — its mode select is
+up, so `modeSelectDismissed()` holds the edge off.
+
+## D106 — a successful import closes the dialog instantly
+
+**Date:** 2026-12-16 · **Status:** live
+
+The success path used to keep the dialog open with an "Added: N" result
+and a cleared textarea for the next paste of a batch (the batch-era
+convention). User decision: **the reveal IS the feedback** — a
+successful import (`outcome.imported > 0`) closes the dialog the moment
+the import lands; no dwell, no result line. The cards appearing live on
+the stack are the confirmation. The auto-close runs via `queueMicrotask`
+in the success branch of `showOutcome` — after `submit()`'s `finally`
+resets `pending`, or the locked close (`close()` blocks while an import
+is pending) would swallow it.
+
+**The batch convention dies in all four places:** REQUIREMENTS §3 item
+14, the e2e pins, the modal header note, and the `showOutcome` comment.
+The no-op/error paths keep the dialog open with the inline result — the
+result line and the D46 honesty clause (" — N already swiped, staying
+out of the current pool") stay for those paths, only invisible on the
+success path. The e2e pins move from result-text to Closed + Reveal:
+success tests pin the closed dialog + the live reveal; the D46 honesty
+test pins the section and the unchanged progress instead of the result
+line. No new strings — `resultOk` still covers the no-op path (D89
+trivially satisfied).

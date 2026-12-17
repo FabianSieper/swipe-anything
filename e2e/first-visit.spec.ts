@@ -273,6 +273,9 @@ test.describe('First-visit how-to', () => {
     await expect(page.locator('.mode-select')).toBeHidden({ timeout: 15_000 });
     await expect(page.locator('.howto-card')).toHaveCount(0);
     await expect(page.locator('.empty')).toBeVisible();
+    // The drained state opens the refill dialog by itself (D105) — the
+    // start card stays away, the fill path leads.
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
   });
 
   test.describe('Locale independence (D89)', () => {

@@ -1,11 +1,13 @@
 /**
  * E2E tests — the paste modal (contract 4, REQUIREMENTS §6 item 4; R7
  * D86/D89): the topbar fill entry's dialog semantics, the live import
- * flow (inline result, append + dedup, key switch — no reload, D61),
- * the error reporting per error code, the frozen-clock busy gate (K2.5),
- * the picker's «new group» entry (D80c), the dialog's dismissal +
+ * flow (append + dedup, key switch — no reload, D61), the error
+ * reporting per error code, the frozen-clock busy gate (K2.5), the
+ * picker's «new group» entry (D80c), the dialog's dismissal +
  * Ask-ChatGPT jump (D101) and the delayed navigation behind the toast's
- * progress bar (D104).
+ * progress bar (D104). Since D105/D106 the drained state opens the
+ * dialog BY ITSELF and a successful import CLOSES it instantly — the
+ * inline result survives only on the no-op/error paths.
  *
  * No locale pinning: R7 (D89) made the app English-only — the modal
  * strings come from one static table, whatever the browser language.
@@ -142,11 +144,9 @@ test.describe('Paste modal', () => {
     );
     await page.locator('.paste-insert').click();
 
-    // Inline result + the textarea cleared for the next paste of a batch.
-    await expect(page.locator('.paste-result')).toHaveText('Added: 2');
-    await expect(page.locator('.paste-input')).toHaveValue('');
-    // The dialog stays open for the next paste (REQUIREMENTS §6 item 4).
-    await expect(page.locator('.paste-modal.open')).toBeVisible();
+    // Success auto-closes the dialog (D106): the cards appearing on the
+    // stack ARE the feedback — no inline result, no dwell.
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
 
     // No reload happened (the marker survived) and the session grew.
     const survived = await page.evaluate(
@@ -156,13 +156,10 @@ test.describe('Paste modal', () => {
     await expect(page.locator('.progress-label')).toHaveText('0 / 5 items');
 
     // The appended items land BEHIND the existing ones (append-only, D46).
-    await page.keyboard.press('Escape');
     await expect(page.locator('.card.top .card-name')).toHaveText('Interstellar');
   });
 
-  test('an import dedupes against the existing pool and reports skipped items', async ({
-    page,
-  }) => {
+  test('an import dedupes against the existing pool', async ({ page }) => {
     await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives
 
     await page.locator('[data-paste]').click();
@@ -176,11 +173,14 @@ test.describe('Paste modal', () => {
       }),
     );
     await page.locator('.paste-insert').click();
-    await expect(page.locator('.paste-result')).toHaveText('Added: 1, skipped: 1');
+
+    // The import succeeded → the dialog auto-closes (D106); the
+    // 'Added: 1, skipped: 1' line stays invisible — the merged list is
+    // the proof.
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
 
     // The stored list kept its order and grew by the new item only
     // (append-only merge, dedup scope is current[key], D46).
-    await page.keyboard.press('Escape');
     const current = (await readSection(page, 'current')) ?? {};
     expect(current['movie-nights']).toEqual([
       { name: 'Interstellar', description: 'Sci-Fi, 169 min' },
@@ -191,7 +191,9 @@ test.describe('Paste modal', () => {
     await expect(page.locator('.progress-label')).toHaveText('0 / 4 items');
   });
 
-  test('re-importing a swiped item names it in the result (D46 honesty)', async ({ page }) => {
+  test('re-importing a swiped item lands in the pool but not the session (D46 honesty)', async ({
+    page,
+  }) => {
     await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives
 
     // Swipe the top card (Interstellar) out of the pool.
@@ -209,11 +211,17 @@ test.describe('Paste modal', () => {
       }),
     );
     await page.locator('.paste-insert').click();
-    // The item lands in current[key] but stays out of the session (D46) —
-    // the result names it instead of claiming a visible add.
-    await expect(page.locator('.paste-result')).toHaveText(
-      'Added: 1 — 1 already swiped, staying out of the current pool'
-    );
+    // The import counts as a success (imported > 0) → the dialog closes
+    // (D106) and the honesty line stays invisible. The proof is the state:
+    // the item lands in current[key] but stays out of the session (D46) —
+    // the session rebuild excludes the swiped identity, so the progress
+    // counts the REMAINING pool (0 / 2) while the section keeps all three.
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
+    await expect(stage.progressLabel).toHaveText('0 / 2 items');
+    await expect(page.locator('.card.top .card-name')).toHaveText('Whiplash');
+    const current = (await readSection(page, 'current')) ?? {};
+    expect((current['movie-nights'] as Array<{ name: string }> | undefined)?.map((i) => i.name))
+      .toEqual(['Whiplash', 'Past Lives', 'Interstellar']);
   });
 
   test('a payload with a new key switches the view to the imported group', async ({ page }) => {
@@ -228,11 +236,12 @@ test.describe('Paste modal', () => {
       }),
     );
     await page.locator('.paste-insert').click();
-    await expect(page.locator('.paste-result')).toHaveText('Added: 2');
 
-    // The view switched to the imported key — without a reload (D61):
-    // the picker chip, the session and the stage all show the new group.
-    await page.keyboard.press('Escape');
+    // Success auto-closes the dialog (D106) — the switched view is the
+    // feedback. The view switched to the imported key without a reload
+    // (D61): the picker chip, the session and the stage all show the new
+    // group.
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
     await expect(page.locator('.picker-btn .picker-btn-name')).toHaveText('board-games');
     await expect(page.locator('.progress-label')).toHaveText('0 / 2 items');
     await expect(page.locator('.card.top .card-name')).toHaveText('Catan');
@@ -292,9 +301,9 @@ test.describe('Paste modal', () => {
         '\n```\n\nHope it helps!',
     );
     await page.locator('.paste-insert').click();
-    await expect(page.locator('.paste-result')).toHaveText('Added: 1');
-
-    await page.keyboard.press('Escape');
+    // Success auto-closes the dialog (D106); the new group's chip is the
+    // proof the fenced payload landed.
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
     await expect(page.locator('.picker-btn .picker-btn-name')).toHaveText('fence-probe');
   });
 
@@ -465,7 +474,8 @@ test.describe('Paste modal', () => {
     await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives + note
 
     // Empty the current pool: like all three fixture items. The session
-    // exhausts → the stage's «All done» refill entry opens the append frame.
+    // exhausts → the drained state opens the refill dialog BY ITSELF
+    // (D105 — the empty state's own button would be one redundant click).
     const stage = new StagePage(page);
     await stage.like();
     await expect(stage.likeButton).toBeEnabled(); // the fly-off settled
@@ -474,7 +484,9 @@ test.describe('Paste modal', () => {
     await stage.like();
     await expect(page.locator('.empty')).toBeVisible();
 
-    await page.locator('.empty-add').click();
+    // The dialog is already open when the test reaches it — no click on
+    // the empty state's button needed.
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
     const anchor = page.locator('.paste-card [data-chatgpt="drained"]');
     // The append jump never stands down (D102) — it adapts: the exhausted
     // pool emits the drained prompt. The anchor is always live; the

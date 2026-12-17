@@ -126,11 +126,11 @@ test.describe('Item fields (app-side)', () => {
       }),
     );
     await page.locator('.paste-insert').click();
-    await expect(page.locator('.paste-result')).toHaveText('Added: 1, skipped: 2');
-
-    // The import revealed the new group live (D61): the valid item is on
-    // the stack, the nameless ones never entered the pool.
-    await page.keyboard.press('Escape');
+    // The valid item imports → success auto-closes the dialog (D106);
+    // the 'Added: 1, skipped: 2' line stays invisible — the stack is the
+    // proof that the nameless entries never entered the pool. The import
+    // revealed the new group live (D61).
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
     await expect(page.locator('.card.top .card-name')).toHaveText('Valide');
     await expect(page.locator('.progress-label')).toHaveText('0 / 1 items');
 

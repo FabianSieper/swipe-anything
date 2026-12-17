@@ -165,10 +165,12 @@ test.describe('Zoom overlay', () => {
     await expect(openZoom.locator('.zoom-name')).toHaveText('Past Lives');
 
     // The last item empties the pool: the swipe decides, but there is no
-    // card left to re-zoom on — the empty state shows instead.
+    // card left to re-zoom on — the empty state shows instead, and the
+    // drained state opens the refill dialog by itself (D105).
     await page.keyboard.press('ArrowRight');
     await expect(stage.progressLabel).toHaveText('3 / 3 items');
     await expect(zoom.zoom).toBeHidden();
     await expect(page.locator('.empty')).toBeVisible();
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
   });
 });

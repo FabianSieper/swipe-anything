@@ -6,10 +6,12 @@
  * "All done", the group item-count summary ("X liked · Y rejected" —
  * every group shows the same count since the families are gone, N13) and
  * the hint pointing at the fill path. The state carries exactly one
- * button — the refill entry that opens the paste dialog (D92;
- * still no restart, N13). The second test proves the paste entry: from
- * the empty state the topbar paste button refills the active group live
- * (no reload, R2c).
+ * button — the refill entry (D92; still no restart, N13) — but the paste
+ * dialog ALSO opens by itself once the fly-off settles (D105: the
+ * "add more" click would be one redundant step). The second test proves
+ * the self-opening refill: from the drained state the append frame fills
+ * the active group live (no reload, R2c) and a successful import closes
+ * the dialog instantly (D106 — the live cards are the feedback).
  */
 
 import { test, expect } from '@playwright/test';
@@ -62,26 +64,28 @@ test.describe('Empty state', () => {
     // The stack and the action buttons leave the stage.
     await expect(stage.cardStack).toBeHidden();
     await expect(stage.likeButton).toBeHidden();
-    // The refill entry (D92): the empty state's ONE button — the
-    // fill path made one click. Not a restart (N13): it opens the paste
-    // dialog's append frame.
+    // The refill entry (D92) still exists as the MANUAL path — the empty
+    // state's ONE button. But the dialog opens BY ITSELF too (D105): once
+    // the fly-off settles, the append frame appears without a click.
     await expect(page.locator('.empty button')).toHaveCount(1);
-    const addMore = page.locator('.empty .empty-add');
-    await expect(addMore).toHaveText('Add more — paste JSON');
-    await addMore.click();
+    await expect(page.locator('.empty .empty-add')).toHaveText('Add more — paste JSON');
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
     await expect(page.locator('.paste-title')).toHaveText('Add suggestions');
+    // Escape closes it — and a manual close does NOT re-arm the auto-open
+    // (C4 guard): the dialog stays shut until the user asks for it again.
     await page.keyboard.press('Escape');
     await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
   });
 
-  test('the paste entry refills the group from the empty state', async ({ page }) => {
+  test('the drained state refills the group by itself (D105/D106)', async ({ page }) => {
     await openApp(page);
     await swipeAll(page, 3);
     await expect(page.locator('.empty')).toBeVisible();
 
-    // The topbar paste entry (the in-app fill path) opens the append frame:
-    // the payload appends to the active group «movie-nights».
-    await page.locator('[data-paste]').click();
+    // The drained state opens the refill dialog BY ITSELF (D105) in the
+    // append frame — no click needed; the payload appends to the active
+    // group «movie-nights».
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
     await page.locator('.paste-input').fill(
       JSON.stringify({
         contract: 4,
@@ -90,8 +94,8 @@ test.describe('Empty state', () => {
       }),
     );
     await page.locator('.paste-insert').click();
-    await expect(page.locator('.paste-result')).toHaveText('Added: 2');
-    await page.keyboard.press('Escape');
+    // Success auto-closes the dialog (D106) — the live cards are the
+    // feedback; no 'Added: 2' line, no Escape.
     await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
 
     // The stack comes back live — no reload (R2c) — and the new pool is

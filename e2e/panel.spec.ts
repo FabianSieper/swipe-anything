@@ -187,6 +187,14 @@ test.describe('Panel interactions', () => {
     await stage.like(); // Docht
     await expect(stage.progressLabel).toHaveText('2 / 2 items');
 
+    // The drained state opened the refill dialog by itself (D105) — its
+    // shell-inert backdrop swallows the topbar, so the panel entry cannot
+    // open behind it. Close it once: a manual close does NOT re-arm the
+    // auto-open (C4 guard), the topbar stays live.
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
+
     const panel = new PanelPage(page);
     await panel.openLiked();
 

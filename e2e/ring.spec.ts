@@ -78,6 +78,12 @@ test.describe('Cursor ring', () => {
     const empty = page.locator('.empty');
     await expect(empty).toBeVisible();
 
+    // The drained state opens the refill dialog by itself (D105) — close
+    // it again so the empty card is exposed for the ring test.
+    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
+
     const box = (await empty.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.locator('.cursor-ring')).toHaveClass(/on/);
