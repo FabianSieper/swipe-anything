@@ -145,6 +145,9 @@ swipes and the WebGL stage must behave identically (§8).
    without a click — the button stays as the manual path, and a manual
    Escape close does NOT re-arm the auto-open. There is still **no
    restart button** (N13): nothing in the empty state wipes or resets.
+   The start screen stays dismissed in this state (§2 item 5, D95): the
+   pools carry the swiped history, so the how-to card — the fresh-start
+   surface, shown only while NO pool carries an item — keeps its distance.
 7. **Zoom**: `Space` (or the card) opens the zoom overlay with the full
    item text plus the item's price when set (D86 — where the old
    Scryfall price sat, N13); a broken image URL degrades to the 🃏
