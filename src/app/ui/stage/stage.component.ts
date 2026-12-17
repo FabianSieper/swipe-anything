@@ -8,11 +8,11 @@
  *
  * Swipe choreography: the outgoing card is snapshotted into an `outgoing`
  * element that flies off in the decided direction, while the top card
- * immediately becomes the next one and rises out of the pile (a lateral
- * follow-through in the swipe direction) — as if the card that lay beneath
- * the swiped one in the deck simply took its place. The deck shows only the
- * current card: the cards behind stay hidden until the swipe makes them the
- * top card (their rise is the reveal).
+ * immediately becomes the next one and rises out of the pile — a calm
+ * vertical lift, no lateral follow-through and no rotation (D107): all
+ * the motion lives in the fly-off, the reveal stays quiet. The deck shows
+ * only the current card: the cards behind stay hidden until the swipe
+ * makes them the top card (their rise is the reveal).
  */
 
 import {
@@ -93,7 +93,6 @@ interface CardFace {
           class="card top"
           #cardTop
           [class.entering]="entering()"
-          [attr.data-dir]="swipeDir() ?? ''"
           (pointerdown)="onPointerDown($event)"
           (dragstart)="$event.preventDefault()"
         >
@@ -323,8 +322,8 @@ export class StageComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!this.data.currentCard()) return;
 
     // Freeze the outgoing face, then let the data advance: the top card
-    // becomes the next one and rises out of the pile while the snapshot
-    // flies off in the decided direction.
+    // becomes the next one and rises quietly out of the pile (D107) while
+    // the snapshot flies off in the decided direction.
     this.cardRing.set(null);
     this.outgoing.set(this.topFace());
     this.flying.set(true);

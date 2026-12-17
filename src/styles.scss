@@ -772,8 +772,9 @@ swipe-stage {
 /* ── Swipe choreography ────────────────────────────────────────
    The outgoing card flies off in the decided direction (z above the
    incoming one); the incoming card is the one that lay beneath it in the
-   deck, so it rises from the pile pose with a lateral follow-through in
-   the swipe direction before settling. */
+   deck, so it takes its place with a calm vertical rise — a short lift
+   from below (D107: no lateral follow-through, no rotation; the fly-off
+   keeps all the motion). */
 .card.flying {
   z-index: 3;
   pointer-events: none;
@@ -802,26 +803,18 @@ swipe-stage {
 }
 
 .card.top.entering {
-  animation: card-enter 0.42s cubic-bezier(0.22, 0.9, 0.32, 1) both;
+  animation: card-enter 0.38s cubic-bezier(0.22, 0.9, 0.32, 1) both;
 }
 
-.card.top.entering[data-dir="like"] {
-  --enter-x: 56px;
-}
-
-.card.top.entering[data-dir="nope"] {
-  --enter-x: -56px;
-}
-
+/* The calm rise (D107): the incoming card lifts ~16px from below and
+   settles flat — no lateral drop, no rotation. Direction lives entirely
+   in the fly-off. */
 @keyframes card-enter {
   from {
-    transform: translate(var(--enter-x), 34px) scale(0.95) rotate(calc(var(--enter-x) / 10));
-  }
-  60% {
-    transform: translate(calc(var(--enter-x) * 0.18), 8px) scale(0.99) rotate(0deg);
+    transform: translateY(16px) scale(0.97);
   }
   to {
-    transform: translate(0, 0) scale(1) rotate(0deg);
+    transform: none;
   }
 }
 

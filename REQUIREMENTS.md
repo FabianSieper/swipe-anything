@@ -898,6 +898,28 @@ result line and the D46 honesty clause (" — N already swiped, staying
 out of the current pool") stay for those paths, only invisible on the
 success path. The e2e pins move from result-text to Closed + Reveal:
 success tests pin the closed dialog + the live reveal; the D46 honesty
-test pins the section and the unchanged progress instead of the result
-line. No new strings — `resultOk` still covers the no-op path (D89
-trivially satisfied).
+test pins the closed dialog, the merged section and the session's
+remaining-pool progress instead of the result line. No new strings —
+`resultOk` still covers the no-op path (D89 trivially satisfied).
+
+## D107 — the incoming card rises calmly (no lateral follow-through)
+
+**Date:** 2026-12-16 · **Status:** live
+
+The entrance animation used to mirror the fly-off: the incoming card
+dropped in laterally (±56px) with a slight rotation before settling.
+Two animated cards at once read as restless. User decision:
+**only the entrance calms down** — the fly-off keeps all the motion.
+The incoming card now rises straight from below: `translateY(16px)
+scale(0.97)` → flat, ~0.38s ease-out, no lateral drop, no rotation.
+The direction signal stays entirely in the fly-off; the reveal stays
+quiet.
+
+**Scope:** the `--enter-x` per-direction variables and the keyframe's
+60% waypoint die with it; the entering card's `data-dir` attribute goes
+with them (only the flying card keeps it). The ghost-pile idea (showing
+the pile beneath the top card) stays OUT — it would be its own decision.
+Reduced motion is covered by the global `prefers-reduced-motion` block;
+the entering class still clears at FLY_MS (340 ms) mid-animation — the
+clipped tail (~40 ms of the ease-out's flat landing) is imperceptible,
+exactly as with the old 420 ms animation.
