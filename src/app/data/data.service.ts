@@ -44,7 +44,6 @@ import {
   type PasteImportErrorCode,
 } from './paste-import';
 import { buildBrief, serializeBrief } from './brief';
-import { composeChatPrompt, type ChatPromptVariant } from './chat-prompt';
 import { createSerialQueue } from './import-queue';
 import { getStoredGroup, setStoredGroup, clearStoredGroup } from './storage';
 import {
@@ -140,26 +139,12 @@ export const SWIPE_MS = 340;
 export const TOAST_MS = 2400;
 
 /**
- * The fill dialog's jump delay (ms, D104): the toast's progress bar fills
- * over exactly this span, and the ChatGPT tab opens when it finishes. Must
- * stay below TOAST_MS so the toast outlives the jump — a unit test pins it.
- */
-export const JUMP_DELAY_MS = 2000;
-
-/**
  * A toast entry — the list is replaced (not appended), so `@for … track id`
  * re-creates the DOM node and the enter animation replays on every message.
  */
 export interface Toast {
   message: string;
   id: number;
-  /**
-   * Progress-bar fill time (ms, D104) — only the fill dialog's jump toast
-   * carries it. The UI renders a decorative bar that fills over exactly
-   * this span, visualising the delay until the ChatGPT tab opens; the
-   * inline animation duration IS this value, so bar and timer never drift.
-   */
-  progressMs?: number;
 }
 
 /** The picker meta stub cap (plan step 11: first ~60 chars + ellipsis). */
@@ -215,22 +200,6 @@ function candidateKeys(
   if (activeKey && !seen.has(activeKey)) out.push(activeKey);
   return out;
 }
-
-/**
- * The active-group list each SINGLE-LIST context variant steers from
- * (D101) — the append frame hands the group's current pool, the panel
- * variants their own list. A Record, so a fifth single-list variant is a
- * compile error until it names its list. `drained` (D102) steers from TWO
- * lists (swiped + liked) and is read directly in `jumpToChatGpt`.
- */
-const JUMP_LISTS: Record<
-  Exclude<ChatPromptVariant, 'new-group' | 'drained'>,
-  (s: AppState) => SwipeItem[]
-> = {
-  group: (s) => s.currentCards,
-  liked: (s) => s.liked,
-  suggested: (s) => s.suggested,
-};
 
 @Injectable({ providedIn: 'root' })
 export class DataService implements OnDestroy {
@@ -1219,67 +1188,6 @@ export class DataService implements OnDestroy {
   }
 
   /**
-   * "Ask ChatGPT" jump (D98/D99/D102/D104): composes the prompt for the
-   * variant and copies it to the clipboard. Navigation is the CALLER's:
-   * the panel/start anchors navigate natively, the fill dialog delays the
-   * tab switch behind its toast's progress bar and opens the tab itself
-   * (D104) — this method only writes the clipboard and toasts. The
-   * clipboard write starts synchronously (transient activation is fresh);
-   * the toast degrades honestly on failure. Reports whether the prompt
-   * landed in the clipboard (the delayed navigation consumes the boolean
-   * only on the failure branch). `progressMs` (D104) marks the success
-   * toast with the fill dialog's progress-bar span — the dialog passes
-   * JUMP_DELAY_MS, the panel/start jumps pass nothing.
-   *
-   * Active group only (P2): the composer is handed ONE key's state. The
-   * `new-group` variant (start card, D99; the fill dialog's create-group
-   * frame, D101; the append frame without an active group, D102) carries no
-   * key/items — nothing exists yet. The context variants need the active
-   * key and a non-empty list (the panel anchors stand down when empty;
-   * these guards are belt-and-braces). The `drained` variant (D102) needs
-   * the active key and the group's swiped list; the liked subset rides
-   * along as the orientation signal.
-   */
-  async jumpToChatGpt(variant: ChatPromptVariant, progressMs?: number): Promise<boolean> {
-    if (variant === 'new-group') {
-      // D99: nothing exists yet — the composer reads no state for this
-      // variant, so there is no key or list to read or guard.
-      return await this.copyPrompt(composeChatPrompt(variant), progressMs);
-    }
-    const key = this.currentKey();
-    if (!key) return false; // no active group → nothing to steer from
-    const s = this._state(); // click-time snapshot
-    if (variant === 'drained') {
-      // D102: the exhausted group — the swiped list is the steering payload,
-      // the liked subset drives the orientation hint. The append frame only
-      // emits drained with an exhausted pool (its swiped list is non-empty
-      // by construction); this guard is belt-and-braces like the ones below.
-      if (!s.suggested.length) return false;
-      return await this.copyPrompt(
-        composeChatPrompt('drained', { key, items: s.suggested, liked: s.liked }),
-        progressMs,
-      );
-    }
-    // The fill dialog's append frame hands the group's current pool (D101);
-    // the panel variants hand their own list. All are active-scoped.
-    const items = JUMP_LISTS[variant](s);
-    if (!items.length) return false; // empty list — anchor stood down; defensive
-    // P2: exactly one key's state — the composer never sees another group.
-    return await this.copyPrompt(composeChatPrompt(variant, { key, items }), progressMs);
-  }
-
-  /**
-   * Copies the composed prompt and toasts. The progressMs flag (D104) rides
-   * along ONLY on a successful copy — the failure toast is the plain
-   * degradation (no bar over a navigation that follows anyway).
-   */
-  private async copyPrompt(prompt: string, progressMs?: number): Promise<boolean> {
-    const ok = await writeClipboard(prompt);
-    this.showToast(ok ? STRINGS.jumpCopied : STRINGS.copyFailed, ok ? progressMs : undefined);
-    return ok;
-  }
-
-  /**
    * Writes text to the clipboard (the app's fallback chain) and reports
    * whether it worked — no toast here. The start card shows the outcome
    * inline; the copy methods above toast themselves.
@@ -1288,12 +1196,12 @@ export class DataService implements OnDestroy {
     return writeClipboard(text);
   }
 
-  showToast(message: string, progressMs?: number): void {
+  showToast(message: string): void {
     this._toastCounter += 1;
     const id = this._toastCounter;
     // Replace the single toast slot with a fresh entry (new id → the UI
     // re-creates the node and replays the enter animation).
-    this._toasts.set([{ message, id, progressMs }]);
+    this._toasts.set([{ message, id }]);
     if (this._toastTimer) clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => {
       this._toastTimer = null;

@@ -53,8 +53,6 @@ export interface AppStrings {
   /** Brief button (R2b): name-first title carrying the privacy note (D59 — active sharing). */
   briefTitle: string;
   briefCopied: string;
-  /** Toast after the jump prompt copy succeeded (D104 wording). */
-  jumpCopied: string;
   undoNothing: string;
   undoToast: (n: string) => string;
   saveFailed: (m: string) => string;
@@ -110,7 +108,6 @@ export const STRINGS: AppStrings = {
   briefTitle:
     'Share with your agent — copies the group context + swipe state to the clipboard; ' + SHARING_NOTE,
   briefCopied: 'Copied for your agent — the group context + swipe state are in the clipboard',
-  jumpCopied: 'Prompt copied — paste into ChatGPT and tell it what you\'d like to swipe',
   undoNothing: 'Nothing to undo',
   undoToast: (n) => 'Undo: ' + n,
   saveFailed: (m) => 'Save failed: ' + m,

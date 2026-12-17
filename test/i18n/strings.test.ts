@@ -94,7 +94,6 @@ describe('STRINGS — the app table', () => {
     'copyRowLabel',
     'briefTitle',
     'briefCopied',
-    'jumpCopied',
     'undoNothing',
     'undoToast',
     'saveFailed',
