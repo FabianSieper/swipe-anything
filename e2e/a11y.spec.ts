@@ -173,30 +173,24 @@ test.describe('Focus containment & landmarks (R7)', () => {
     await expect(page.locator('.app-content')).toHaveAttribute('inert', '');
 
     // Focus trap — empty text: the insert button is disabled, so the
-    // forward cycle is textarea → ask-chatgpt → close → textarea (the
-    // Ask-ChatGPT anchor joins the trap as a focusable, D101).
-    await page.keyboard.press('Tab');
-    await expect.poll(activeClass(page)).toContain('paste-ask');
+    // forward cycle is textarea → close → textarea (the Ask-ChatGPT
+    // anchor rode this trap until D109 took it out).
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-close');
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-input');
 
-    // Shift+Tab walks the cycle backwards: textarea → close → ask →
-    // textarea. The close button sits first in DOM, so Shift+Tab from the
-    // textarea lands straight on it (D101).
+    // Shift+Tab walks the cycle backwards: textarea → close → textarea.
+    // The close button sits first in DOM, so Shift+Tab from the textarea
+    // lands straight on it (D101).
     await page.keyboard.press('Shift+Tab');
     await expect.poll(activeClass(page)).toContain('paste-close');
     await page.keyboard.press('Shift+Tab');
-    await expect.poll(activeClass(page)).toContain('paste-ask');
-    await page.keyboard.press('Shift+Tab');
     await expect.poll(activeClass(page)).toContain('paste-input');
 
-    // With text the insert button joins the cycle: ask → insert → close →
-    // back.
+    // With text the insert button joins the cycle: insert → close →
+    // textarea (DOM order: close, textarea, insert).
     await page.keyboard.type('x');
-    await page.keyboard.press('Tab');
-    await expect.poll(activeClass(page)).toContain('paste-ask');
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-insert');
     await page.keyboard.press('Tab');

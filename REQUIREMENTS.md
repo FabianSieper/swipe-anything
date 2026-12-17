@@ -66,12 +66,10 @@ swipes and the WebGL stage must behave identically (§8).
    assistant (ChatGPT, Claude, … — no particular tool assumed), **3**
    paste the agent's response below (§6 item 4 — the step copy stays
    short on purpose, D108); the copy-instructions button sits below
-   the steps,
-   centred on its own line above the field (D93 — inside step 1 it
-   cramped the step text's spacing) — beside it on the same line the
-   **Ask ChatGPT ghost twin** (D98/D99): one click copies the new-group
-   prompt (the guide + the fresh-group ask, D99) and opens chatgpt.com in
-   a new tab; clipboard-first, no `?q=` — the guide busts the URL ceiling.
+   the steps, centred on its own line above the field (D93 — inside
+   step 1 it cramped the step text's spacing). The path is
+   assistant-neutral: no tool is assumed, no jump anchor rides the
+   card (D109 took the ghost twin out).
    **The paste alone triggers the
    import** — no separate click; validation is the import's own
    contract-4 check
@@ -175,15 +173,7 @@ swipes and the WebGL stage must behave identically (§8).
    list — the foot buttons name their list ("Copy liked list" / "Copy
    swiped list") because the panels sit side by side — D91 format: one
    bare `<name>` per line, no prefix; clipboard failure falls back to a
-   manual-copy toast. Above the [Copy | Close] pair the foot also carries
-   a full-width **Ask ChatGPT** ghost row (D98) — the same jump: copies a
-   prompt of this panel's D91 names + the active group key and opens
-   chatgpt.com in a new tab. It stands down while the list is empty, in
-   parity with Copy (an anchor has no `disabled` attribute —
-   aria-disabled + a click block stand in). Each anchor carries
-   `data-chatgpt="liked|suggested"` — the e2e hook pinning which variant
-   the foot emits (the start card's twin carries `data-chatgpt="start"`,
-   §2 item 5). Rows carry the generic 🃏
+   manual-copy toast. Rows carry the generic 🃏
    glyph.
 10. **Picker** (D87): switch the active group from the loaded keys. The
     chip shows the group key as its label, the group note as a meta stub
@@ -199,8 +189,8 @@ swipes and the WebGL stage must behave identically (§8).
 11. **Keyboard**: `←`/`→` decide, `Space` zoom (focus caveat: §3.7),
     `Escape` closes zoom/panels/picker/overlay.
 12. **Copy toast** after copying: count of copied items (English).
-13. **Hover tick**: entering a clickable item — every button, the panel
-    rows, and the Ask-ChatGPT anchors (D98) — plays a short, quiet tick:
+13. **Hover tick**: entering a clickable item — every button and the
+    panel rows — plays a short, quiet tick:
     a synthesized white-noise burst
     modelled on the reference site's measured hover sound (~10 ms, peak
     ~0.08), then softened by user feedback (lower peak, rounded attack,
@@ -235,22 +225,8 @@ swipes and the WebGL stage must behave identically (§8).
     English strings. The drained state opens the dialog by itself (D105,
     §3 item 6). While an import is queued/running the dialog locks its close — a second
     concurrent import cannot be started from the UI. The action row
-    carries the **Ask ChatGPT** jump (D98/D101/D102; delayed navigation
-    D104) — per frame: the
-    create-group frame emits the fresh-group prompt (D99); the append
-    frame never stands down — without an active group it emits the
-    fresh-group ask, an exhausted pool emits the drained prompt (the
-    group's swiped + liked items plus the orientation hint), otherwise
-    the active group's context (D101). On a successful jump the dialog
-    **delays the tab switch behind the toast's progress bar** (D104): the
-    toast carries the hand-off copy ("Prompt copied — paste into ChatGPT
-    and tell it what you'd like to swipe") and its fill bar runs for
-    ~2 s (JUMP_DELAY_MS) before the tab opens — the switch is perceived,
-    not skimmed over. A re-click during the delay is ignored (one click
-    produces one tab); a pending jump outlives the dialog close (the
-    intent was the jump, not the dialog). A failed copy navigates
-    nowhere — the toast degrades honestly instead. The panel foots and
-    the start card stay one-click native (their anchors carry no bar).
+    carries the **Add** pill alone — D109 took the Ask-ChatGPT jump out
+    (with its prompt composer and the chatgpt.com tab).
     The Export button (D100) is gone —
     the brief stays a pure topbar copy
     (item 15). The visible close button sits at the card's top-right
@@ -300,8 +276,8 @@ swipes and the WebGL stage must behave identically (§8).
     accessible name stays its full title. Disabled buttons (brief/data
     while busy, M7) do not expand — and stop yielding the moment they
     stand down. The sound button and the picker stay plain glyphs. The
-    count is an invariant — exactly five: the brief stays a pure copy
-    (D98 puts its jump on the start card and the panel foots, not here).
+    count is an invariant — exactly five: the brief stays a pure copy,
+    and D109 confirmed the row carries no jump anchors.
 
 ## 4. Data & pool rules
 
@@ -520,21 +496,12 @@ swipes and the WebGL stage must behave identically (§8).
 
 - **Unit (Vitest)**: `test/core`, `test/data`, `test/i18n` — pool, session
   machine, generic bookkeeping, copy formats, generic adapter/storage, the
-  paste contract, the ChatGPT prompt composer (D98/D99 — guide identity,
-  the three variants, active-group scope), the delayed jump's
-  progress-bar flag and its delay/toast-lifetime coupling pin (D104),
-  the delete core, the string
+  paste contract, the delete core, the string
   tables, the storage gate's
   failure matrix (probe throw, open reject/hang/sync-throw, warm
   connection).
 - **E2E (Playwright)**: swipe flows, start-screen gating (how-to +
-  auto-dismiss), zoom, panels, copy, the Ask-ChatGPT jump (D98/D99 — link
-  shape, start prompt, active-group privacy, clipboard-failure degrade,
-  empty-list stand-down, keyboard Enter, the five-pill topbar guard), the
-  delayed navigation + progress bar (D104 — the bar during the delay, the
-  ~2 s popup, the re-click guard, the close-mid-delay jump, the
-  popup-block fallback);
-  chatgpt.com is aborted per route, the suite stays hermetic),
+  auto-dismiss), zoom, panels, copy, the five-pill topbar guard,
   picker/group switching, delete
   operations, empty state (the drained state's self-opening refill
   dialog, D105; the success auto-close, D106), the storage-gate card
@@ -674,7 +641,8 @@ channel).
   same pass compressed the morph envelope (dissolve 0.18s, unroll 0.18s
   after a 0.12s delay — settling inside 0.3s) so a quick hover handoff
   does not stack two width waves into visible Unruhe.
-- **D98 — Ask-ChatGPT jump (user instructions).** Wherever text is copied
+- **D98 — Ask-ChatGPT jump (user instructions —
+  superseded by D109: the jump is gone; the copy-only path stays).** Wherever text is copied
   for an agent there is an **Ask ChatGPT** affordance: the click copies a
   composed prompt to the clipboard AND the anchor's native navigation
   opens `https://chatgpt.com/` in a new tab (`target="_blank"
@@ -704,7 +672,9 @@ channel).
   and the agent-facing framing texts live there as constants —
   deliberately out of `strings.ts` (D89's table is the user-visible
   surface).
-- **D99 — A new group is its own decision (user instructions).** Starting
+- **D99 — A new group is its own decision (user instructions —
+  superseded by D109: the new-group prompt's only carrier, the jump, is
+  gone).** Starting
   a fresh group is a separate, active decision from the panel jumps — not
   a mode on the same button. The start card's jump is the only entry of
   the new-group prompt: the guide + a fresh-group ask ("propose a fresh
@@ -727,7 +697,8 @@ channel).
   create-group frame the new group does not exist yet, so there is nothing
   of its own to hand over.
 - **D101 — The fill dialog gets the jump and a corner close (user
-  instructions).** The Add-suggestions modal (item 14) is reworked.
+  instructions — superseded by D109 on the jump part; the corner close
+  stays).** The Add-suggestions modal (item 14) is reworked.
   **(a) D100 is reversed on the user's call** — the Export button is gone
   from the dialog; the brief stays a pure topbar copy (item 15), and the
   modal's `PASTE` strings lose `copyBriefButton`/`copyBriefTitle`.
@@ -749,8 +720,9 @@ channel).
   visible close button moves to the card's top-right corner (like the zoom
   overlay's exit) and is first in DOM, so Shift+Tab from the textarea wraps
   straight to it; the focus trap gains the anchor as a focusable.
-- **D102 — The append jump adapts, never stands down (user
-  instructions).** D101's stand-down rule on the fill dialog's append
+- **D102 — The append jump adapts, never stands down (user instructions —
+  superseded by D109: the jump is gone; the drained auto-open (D105)
+  stays).** D101's stand-down rule on the fill dialog's append
   frame (aria-disabled + click block without an active key or with an
   empty pool) is reversed: the append jump is always live and its variant
   adapts to the frame's state. **(a)** No active group → the fresh-group
@@ -772,9 +744,9 @@ channel).
 
 ## D103 — the fill dialog's jump confirms itself (sticky confirmation)
 
-**Date:** 2026-12-16 · **Status:** superseded by D104 (reversed in full —
-the perceived hand-off moved from the anchor to the toast's progress bar
-+ the delayed navigation)
+**Date:** 2026-12-16 · **Status:** superseded by D104 (reversed in full)
+and D109 (the anchor itself is gone — with it the whole confirmation
+surface)
 
 After a jump click the tab switches to ChatGPT and the user's eye leaves
 the page — the fleeting toast (`jumpCopied`, 2400 ms) is the ONLY cue
@@ -797,7 +769,9 @@ signal.
 
 ## D104 — the delayed jump: the hand-off is perceived, not skimmed over
 
-**Date:** 2026-12-16 · **Status:** live
+**Date:** 2026-12-16 · **Status:** superseded by D109 (the delayed
+navigation, the progress bar and the hand-off toast are gone with the
+jump)
 
 **D103 is reversed in full (user instructions).** The sticky confirmation
 is gone — no `askConfirmed` string, no check glyph, no `.confirmed`
@@ -940,3 +914,28 @@ the destination ("below") and nothing else. It stays assistant-neutral
 (any assistant, D92) and drops the JSON jargon from the step. §2 item 5
 follows the copy. No pin touches the text: the e2e pins the step count
 (3) and the unit table test pins keys, not values.
+## D109 — The path to the agent is copy-only (user decision)
+
+**Date:** 2026-12-17 · **Status:** live
+
+The app carried five "Ask ChatGPT" jump anchors (start card, two panel
+foots, fill dialog × two frames), each copying a composed prompt and
+opening chatgpt.com. User decision: **the only path to the agent is
+copying instructions** — the tear-out removes all five anchors, the
+prompt composer (`chat-prompt.ts`, `jumpToChatGpt`/`copyPrompt`, the
+variants) and the chatgpt.com navigation with them. What stays: the
+start card's copy-instructions button (the guide rides byte-for-byte),
+the topbar brief copy and the panel row/list copies. The path is
+assistant-neutral (D92's step 2 assumes ANY assistant); no tool is
+privileged by an anchor.
+
+**Scope guards.** D101's corner close, the backdrop/Escape dismissal and
+the focus trap stay (the trap shrinks: with an empty textarea the cycle
+is textarea → close → textarea; with text insert joins it). D105's
+drained auto-open and D106's instant auto-close are untouched. The
+five-pill topbar count (§3 item 17) is unchanged — the anchors never
+inflated the row. §7's "no external requests" is strengthened: the
+chatgpt.com tabs were the only external navigation. `copyFailed`
+consolidates to `STRINGS.copyFailed` (the how-to table's duplicate dies;
+identical text — no user-visible change). `jumpCopied` dies with the
+jump toasts (D104's surface). The chat glyph leaves the icon set.

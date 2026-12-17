@@ -16,7 +16,7 @@ import { AfterViewInit, Component, ElementRef, ViewChild, computed, effect, sign
 import { CommonModule } from '@angular/common';
 import { DataService, PasteImportOutcome } from '../../data/data.service';
 import { UiService } from '../ui.service';
-import { HOWTO, PASTE } from '../../i18n/strings';
+import { HOWTO, PASTE, STRINGS } from '../../i18n/strings';
 import { AGENT_INSTRUCTIONS } from '../../data/agent-instructions';
 
 /** The inline start-card outcome (mirrors the paste modal's inline result). */
@@ -70,22 +70,6 @@ type InlineResult =
                 type="button"
                 (click)="copyInstructions()"
               >{{ howto.copyInstructionsButton }}</button>
-              <!-- "Ask ChatGPT" ghost twin (D98/D99): the fast path for the
-                   named-first assistant. Clipboard-first — the click copies
-                   the new-group prompt and lets the anchor's native
-                   navigation open chatgpt.com in a new tab (no preventDefault;
-                   the clipboard write starts synchronously in the click). No
-                   ?q=: the guide busts the URL ceiling (§2). -->
-              <a
-                class="howto-ask-chatgpt"
-                href="https://chatgpt.com/"
-                target="_blank"
-                rel="noopener"
-                data-chatgpt="start"
-                [title]="howto.askChatGptTitle"
-                [attr.aria-label]="howto.askChatGptTitle"
-                (click)="askChatGpt()"
-              >{{ howto.askChatGptButton }}</a>
             </div>
             <textarea
               class="howto-json-input"
@@ -183,17 +167,9 @@ export class ModeSelectComponent implements AfterViewInit {
    */
   async copyInstructions(): Promise<void> {
     const ok = await this.data.copyText(AGENT_INSTRUCTIONS);
-    this.data.showToast(ok ? this.howto.instructionsCopied : this.howto.copyFailed);
-  }
-
-  /**
-   * "Ask ChatGPT" jump (D98/D99): copies the new-group prompt and lets the
-   * anchor's native navigation open chatgpt.com. Fire-and-forget — no
-   * preventDefault, so the tab opens and the clipboard write starts
-   * synchronously in the click (fresh transient activation).
-   */
-  askChatGpt(): void {
-    void this.data.jumpToChatGpt('new-group');
+    // The copy-failure toast is the app's one string (STRINGS.copyFailed) —
+    // the how-to table no longer carries a duplicate (D109 consolidation).
+    this.data.showToast(ok ? this.howto.instructionsCopied : STRINGS.copyFailed);
   }
 
   onInlineInput(event: Event): void {

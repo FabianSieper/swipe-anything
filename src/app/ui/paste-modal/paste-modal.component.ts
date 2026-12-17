@@ -18,20 +18,13 @@
  * A no-op (nothing new) or an error keeps the dialog open with the inline
  * result.
  *
- * The dialog also carries the "Ask ChatGPT" jump (D98/D101/D102/D104): an
- * anchor in the action row copies a composed prompt and DELAYS the tab
- * switch — the toast's progress bar fills over ~JUMP_DELAY_MS and only
- * then the ChatGPT tab opens (window.open, with a same-tab fallback when
- * the popup is blocked): the user perceives the hand-off instead of losing
- * the page to an instant tab switch. The create-group frame emits the
- * fresh-group prompt (D99); the append frame never stands down, it adapts
- * (D102): without an active group it emits the fresh-group ask, an exhausted
- * pool emits the drained prompt (the group's swiped + liked items plus the
- * orientation hint), otherwise the active group's context (key + its items).
- * The brief copy (D100) is gone from the dialog (reversed by D101): the
- * brief stays a pure topbar copy. The dialog closes on Escape, on a backdrop
- * click, and via the close button that sits at the card's top-right corner
- * (D101) — the pending jump outlives the close (the tab still opens).
+ * The dialog once carried the "Ask ChatGPT" jump (D98/D101/D102/D104);
+ * D109 removed it — the app's agent-facing path is now copy-only: the
+ * instructions (start card) and the brief (topbar) ride the clipboard, and
+ * no tab ever opens on its own. The brief copy (D100) is gone from the
+ * dialog (reversed by D101): the brief stays a pure topbar copy. The dialog
+ * closes on Escape, on a backdrop click, and via the close button that sits
+ * at the card's top-right corner (D101).
  *
  * Accessibility (repo convention like mode-select/zoom): a real dialog
  * (role/aria-modal, focus lands in the textarea, Tab cycles inside),
@@ -49,8 +42,7 @@
 
 import { Component, ElementRef, HostListener, ViewChild, computed, effect, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { DataService, JUMP_DELAY_MS, PasteImportOutcome } from '../../data/data.service';
-import type { ChatPromptVariant } from '../../data/chat-prompt';
+import { DataService, PasteImportOutcome } from '../../data/data.service';
 import { UiService } from '../ui.service';
 import { IconComponent } from '../icons/icon.component';
 import { PASTE } from '../../i18n/strings';
@@ -105,31 +97,6 @@ type PasteResult =
           role="status"
         >{{ resultText() }}</p>
         <div class="paste-actions">
-          <!-- "Ask ChatGPT" jump (D98/D101/D102/D104): clipboard-first —
-               the click copies the frame's prompt, then DELAYS the tab
-               switch behind the toast's progress bar (D104): a plain
-               primary click intercepts the anchor's native navigation
-               (preventDefault) and the tab opens from the delayed handler
-               instead. Modifier clicks (ctrl/cmd/shift) pass through
-               natively — their own new tab/window with the plain copy,
-               same shape as the panel/start anchors. The append jump never
-               stands down — it adapts (D102): the variant above carries
-               fresh-group / drained / group per the frame's state. It does
-               NOT lock while an import runs — the jump never touches the
-               import pipeline. A re-click while a jump is pending is
-               ignored (D104 — one click produces one tab, not two). -->
-          <a
-            class="paste-ask"
-            [href]="chatGptUrl"
-            target="_blank"
-            rel="noopener"
-            [attr.data-chatgpt]="frame().chatVariant"
-            [title]="paste.askChatGptTitle"
-            [attr.aria-label]="paste.askChatGptTitle"
-            (click)="onAskClick($event)"
-          >
-            <swipe-icon name="chat" [size]="15" /> {{ paste.askChatGptButton }}
-          </a>
           <button
             class="paste-insert"
             type="button"
@@ -151,14 +118,6 @@ export class PasteModalComponent {
   /** True while an import is queued/running — locks input + close. */
   readonly pending = signal(false);
   readonly result = signal<PasteResult>(null);
-  /** The jump's destination — the anchor's href and the delayed tab switch
-   *  share ONE source (D104), so a drifted href could never split them. */
-  readonly chatGptUrl = 'https://chatgpt.com/';
-  /** True while a jump is in flight (D104): a re-click during the delay is
-   *  ignored — one click produces one tab. It resets when the jump settles
-   *  (the service never rejects), and a pending jump OUTLIVES a close: the
-   *  tab still opens, because the intent was the jump, not the dialog. */
-  readonly jumpPending = signal(false);
 
   /** The one English string table (D89). */
   readonly paste = PASTE;
@@ -166,31 +125,18 @@ export class PasteModalComponent {
   /**
    * The frame follows the trigger (D80c/D81): the topbar entry appends to
    * the active group, the picker's «new group» entry creates one. Heading,
-   * explanation, the close-time focus target and the ChatGPT jump's shape
-   * gather here, so the frame knowledge lives in one place — placeholder,
-   * buttons, outcome and errors stay the shared strings.
-   *
-   * The jump's variant (D102): the create-group frame always emits the
-   * fresh-group prompt (D99); the append frame never stands down — no
-   * active group → the fresh-group ask (the user supplies the context by
-   * hand), an exhausted pool → the drained prompt (the group's swiped +
-   * liked items ride along, with the orientation hint), otherwise the
-   * group's current context (D101). The annotation keeps the literals from
-   * widening to string.
+   * explanation and the close-time focus target gather here, so the frame
+   * knowledge lives in one place — placeholder, buttons, outcome and errors
+   * stay the shared strings.
    */
   readonly frame = computed(() => {
     const create = this.ui.pasteFrame() === 'create-group';
-    const chatVariant: ChatPromptVariant =
-      create || !this.data.currentKey() ? 'new-group'
-      : this.data.currentCards().length === 0 ? 'drained'
-      : 'group';
     return {
       title: create ? this.paste.newGroupTitle : this.paste.title,
       hint: create ? this.paste.newGroupHint : this.paste.hint,
       // The trigger gets the focus back on close: the picker chip when the
       // entry opened the dialog, the topbar paste button otherwise.
       focusSelector: create ? '.topbar .picker-btn' : '.topbar [data-paste]',
-      chatVariant,
     };
   });
 
@@ -210,9 +156,6 @@ export class PasteModalComponent {
       if (this.ui.pasteModalOpen()) {
         this.text.set('');
         this.result.set(null);
-        // NOTE: jumpPending is NOT reset here — a pending jump outlives the
-        // close (D104): reopening must not allow a second tab while the
-        // first jump is still in flight. The jump's own .then resets it.
         queueMicrotask(() => this.inputRef?.nativeElement.focus());
       }
     });
@@ -246,63 +189,6 @@ export class PasteModalComponent {
   }
 
   /**
-   * "Ask ChatGPT" jump (D98/D101/D102/D104): copies the frame's prompt and
-   * opens chatgpt.com — DELAYED behind the toast's progress bar (D104): a
-   * plain primary click intercepts the anchor's native navigation
-   * (preventDefault); after JUMP_DELAY_MS the tab opens via window.open,
-   * falling back to a same-tab navigation when the popup is blocked. The
-   * delay lets the hand-off be PERCEIVED (bar fills → tab opens) instead
-   * of losing the page to an instant switch. Modifier clicks (ctrl/cmd/
-   * shift) pass through natively — their own tab opens at once, carrying
-   * the same copy (plain toast, no bar). A re-click while a jump is
-   * pending is ignored — one click produces one tab. The pending jump
-   * outlives a close: the timer fires regardless (the intent was the jump,
-   * not the dialog). The jump never stands down — the frame's variant
-   * adapts to the app's state (D102), so there is no click block.
-   */
-  onAskClick(event: MouseEvent): void {
-    // One click produces one tab (D104): a re-click during the delay is
-    // ignored — AND the native anchor navigation is suppressed too, or the
-    // re-click would open its own tab through the anchor's default action.
-    if (this.jumpPending()) {
-      event.preventDefault();
-      return;
-    }
-    const primaryClick =
-      event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-    if (!primaryClick) {
-      // Modifier click: the native navigation opens its own tab at once;
-      // the copy still rides along (plain toast — no bar, no delay).
-      void this.data.jumpToChatGpt(this.frame().chatVariant);
-      return;
-    }
-    event.preventDefault();
-    this.jumpPending.set(true);
-    void this.data
-      .jumpToChatGpt(this.frame().chatVariant, JUMP_DELAY_MS)
-      .then(async (copied) => {
-        if (!copied) {
-          // A failed copy navigates nowhere — the toast degrades plainly
-          // ("Copy failed — please copy manually"), no bar, no delay.
-          this.jumpPending.set(false);
-          return;
-        }
-        // The delay IS the perception window (D104): the toast with its fill
-        // bar is already on screen — the tab opens only once the bar has
-        // filled. The pending flag stays up for the whole window, so a
-        // re-click is ignored until the tab actually opens (one click, one
-        // tab); a dialog reopen inside the window keeps it at one tab.
-        await new Promise((resolve) => setTimeout(resolve, JUMP_DELAY_MS));
-        this.jumpPending.set(false);
-        // window.open WITHOUT noopener on purpose: the return value tells
-        // block from success (null = blocked). With noopener both engines
-        // return null even on success and the fallback could not fire.
-        const tab = window.open(this.chatGptUrl, '_blank');
-        if (!tab) window.location.href = this.chatGptUrl; // popup blocked → same tab
-      });
-  }
-
-  /**
    * Escape closes; Tab stays inside the dialog (focus trap). Handled at
    * document level (like the picker menu): after an import the
    * insert button may have disabled itself, dropping focus outside the
@@ -332,7 +218,7 @@ export class PasteModalComponent {
     const dialog = this.dialogRef?.nativeElement;
     if (!dialog) return;
     const focusables = Array.from(
-      dialog.querySelectorAll<HTMLElement>('textarea, button:not([disabled]), a[href]'),
+      dialog.querySelectorAll<HTMLElement>('textarea, button:not([disabled])'),
     );
     if (!focusables.length) return;
     event.preventDefault();

@@ -3,33 +3,19 @@
  * D86/D89): the topbar fill entry's dialog semantics, the live import
  * flow (append + dedup, key switch — no reload, D61), the error
  * reporting per error code, the frozen-clock busy gate (K2.5), the
- * picker's «new group» entry (D80c), the dialog's dismissal +
- * Ask-ChatGPT jump (D101) and the delayed navigation behind the toast's
- * progress bar (D104). Since D105/D106 the drained state opens the
- * dialog BY ITSELF and a successful import CLOSES it instantly — the
- * inline result survives only on the no-op/error paths.
+ * picker's «new group» entry (D80c) and the dialog's dismissal (D101).
+ * Since D105/D106 the drained state opens the dialog BY ITSELF and a
+ * successful import CLOSES it instantly — the inline result survives only
+ * on the no-op/error paths. Since D109 the Ask-ChatGPT jump is gone: the
+ * modal is copy-free.
  *
  * No locale pinning: R7 (D89) made the app English-only — the modal
  * strings come from one static table, whatever the browser language.
- *
- * The clipboard assertions follow copy.spec/brief.spec: Chromium reads
- * the real clipboard (granted), WebKit captures the app's writeText via
- * the hook (helpers).
  */
 
 import { test, expect, Page } from '@playwright/test';
 import { StagePage } from './pages/stage.page';
-import {
-  openApp,
-  readSection,
-  readClipboard,
-  grantClipboard,
-  installClipboardHook,
-  clickJump,
-} from './helpers';
-
-/** The jump-success toast copy (D104 — one string, pinned everywhere). */
-const JUMP_TOAST = 'Prompt copied — paste into ChatGPT and tell it what you\'d like to swipe';
+import { openApp, readSection } from './helpers';
 
 /** A contract-4 payload as an agent would produce it (new key by default). */
 function payload(overrides: Record<string, unknown> = {}): string {
@@ -74,12 +60,9 @@ test.describe('Paste modal', () => {
     await expect(page.locator('.app-content')).toHaveAttribute('inert', '');
 
     // Focus trap: with an empty textarea the insert button is disabled, so
-    // the cycle is textarea → ask-chatgpt → close → textarea (Tab never
-    // escapes). The Ask-ChatGPT anchor (D101) joins the cycle as a
-    // focusable; the close button sits first in DOM, so Shift+Tab from the
-    // textarea wraps straight to it.
-    await page.keyboard.press('Tab');
-    await expect.poll(activeClass(page)).toContain('paste-ask');
+    // the cycle is textarea → close → textarea (Tab never escapes). The
+    // close button sits first in DOM, so Shift+Tab from the textarea wraps
+    // straight to it. (The Ask-ChatGPT anchor rode this cycle until D109.)
     await page.keyboard.press('Tab');
     await expect.poll(activeClass(page)).toContain('paste-close');
     await page.keyboard.press('Tab');
@@ -394,83 +377,7 @@ test.describe('Paste modal', () => {
     await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
   });
 
-  test('the append frame\'s Ask-ChatGPT jump carries the active group\'s context (D101)', async ({
-    page,
-    context,
-  }) => {
-    await grantClipboard(context);
-    // WebKit has no clipboard-read permission — capture the app's writes.
-    if (test.info().project.name === 'webkit') await installClipboardHook(page);
-    await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives + note
-
-    await page.locator('[data-paste]').click();
-    const anchor = page.locator('.paste-card [data-chatgpt="group"]');
-    // The jump's shape pins (D98): bare chatgpt.com, new tab, noopener. The
-    // append jump is live here — the active key exists with a non-empty pool.
-    await expect(anchor).toHaveAttribute('href', 'https://chatgpt.com/');
-    await expect(anchor).toHaveAttribute('target', '_blank');
-    await expect(anchor).toHaveAttribute('rel', /noopener/);
-    await expect(anchor).not.toHaveAttribute('aria-disabled', 'true');
-
-    await clickJump(page, context, anchor);
-
-    // D103 reversal (D104): the anchor stays idle — the sticky confirmation
-    // is gone; the perceived hand-off lives in the toast's progress bar (the
-    // dedicated D104 tests below pin it). The data-chatgpt variant pin rides
-    // on the same anchor.
-    await expect(anchor).not.toHaveClass(/confirmed/);
-    await expect(anchor).toContainText('Ask ChatGPT');
-    await expect(anchor).toHaveAttribute('data-chatgpt', 'group');
-
-    await expect(page.locator('.toast.show')).toHaveText(JUMP_TOAST);
-    const clipboardText = await readClipboard(page);
-    // The guide rides byte for byte (P1) ...
-    expect(clipboardText.startsWith('# swipe-anything — agent guide')).toBe(true);
-    // ... the active key + the group's current items ride under the group
-    // heading (D101) — the agent can propose more for THIS group.
-    expect(clipboardText).toContain('Group key: movie-nights');
-    expect(clipboardText).toContain("The group's items:");
-    expect(clipboardText).toContain('Interstellar');
-    expect(clipboardText).toContain('Whiplash');
-    expect(clipboardText).toContain('Past Lives');
-    // The group note stays brief-only (P3) — it never surfaces here.
-    expect(clipboardText).not.toContain('Movie night with Leo');
-  });
-
-  test('the create-group frame\'s Ask-ChatGPT jump carries the fresh-group prompt (D101)', async ({
-    page,
-    context,
-  }) => {
-    await grantClipboard(context);
-    if (test.info().project.name === 'webkit') await installClipboardHook(page);
-    await openApp(page); // two fixture groups → the picker renders
-    await page.locator('.picker-btn').click();
-    await page.locator('.picker-menu-new').click();
-    await expect(page.locator('.paste-modal')).toHaveClass(/open/);
-    await expect(page.locator('.paste-title')).toHaveText('Create a new group');
-
-    const anchor = page.locator('.paste-card [data-chatgpt="new-group"]');
-    // Always live: nothing of the new group exists to ride along.
-    await expect(anchor).not.toHaveAttribute('aria-disabled', 'true');
-
-    await clickJump(page, context, anchor);
-
-    await expect(page.locator('.toast.show')).toHaveText(JUMP_TOAST);
-    const clipboardText = await readClipboard(page);
-    // The fresh-group framing (D99) is present ...
-    expect(clipboardText).toContain('I want to create a new group');
-    // ... and there is NO item section (P4): the append frame's context
-    // heading and key never bleed into the create-group frame's prompt.
-    expect(clipboardText).not.toContain('## Context from the app');
-    expect(clipboardText).not.toContain('Group key:');
-  });
-
-  test('the append jump adapts when the pool is empty — drained (D102)', async ({
-    page,
-    context,
-  }) => {
-    await grantClipboard(context);
-    if (test.info().project.name === 'webkit') await installClipboardHook(page);
+  test('the drained state opens the refill dialog by itself (D102/D105)', async ({ page }) => {
     await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives + note
 
     // Empty the current pool: like all three fixture items. The session
@@ -485,155 +392,8 @@ test.describe('Paste modal', () => {
     await expect(page.locator('.empty')).toBeVisible();
 
     // The dialog is already open when the test reaches it — no click on
-    // the empty state's button needed.
+    // the empty state's button needed. (The drained jump's clipboard pins
+    // rode here until D109 took the jump out.)
     await expect(page.locator('.paste-modal')).toHaveClass(/open/);
-    const anchor = page.locator('.paste-card [data-chatgpt="drained"]');
-    // The append jump never stands down (D102) — it adapts: the exhausted
-    // pool emits the drained prompt. The anchor is always live; the
-    // aria-disabled stand-in is gone entirely.
-    await expect(anchor).not.toHaveAttribute('aria-disabled');
-
-    await clickJump(page, context, anchor);
-
-    await expect(page.locator('.toast.show')).toHaveText(JUMP_TOAST);
-    const clipboardText = await readClipboard(page);
-    // The guide rides byte for byte (P1) ...
-    expect(clipboardText.startsWith('# swipe-anything — agent guide')).toBe(true);
-    // ... the active key + the exhaustion note ride along, then the swiped
-    // list (what the agent must not repeat) and the liked subset with the
-    // orientation hint (D102).
-    expect(clipboardText).toContain('Group key: movie-nights');
-    expect(clipboardText).toContain('The group has been swiped through completely');
-    expect(clipboardText).toContain("The user's swiped items:");
-    expect(clipboardText).toContain('Interstellar');
-    expect(clipboardText).toContain('Whiplash');
-    expect(clipboardText).toContain('Past Lives');
-    expect(clipboardText).toContain("The user's liked items:");
-    expect(clipboardText).toContain('orient future suggestions toward them');
-    // The group heading never rides in — drained names its own sections.
-    expect(clipboardText).not.toContain("The group's items:");
-    // The group note stays brief-only (P3) — it never surfaces here.
-    expect(clipboardText).not.toContain('Movie night with Leo');
-  });
-
-  test('the jump delays the tab behind the toast\'s progress bar (D104)', async ({
-    page,
-    context,
-  }) => {
-    await grantClipboard(context);
-    if (test.info().project.name === 'webkit') await installClipboardHook(page);
-    await openApp(page); // movie-nights: Interstellar, Whiplash, Past Lives
-
-    await page.locator('[data-paste]').click();
-    const anchor = page.locator('.paste-card [data-chatgpt="group"]');
-
-    // Hermetic like clickJump — but WITHOUT clickJump: the toast/bar pins
-    // must land DURING the delay, before the popup arrives.
-    await context.route(/chatgpt\.com/, (route) => route.abort());
-    const popup = context.waitForEvent('page');
-
-    const clickedAt = Date.now();
-    await anchor.click();
-
-    // The toast appears at once — carrying the fill bar (D104) ...
-    await expect(page.locator('.toast.show')).toHaveText(JUMP_TOAST);
-    await expect(page.locator('.toast-progress')).toBeVisible();
-    // ... and the anchor stays idle — D103's sticky confirmation is gone.
-    await expect(anchor).not.toHaveClass(/confirmed/);
-    await expect(anchor).toContainText('Ask ChatGPT');
-
-    // The tab opens only after the delay (~2 s) — not instantly.
-    const opened = await popup;
-    // Timing pin: the perception window is real — the timer is the floor,
-    // the click overhead only adds to it (1800 keeps the margin safe).
-    expect(Date.now() - clickedAt).toBeGreaterThanOrEqual(1800);
-    await opened.close().catch(() => {});
-  });
-
-  test('a re-click during the delay is ignored — one click produces one tab (D104)', async ({
-    page,
-    context,
-  }) => {
-    await grantClipboard(context);
-    if (test.info().project.name === 'webkit') await installClipboardHook(page);
-    await openApp(page);
-
-    await page.locator('[data-paste]').click();
-    const anchor = page.locator('.paste-card [data-chatgpt="group"]');
-
-    await context.route(/chatgpt\.com/, (route) => route.abort());
-    const popup = context.waitForEvent('page');
-
-    await anchor.click();
-    // Two more clicks WHILE the jump is pending — the guard must swallow
-    // them: no second delayed open AND no native anchor navigation (the
-    // re-click is fully ignored). The toast (z-index 70, bottom edge) sits
-    // below the card, so the anchor stays clickable.
-    await anchor.click();
-    await anchor.click();
-
-    const opened = await popup;
-    // Exactly one tab: the main page + the single popup. A leaking re-click
-    // would add its own tab through the anchor's native navigation.
-    expect(context.pages().length).toBe(2);
-    await opened.close().catch(() => {});
-  });
-
-  test('a pending jump outlives the close — the tab still opens (D104)', async ({
-    page,
-    context,
-  }) => {
-    await grantClipboard(context);
-    if (test.info().project.name === 'webkit') await installClipboardHook(page);
-    await openApp(page);
-
-    await page.locator('[data-paste]').click();
-    const anchor = page.locator('.paste-card [data-chatgpt="group"]');
-
-    await context.route(/chatgpt\.com/, (route) => route.abort());
-    const popup = context.waitForEvent('page');
-
-    await anchor.click();
-    // Close mid-delay (Escape) — the modal is not @if-gated, so the timer
-    // fires regardless: the intent was the jump, not the dialog.
-    await page.keyboard.press('Escape');
-    await expect(page.locator('.paste-modal')).not.toHaveClass(/open/);
-
-    const opened = await popup; // the tab opens anyway
-    await opened.close().catch(() => {});
-  });
-
-  test('a blocked popup falls back to a same-tab navigation (D104)', async ({
-    page,
-    context,
-  }) => {
-    await grantClipboard(context);
-    if (test.info().project.name === 'webkit') await installClipboardHook(page);
-    // Both engines return null even on success WITH noopener — so the
-    // component drops noopener and reads the return value to detect a
-    // block. This fork forces the null branch: no popup, same-tab nav.
-    await page.addInitScript(() => {
-      window.open = () => null;
-    });
-    await openApp(page);
-
-    await page.locator('[data-paste]').click();
-    const anchor = page.locator('.paste-card [data-chatgpt="group"]');
-
-    // fulfill (NOT abort): the same-tab navigation must actually load so
-    // the URL settles — abort would leave the frame stale.
-    await context.route(/chatgpt\.com/, (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'text/html',
-        body: '<!doctype html><title>ChatGPT</title>',
-      }),
-    );
-
-    await anchor.click();
-    await expect(page.locator('.toast-progress')).toBeVisible();
-    // No popup event fires — the navigation happens in THIS tab after the
-    // delay (~2 s), then the fulfilled page replaces the app.
-    await expect(page).toHaveURL('https://chatgpt.com/', { timeout: 10_000 });
   });
 });
