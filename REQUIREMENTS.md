@@ -64,8 +64,9 @@ swipes and the WebGL stage must behave identically (§8).
    agent guide (the `/agent.md` content) to the clipboard (the discovery
    channel, D69, in one click), **2** describe what to swipe to ANY AI
    assistant (ChatGPT, Claude, … — no particular tool assumed), **3**
-   paste the contract-4 payload the agent returned into the JSON field
-   below (§6 item 4); the copy-instructions button sits below the steps,
+   paste the agent's response below (§6 item 4 — the step copy stays
+   short on purpose, D108); the copy-instructions button sits below
+   the steps,
    centred on its own line above the field (D93 — inside step 1 it
    cramped the step text's spacing) — beside it on the same line the
    **Ask ChatGPT ghost twin** (D98/D99): one click copies the new-group
@@ -923,3 +924,16 @@ Reduced motion is covered by the global `prefers-reduced-motion` block;
 the entering class still clears at FLY_MS (340 ms) mid-animation — the
 clipped tail (~40 ms of the ease-out's flat landing) is imperceptible,
 exactly as with the old 420 ms animation.
+
+## D108 — Step 3 shrinks to one line (user instruction)
+
+**Date:** 2026-12-17 · **Status:** live
+
+The how-to card's step 3 had grown long ("Paste the JSON it gives you
+back below — the app fills instantly, no reload."). User decision:
+**the step is one line** — "Paste Agent response below". The numbering
+stays the `<ol>`'s; the string names the source ("Agent response") and
+the destination ("below") and nothing else. It stays assistant-neutral
+(any assistant, D92) and drops the JSON jargon from the step. §2 item 5
+follows the copy. No pin touches the text: the e2e pins the step count
+(3) and the unit table test pins keys, not values.

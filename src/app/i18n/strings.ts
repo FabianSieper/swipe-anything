@@ -177,7 +177,7 @@ export const HOWTO: HowToStrings = {
   title: 'Nothing to swipe yet',
   step1: 'Copy the instructions — they give your AI assistant everything it needs.',
   step2: 'Describe roughly what you want to swipe to any AI assistant (ChatGPT, Claude, …).',
-  step3: 'Paste the JSON it gives you back below — the app fills instantly, no reload.',
+  step3: 'Paste Agent response below',
   copyInstructionsButton: 'Copy instructions',
   instructionsCopied: 'Instructions copied — hand them to any AI assistant',
   copyFailed: 'Copy failed — please copy manually',
